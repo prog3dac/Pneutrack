@@ -18,6 +18,7 @@ import { mirrorComponents, type Axis } from "../model/mirror";
 import { ALIGN_LABELS, alignComponents, type AlignMode } from "../model/align";
 import { applyPart, partByCode, partsFor } from "../model/parts";
 import { dissolveJunction, isJunctionType, JUNCTION, splitConnection, WIRE_JUNCTION } from "../model/junctions";
+import { touching, touchingPairs, type PlacedPort } from "../model/direct";
 import {
   CYLINDER_SERIES, seriesOf, STANDARD_BORES, STANDARD_RODS, STANDARD_STROKES, toMm,
 } from "../model/cylinders";
@@ -351,6 +352,43 @@ function straightenLines(ids?: Iterable<string>, maxJog = GRID): number {
 function tubeOf(c: ConnectionData): Tube | null {
   try { return parseTube(c.tube, "linea"); } catch { return null; }
 }
+/** Le porte di tutti i componenti del foglio, nella loro posizione sullo schema. */
+function placedPorts(): PlacedPort[] {
+  const out: PlacedPort[] = [];
+  for (const comp of doc.components) {
+    let kinds: Map<string, string> | null = null;
+    try { kinds = new Map(buildComponent(comp).ports.map((p) => [p.name, p.kind])); } catch { /* componente non valido */ }
+    const junction = isJunctionType(comp.type);
+    for (const name of Object.keys(geometry(comp).ports)) {
+      const pw = portWorld(comp.id, name);
+      if (pw) out.push({ ref: `${comp.id}.${name}`, x: pw.x, y: pw.y, dir: pw.dir, electric: kinds?.get(name) === "electric", junction });
+    }
+  }
+  return out;
+}
+
+/**
+ * Collega direttamente le porte messe a contatto dopo aver spostato, ruotato, specchiato o
+ * inserito i componenti `ids`: un collegamento ideale senza linea. Da chiamare dentro la
+ * modifica (un solo passo di annulla); restituisce le coppie collegate.
+ */
+function joinTouching(ids: Iterable<string>): [string, string][] {
+  const pairs = touchingPairs(placedPorts(), doc.connections, ids);
+  for (const [from, to] of pairs) doc.connections.push({ from, to });
+  return pairs;
+}
+function toastJoined(pairs: [string, string][]) {
+  if (!pairs.length) return;
+  toast(pairs.length === 1 ? `Collegamento diretto: ${pairs[0]![0]} — ${pairs[0]![1]} (Ctrl+Z per annullare)`
+    : `${pairs.length} collegamenti diretti: ${pairs.map((p) => p.join(" — ")).join(", ")}`);
+}
+/** Il collegamento unisce due porte a contatto: si disegna senza linea. */
+function isDirectConn(c: ConnectionData): boolean {
+  const [ca, pa] = splitRef(c.from), [cb, pb] = splitRef(c.to);
+  const a = portWorld(ca, pa), b = portWorld(cb, pb);
+  return !!a && !!b && !isJunction(ca) && !isJunction(cb) && touching(a, b);
+}
+
 /** ultimo tubo scelto: lo ricevono le nuove linee */
 let lastTube: TubeData | null = null;
 
@@ -479,10 +517,20 @@ function render() {
     const cls = ["line", pressurized ? `pressurized ${pressureBand(bar)}` : "", pilot ? "pilot" : "", exhaust ? "exhaust" : "", wire ? "wire" : "", liveWire ? "live" : "",
                  selLines.has(index) ? "selected" : ""]
       .filter(Boolean).join(" ");
+    const selected = selLines.has(index);
+    if (isDirectConn(c)) {
+      // collegamento diretto: porte a contatto, nessuna linea; si seleziona con un tratto trasversale
+      const g = el("g", { class: `${cls} direct`, "data-connection": index });
+      const [nx, ny] = [a.dir[1], -a.dir[0]];
+      g.append(el("polyline", { points: ptsAttr([[a.x - nx * 14, a.y - ny * 14], [a.x + nx * 14, a.y + ny * 14]]), class: "hit" }));
+      g.append(svgTitle(`${c.from} — ${c.to} · collegamento diretto` + (live !== null ? ` · ${fmtBar(live)}` : pr ? ` · ${pr.text}` : "")));
+      // sopra i simboli (sotto le porte), se no il tratto resterebbe coperto dai componenti
+      linesTop.append(g);
+      return;
+    }
     const { pts: path, bendAt } = routePoints(a, b, c.points);
     const pts = ptsAttr(path);
     const tube = tubeOf(c);
-    const selected = selLines.has(index);
     const g = el("g", { class: cls, "data-connection": index });
     g.append(el("polyline", { points: pts, class: "hit" }));
     const stroke = el("polyline", { points: pts, class: "stroke" });
@@ -2075,14 +2123,17 @@ function renderProperties() {
   } else if (selection?.kind === "connection" && doc.connections[selection.index]) {
     const c = doc.connections[selection.index]!;
     const wire = isWire(c);
-    title.textContent = wire ? "Filo elettrico" : "Collegamento";
+    const direct = isDirectConn(c);
+    title.textContent = direct ? "Collegamento diretto" : wire ? "Filo elettrico" : "Collegamento";
     const p = document.createElement("p");
     const pr = analysis.pressures[c.from];
-    p.innerHTML = `<code></code> — <code></code>` + (wire ? "" : `<br>Pressione massima: <b>${pr ? pr.text : "0 bar"}</b>`);
+    p.innerHTML = `<code></code> — <code></code>` + (wire ? "" : `<br>Pressione massima: <b>${pr ? pr.text : "0 bar"}</b>`) +
+      (direct ? `<br>Porte a contatto, senza linea: nessun tubo né volume. Allontanando i componenti il collegamento resta e diventa una linea; <i>Canc</i> lo toglie.` : "");
     const codes = p.querySelectorAll("code");
     codes[0]!.textContent = c.from;
     codes[1]!.textContent = c.to;
     panel.append(p);
+    if (direct) return;
     if (!wire) renderTubeFields(panel, selection.index);
     const actions = document.createElement("div");
     actions.className = "actions";
@@ -2252,10 +2303,15 @@ function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: Com
       const ref = `${comp.id}.${name}`;
       const li = document.createElement("li");
       const pr = analysis.pressures[ref];
-      const n = doc.connections.filter((c) => c.from === ref || c.to === ref).length;
-      li.innerHTML = `<b></b><span>${n ? `${n} collegament${n > 1 ? "i" : "o"}` : "libera"}</span>` +
+      const mine = doc.connections.filter((c) => c.from === ref || c.to === ref);
+      const n = mine.length;
+      const direct = mine.filter(isDirectConn).map((c) => (c.from === ref ? c.to : c.from));
+      const what = direct.length && direct.length === n ? `diretta su ${direct.join(", ")}`
+        : n ? `${n} collegament${n > 1 ? "i" : "o"}${direct.length ? ` (diretta su ${direct.join(", ")})` : ""}` : "libera";
+      li.innerHTML = `<b></b><span></span>` +
         `<span class="pressure">${pr ? pr.text : "0 bar"}</span>`;
       li.querySelector("b")!.textContent = name;
+      li.querySelector("span")!.textContent = what;
       ul.append(li);
     }
     panel.append(ul);
@@ -2730,10 +2786,13 @@ function addComponent(type: string, at: { x: number; y: number }, presetIndex = 
   const preset = meta.presets?.[presetIndex];
   const comp: ComponentData = { id: nextId(type), type, params: { ...meta.defaults, ...preset?.params } };
   for (const o of meta.options ?? []) comp[o.name] = preset?.options?.[o.name] ?? o.default;
+  let joined: [string, string][] = [];
   mutate(() => {
     doc.components.push(comp);
     doc.layout[comp.id] = { x: snap(at.x), y: snap(at.y), rot: 0 };
+    joined = joinTouching([comp.id]);
   });
+  toastJoined(joined);
   select({ kind: "component", id: comp.id });
   return comp;
 }
@@ -2839,14 +2898,18 @@ function alignSelection(mode: AlignMode) {
     const g = geometry(byId(id)!), rot = layoutOf(id).rot || 0;
     return rot % 2 ? { hw: g.h / 2, hh: g.w / 2 } : { hw: g.w / 2, hh: g.h / 2 };
   };
-  mutate(() => { alignComponents(doc, ids, mode, size, GRID); straightenLines(ids); });
+  let joined: [string, string][] = [];
+  mutate(() => { alignComponents(doc, ids, mode, size, GRID); straightenLines(ids); joined = joinTouching(ids); });
+  toastJoined(joined);
 }
 
 /** Specchia la selezione: un componente sul posto, più componenti attorno al centro del gruppo. */
 function mirrorSelection(axis: Axis) {
   const ids = selectedIds();
   if (!ids.length || sim) return;
-  mutate(() => { mirrorComponents(doc, ids, axis); straightenLines(ids); });
+  let joined: [string, string][] = [];
+  mutate(() => { mirrorComponents(doc, ids, axis); straightenLines(ids); joined = joinTouching(ids); });
+  toastJoined(joined);
 }
 
 function rotateSelection() {
@@ -2858,7 +2921,9 @@ function rotateSelection() {
   }
   if (sel?.kind !== "component") return;
   // ruotando cambiano i lati delle porte: il testo torna nella posizione automatica
-  mutate(() => { const l = layoutOf(sel.id); l.rot = ((l.rot || 0) + 1) % 4; delete l.label; });
+  let joined: [string, string][] = [];
+  mutate(() => { const l = layoutOf(sel.id); l.rot = ((l.rot || 0) + 1) % 4; delete l.label; joined = joinTouching([sel.id]); });
+  toastJoined(joined);
 }
 
 /** Sigla libera per un tipo, saltando anche quelle già scelte in questa operazione. */
@@ -2912,6 +2977,7 @@ function insertClip(clip: Clip, at: { x: number; y: number }) {
   let added: string[] = [];
   const addedAnns: string[] = [];
   let newBlock: string | undefined;
+  let joined: [string, string][] = [];
   mutate(() => {
     if (clip.fragment) {
       added = insertFragment(doc, clip.fragment, at, freeId);
@@ -2931,7 +2997,9 @@ function insertClip(clip: Clip, at: { x: number; y: number }) {
       (doc.annotations ??= []).push(a);
       addedAnns.push(a.id);
     }
+    joined = joinTouching(added);
   });
+  toastJoined(joined);
   if (newBlock && !addedAnns.length) select({ kind: "block", id: newBlock });
   else select(selectionOf(added, addedAnns));
 }
@@ -3093,10 +3161,13 @@ function removeValveFromLibrary(index: number) {
 function insertValve(data: Partial<ComponentData>, at: { x: number; y: number }) {
   if (sim) return;
   const comp: ComponentData = { ...structuredClone(data), id: nextId("directional_valve"), type: "directional_valve" };
+  let joined: [string, string][] = [];
   mutate(() => {
     doc.components.push(comp);
     doc.layout[comp.id] = { x: snap(at.x), y: snap(at.y), rot: 0 };
+    joined = joinTouching([comp.id]);
   });
+  toastJoined(joined);
   select({ kind: "component", id: comp.id });
 }
 
@@ -4291,7 +4362,9 @@ svg.addEventListener("pointerdown", (e) => {
   } else if (!sim && line && e.button === 0) {
     const index = Number(line.dataset.connection);
     if (selection?.kind !== "connection" || selection.index !== index || selection.quiet) select({ kind: "connection", index });
-    drag = { mode: "bend", index, bend: -1, sx: e.clientX, sy: e.clientY, before: snapshot(), moved: false };
+    // un collegamento diretto non ha tratti da piegare
+    drag = doc.connections[index] && isDirectConn(doc.connections[index]!) ? null
+      : { mode: "bend", index, bend: -1, sx: e.clientX, sy: e.clientY, before: snapshot(), moved: false };
   } else {
     drag = { mode: "pan", sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, moved: false };
   }
@@ -4383,7 +4456,7 @@ svg.addEventListener("pointerup", (e) => {
   const d = drag;
   drag = null;
   if (d.mode === "group") {
-    if (d.moved) { straightenLines(d.ids); commit(d.before); }
+    if (d.moved) { straightenLines(d.ids); const joined = joinTouching(d.ids); commit(d.before); toastJoined(joined); }
     else if (d.clicked) select({ kind: "component", id: d.clicked });
     return;
   }
@@ -4410,9 +4483,10 @@ svg.addEventListener("pointerup", (e) => {
     return;
   }
   if (d.mode === "move" || d.mode === "bend" || d.mode === "label") {
-    if (d.moved && d.mode === "move") straightenLines([d.id]);
+    let joined: [string, string][] = [];
+    if (d.moved && d.mode === "move") { straightenLines([d.id]); joined = joinTouching([d.id]); }
     if (d.moved && d.mode === "bend" && doc.connections[d.index]) straightenConnection(doc.connections[d.index]!);
-    if (d.moved) commit(d.before);
+    if (d.moved) { commit(d.before); toastJoined(joined); }
     else if (d.mode === "bend" && d.bend >= 0) bendClicked(d.index, d.bend);
   } else if (d.mode === "pan") {
     if (!d.moved) select(null);
@@ -4707,13 +4781,16 @@ $("#components").addEventListener("focusin", (e) => {
 function nudgeSelection(dx: number, dy: number) {
   if (sim || (!dx && !dy)) return;
   const ids = new Set(selectedIds()), anns = selectedAnns();
+  let joined: [string, string][] = [];
   mutate(() => {
     for (const id of ids) { const l = layoutOf(id); l.x += dx; l.y += dy; }
     for (const c of doc.connections) {
       if (c.points && ids.has(splitRef(c.from)[0]) && ids.has(splitRef(c.to)[0])) c.points = c.points.map(([x, y]) => [x + dx, y + dy]);
     }
     for (const id of anns) { const a = annById(id); if (a && !a.locked) moveAnn(a, dx, dy); }
+    joined = joinTouching(ids);
   });
+  toastJoined(joined);
 }
 
 function selectAll() {
