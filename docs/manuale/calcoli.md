@@ -13,6 +13,8 @@ C conduttanza sonica [m³/(s·Pa)], b rapporto critico, x corsa del cilindro [m]
 Lo schema diventa una **rete a parametri concentrati**:
 
 - **Nodi.** Le porte unite da collegamenti ideali formano un nodo: un volume con una sola pressione.
+  Un collegamento diretto (porte a contatto, senza linea) è un collegamento ideale: le due porte sono lo
+  stesso nodo, senza tubo e senza volume oltre a quello del nodo.
   Ogni nodo ha un volume proprio di **1 cm³** (raccordi). A questo si aggiungono il volume dei tubi
   (metà a ciascun capo), dei serbatoi, delle basette, delle ventose e delle camere dei cilindri.
 - **Nodi a pressione imposta.** Alimentazioni e compressori fissano la pressione del loro nodo; scarichi,

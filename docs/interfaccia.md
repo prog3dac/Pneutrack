@@ -44,6 +44,13 @@ dei problemi.
   scelta resta salvata nel browser.
   Le valvole distributrici più comuni e i serbatoi di varie taglie sono già configurati.
 - **Collegare**: trascina da una porta a un'altra. Più linee sulla stessa porta formano un raccordo a T.
+- **Collegamento diretto**: sposta un componente finché una sua porta tocca quella di un altro (stesso
+  punto, porte rivolte una verso l'altra): le due porte si collegano senza linea, come una valvola montata
+  sul cilindro o un silenziatore avvitato sullo scarico. Succede trascinando, con le frecce, ruotando,
+  specchiando, allineando o inserendo; un messaggio lo dice e *Ctrl+Z* lo annulla. Non si collegano i
+  punti di connessione né una porta pneumatica con un morsetto elettrico. Il collegamento si seleziona con
+  un clic accanto al punto di contatto, sul lato; *Canc* lo toglie. Allontanando i componenti resta e
+  diventa una linea normale.
 - **Linee**: trascina una linea per piegarla dove vuoi (nasce un punto di piega, agganciato alla
   griglia); trascina i punti per spostarli, doppio clic su un punto per toglierlo. Tutte le porte dei
   simboli cadono sui nodi della griglia, quindi due porte allineate si collegano con un tratto dritto.

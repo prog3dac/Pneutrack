@@ -3,6 +3,12 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.40.0 · 2026-11-30
+
+- **Collegamento diretto tra componenti**, senza linea in mezzo: spostando un componente finché una sua porta tocca quella di un altro (stesso punto, porte rivolte una verso l'altra) le due porte si collegano da sole, come una valvola montata sul cilindro, uno strozzatore avvitato nella porta o un silenziatore sullo scarico. Funziona trascinando, con le frecce, ruotando, specchiando, allineando, inserendo e incollando; un messaggio dice che cosa si è collegato e *Ctrl+Z* annulla tutto in un passo.
+- Il collegamento diretto non disegna linee (quindi nulla nel PDF e nel DXF) e in simulazione è un collegamento ideale: le due porte sono lo stesso nodo, senza tubo né volume in più. Nel pannello del componente la porta dice «diretta su C1.A»; con un clic accanto al punto di contatto si seleziona e *Canc* lo toglie. Allontanando i componenti il collegamento resta e torna una linea normale.
+- Nel file è un collegamento normale: gli schemi salvati prima si aprono uguali, e quelli nuovi si aprono anche nelle versioni precedenti.
+
 ## 0.39.0 · 2026-11-28
 
 - Nuova scheda **Sensori e finecorsa** nella finestra del cilindro: una tabella con gli elementi dello schema che il cilindro aziona (finecorsa elettrici, sensori di prossimità, valvole a rullo, a tastatore o a leva unidirezionale, strozzatori a rullo), la quota a cui intervengono (fine corsa in rientro, in uscita o una quota in mm dal fondello, con la percentuale della corsa), il verso della leva unidirezionale e il campo di rilevamento dei sensori. Un righello mostra le quote sulla corsa e una quota oltre la corsa si segna in rosso. *Applica* aggiorna cilindro ed elementi in un solo passo di annulla.

@@ -1159,6 +1159,61 @@ assert.match(await page.textContent("#bom-table"), /fg\. 2: C1/);
 await page.keyboard.press("Escape");
 if (shots) await page.screenshot({ path: `${shots}/fogli.png` });
 
+// 13. collegamento diretto: porte messe a contatto, senza linea
+await page.evaluate(() => window.pneutrack.loadDoc({
+  name: "Diretto",
+  components: [
+    { id: "P", type: "pressure_source", params: { pressure: "6 bar" } },
+    { id: "M", type: "pressure_gauge" },
+  ],
+  connections: [],
+  layout: { P: { x: 0, y: 0, rot: 0 }, M: { x: 100, y: -100, rot: 0 } },
+}));
+await settled();
+{
+  const conns = async () => (await state()).doc.connections;
+  // trascinando il manometro con il mouse finché la sua porta tocca quella dell'alimentazione
+  const p1 = await portCenter("P.1"), m1 = await portCenter("M.1");
+  const halo = await page.locator('[data-component="M"] .halo').boundingBox();
+  const sx = halo.x + halo.width / 2, sy = halo.y + halo.height / 2;
+  await page.mouse.move(sx, sy);
+  await page.mouse.down();
+  await page.mouse.move(sx + (p1.x - m1.x) / 2, sy + (p1.y - m1.y) / 2, { steps: 4 });
+  await page.mouse.move(sx + p1.x - m1.x, sy + p1.y - m1.y, { steps: 4 });
+  await page.mouse.up();
+  await settled();
+  assert.deepEqual((await state()).doc.layout.M, { x: 0, y: -40, rot: 0 }, "manometro sopra l'alimentazione");
+  assert.deepEqual(await conns(), [{ from: "P.1", to: "M.1" }], "porte a contatto collegate");
+  assert.match(await page.textContent("#toast"), /Collegamento diretto: P\.1 — M\.1/);
+  assert.equal(await page.locator(".line.direct").count(), 1, "collegamento diretto disegnato senza linea");
+  assert.equal(await page.locator(".line.direct .stroke").count(), 0);
+  assert.equal((await state()).analysis.pressures["M.1"]?.bar, 6, "il manometro legge l'alimentazione");
+  // un solo passo di annulla toglie spostamento e collegamento
+  await page.keyboard.press("Control+z");
+  await settled();
+  assert.deepEqual(await conns(), []);
+  assert.deepEqual((await state()).doc.layout.M, { x: 100, y: -100, rot: 0 });
+  // con le frecce: arrivando a contatto si collega
+  await page.click('[data-component="M"] .halo', { force: true });
+  for (const k of ["Shift+ArrowLeft", "Shift+ArrowLeft", "Shift+ArrowDown", "ArrowDown"]) await page.keyboard.press(k);
+  await settled();
+  assert.deepEqual(await conns(), [{ from: "P.1", to: "M.1" }], "collegamento con le frecce");
+  // selezionato dal tratto trasversale, il pannello lo descrive e non propone il tubo
+  const hit = await page.locator(".line.direct .hit").boundingBox();
+  await page.mouse.click(hit.x + 300, hit.y + 200); // un clic sul vuoto: si esce dall'uso da tastiera
+  // a un capo del tratto, fuori dal cerchio della porta
+  await page.mouse.click(hit.x + hit.width * 0.18, hit.y + hit.height / 2);
+  assert.match(await page.textContent("#properties"), /Collegamento diretto/);
+  assert.equal(await page.locator('#properties select[name="tube-size"]').count(), 0, "niente tubo");
+  // allontanando il manometro il collegamento resta e torna una linea
+  await page.click('[data-component="M"] .halo', { force: true });
+  await page.keyboard.press("Shift+ArrowRight");
+  await settled();
+  assert.deepEqual(await conns(), [{ from: "P.1", to: "M.1" }], "il collegamento resta");
+  assert.equal(await page.locator(".line.direct").count(), 0);
+  assert.equal(await page.locator("[data-connection] .stroke").count(), 1, "ora è una linea");
+}
+
 assert.deepEqual(errors, [], "errori JavaScript nella pagina");
 await browser.close();
 console.log("e2e ok");

@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.39.0**.
+Aggiornato alla versione **0.40.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -23,6 +23,14 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    con il tubo (diametro interno e lunghezza) ha un suo volume e una perdita di carico. I tubi di più linee
    si cambiano insieme: *Maiusc*+clic sulle linee, oppure un riquadro trascinato sul vuoto che le attraversa
    senza prendere componenti (vedi «Tubi» al §3).
+   **Collegamento diretto.** Due componenti si collegano anche senza linea, come una valvola montata sul
+   cilindro, uno strozzatore avvitato nella porta o un silenziatore sullo scarico: si sposta un componente
+   finché una sua porta tocca quella dell'altro (stesso punto, rivolte una verso l'altra) e l'editor le
+   collega da solo, con un messaggio; *Ctrl+Z* annulla. Vale trascinando, con le frecce, ruotando,
+   specchiando, allineando o inserendo un componente. In simulazione è un collegamento ideale: le due
+   porte sono lo stesso nodo, senza tubo né volume in più (vedi [calcoli.md](calcoli.md), §1).
+   Allontanando i componenti il collegamento resta e torna a vedersi come una linea; per staccarlo si
+   seleziona (clic accanto al punto di contatto, sul lato) e si preme *Canc*.
 2. **Dati.** Doppio clic sul simbolo (o *Invio*) apre la finestra del componente: a destra i parametri,
    divisi in *dati di catalogo* e *parametri di simulazione*. Un campo vuoto usa il valore predefinito
    indicato in [componenti.md](componenti.md). Il valore si scrive con l'unità (`6 bar`, `32 mm`,
