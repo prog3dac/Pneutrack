@@ -3,6 +3,12 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.41.1 · 2026-12-01
+
+- **Gruppo FRL ricalcato sui disegni Festo originali** (DXF 00991549 e 00991509), con le stesse proporzioni: cornice, filtro, riduttore, manometro e lubrificatore sono nelle posizioni del disegno originale. Il riduttore con scarico ha la freccia a due punte e il triangolo dello sfogo sul corpo; il pilotaggio esce dall'uscita e passa sotto il corpo; il manometro ha la lancetta con la punta.
+- Scarico automatico della condensa disegnato come nel 00991509, con la V dentro il separatore (prima un galleggiante); con lo scarico manuale il separatore è il tratto corto sul vertice basso, come nel 00991549.
+- Le porte restano nella stessa posizione e le opzioni non cambiano: gli schemi salvati prima si aprono come prima.
+
 ## 0.41.0 · 2026-12-01
 
 - **Gruppo FRL ridisegnato** secondo la ISO 1219, prendendo come riferimento i gruppi Festo 00991549 e 00991509: il filtro ha il separatore e lo scarico della condensa che esce dalla cornice, il riduttore ha la molla regolabile sopra e il pilotaggio interno dall'uscita sotto, il manometro è collegato all'uscita del riduttore con il punto di giunzione (prima era staccato dalla linea).

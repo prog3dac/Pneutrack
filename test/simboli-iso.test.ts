@@ -324,22 +324,35 @@ describe("gruppo FRL (riferimento Festo 00991549 e 00991509)", () => {
 
   it("il manometro è collegato all'uscita del riduttore con il punto di giunzione", () => {
     const svg = geometry(frl()).svg;
-    expect(svg).toContain('<circle cx="24" cy="0" r="1.6" class="fill"/>');
-    expect(svg).toContain('<line x1="24" y1="0" x2="24" y2="-16"/>');
+    expect(svg).toContain('<circle cx="12" cy="0" r="1.2" class="fill"/>');
+    expect(svg).toContain('<line x1="12" y1="0" x2="12" y2="-12"/>');
   });
 
-  it("scarico automatico: galleggiante sotto il separatore; manuale: tratto libero", () => {
+  it("ricalca il DXF Festo: cornice 52 × 28 mm in scala 2, scarico fino al bordo del disegno", () => {
+    const svg = geometry(frl()).svg;
+    expect(svg).toContain('<rect x="-52" y="-36" width="104" height="56" class="nofill dashdot"/>');
+    expect(svg).toContain('<line x1="-32" y1="11.31" x2="-32" y2="28"/>');
+  });
+
+  it("scarico automatico (00991509): V dentro il separatore; manuale (00991549): separatore corto", () => {
     const auto = geometry(frl({ filter_drain: "auto" })).svg;
     const manual = geometry(frl({ filter_drain: "manual" })).svg;
-    expect(auto).toContain('cx="-34" cy="17" r="3"');
-    expect(manual).not.toContain('cx="-34" cy="17"');
-    expect(manual).toContain('<line x1="-34" y1="10" x2="-34" y2="32"/>');
+    expect(auto).toContain('d="M-34.76,4.31 L-32,7.07 L-29.24,4.31"');
+    expect(manual).not.toContain('d="M-34.76,4.31');
+    expect(manual).toContain('<line x1="-36" y1="7.31" x2="-28" y2="7.31"/>');
   });
 
-  it("riduttore con scarico: triangolo dello sfogo solo con l'opzione", () => {
-    expect(geometry(frl({ frl_relief: "yes" })).svg).not.toBe(geometry(frl()).svg);
-    expect(geometry(frl()).svg.match(/class="body"/g)?.length)
-      .toBeLessThan(geometry(frl({ frl_relief: "yes" })).svg.match(/class="body"/g)!.length);
+  it("riduttore con scarico: freccia a due punte e triangolo dello sfogo solo con l'opzione", () => {
+    const vent = 'd="M-14,-10 L-18,-8 L-14,-6"';
+    expect(geometry(frl({ frl_relief: "yes" })).svg).toContain(vent);
+    expect(geometry(frl()).svg).not.toContain(vent);
+    const heads = (svg: string) => svg.match(/Z" class="fill"/g)!.length;
+    expect(heads(geometry(frl({ frl_relief: "yes" })).svg)).toBe(heads(geometry(frl()).svg) + 1);
+  });
+
+  it("in simulazione la lancetta del manometro segue la pressione", () => {
+    expect(geometry(frl(), { gauge: 0.5 }).svg).toContain('class="needle"');
+    expect(geometry(frl()).svg).not.toContain('class="needle"');
   });
 
   it("uno schema salvato prima (senza le opzioni nuove) si apre con scarico manuale e senza sfogo", () => {
