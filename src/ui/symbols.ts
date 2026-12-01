@@ -461,32 +461,45 @@ const frlSimplifiedGeometry = (): Geometry => ({
 });
 
 /**
- * Gruppo FRL, simbolo dettagliato (ISO 1219-1 5.10, cornice a tratto e punto del gruppo montato come unità):
- * filtro con separatore e scarico della condensa, manuale (tratto libero) o automatico (galleggiante); riduttore
- * con la molla regolabile sopra e il pilotaggio interno dall'uscita sotto; manometro collegato all'uscita del
- * riduttore (punto di giunzione); lubrificatore. Con lo scarico il riduttore ha la seconda freccia 2 → scarico e il
- * triangolo dello scarico in atmosfera sul corpo, senza attacco.
- * Le porte restano a ±60 sulla linea di flusso (y = 0), come nelle versioni precedenti.
+ * Gruppo FRL, simbolo dettagliato, ricalcato sui DXF Festo 00991549 (scarico manuale) e 00991509 (scarico
+ * automatico): coordinate del disegno originale in mm, scala 2 e origine sulla linea di flusso (X = 30, Y = 14), così
+ * le porte restano a ±60 come nelle versioni precedenti. Cornice a tratto e punto del gruppo (ISO 1219-1 5.10);
+ * filtro con cartuccia tratteggiata e separatore (scarico automatico: la V dentro il separatore); riduttore con
+ * molla regolabile e pilotaggio dall'uscita; manometro sull'uscita con il punto di giunzione; lubrificatore.
+ * Con lo scarico (relieving) la freccia del riduttore ha due punte e c'è il triangolo dello sfogo sul corpo.
  */
 function frlGeometry(opts: { drain?: string; relief?: string }, state?: SymbolState): Geometry {
   const auto = opts.drain === "auto", relief = opts.relief === "yes";
-  const box = `<rect x="-53" y="-36" width="106" height="62" class="nofill dashdot"/>`;
-  // filtro: cartuccia tratteggiata, separatore e scarico che esce dalla cornice
-  let filter = diamond(-34, 0, 10) + line(-34, -10, -34, 5, "dash") + line(-38.5, 5.5, -29.5, 5.5);
+  const fx = (X: number) => +((X - 30) * 2).toFixed(2);
+  const fy = (Y: number) => +((14 - Y) * 2).toFixed(2);
+  const L = (x1: number, y1: number, x2: number, y2: number, cls = "") => line(fx(x1), fy(y1), fx(x2), fy(y2), cls);
+  const P = (pts: number[][], close = false, cls = "nofill") =>
+    path(`M${pts.map(([x, y]) => `${fx(x!)},${fy(y!)}`).join(" L")}${close ? " Z" : ""}`, cls);
+  const head = (pts: number[][]) => P(pts, true, "fill");
+  const rhombus = (X: number) => P([[X, 19.657], [X - 5.657, 14], [X, 8.343], [X + 5.657, 14]], true, "body");
+  // nel 00991509 il riduttore è spostato di 1 mm verso valle
+  const d = auto ? 1 : 0;
+  const frame = `<rect x="${fx(4)}" y="${fy(32)}" width="${fx(56) - fx(4)}" height="${fy(4) - fy(32)}" class="nofill dashdot"/>`;
+  const flow = L(0, 14, 8.343, 14) + L(19.657, 14, 23 + d, 14) + L(31 + d, 14, 40.343, 14) + L(51.657, 14, 60, 14);
+  let filter = rhombus(14) + L(14, 8.343, 14, 0);
   filter += auto
-    ? line(-34, 10, -34, 14) + circle(-34, 17, 3, "nofill") + line(-34, 20, -34, 32)
-    : line(-34, 10, -34, 32);
-  // riduttore: casella, freccia 1 → 2, molla regolabile sopra, pilotaggio dall'uscita sotto
-  let reg = rect(-14, -12, 28, 24, "box") + arrow(-12, 0, 12, 0) +
-    zigzag(0, -12, 0, -28, 6, 4) + adjustArrow(-9, -13, 10, -27) +
-    line(20, 0, 20, 17, "dash") + line(20, 17, 0, 17, "dash") + line(0, 17, 0, 12, "dash");
-  if (relief) reg += arrow(9, -3, -12, -8) + hollowHead(-14, -8, -21, -8, 7);
-  const gauge = circle(24, 0, 1.6, "fill") + line(24, 0, 24, -16) + dial(24, -22, 6, state?.gauge);
-  const lub = diamond(40, 0, 10) + line(40, -10, 40, -4);
-  const flow = line(-60, 0, -44, 0) + line(-24, 0, -14, 0) + line(14, 0, 30, 0) + line(50, 0, 60, 0);
+    ? L(14, 11.843, 14, 19.657, "dash") + L(10.5, 11.843, 17.5, 11.843) + P([[12.621, 11.843], [14, 10.464], [15.379, 11.843]])
+    : L(14, 10.343, 14, 19.657, "dash") + L(12, 10.343, 16, 10.343);
+  const R = (pts: number[][]) => pts.map(([x, y]) => [x! + d, y!]);
+  let reg = P(R([[23, 12], [31, 12], [31, 20], [23, 20]]), true, "box") + L(23 + d, 14, 31 + d, 14) +
+    head(R([[31, 14], [29.6, 14.275], [29.6, 13.725]])) +
+    P(R([[25, 20], [27, 20.417], [23, 21.25], [27, 22.083], [23, 22.917], [27, 23.75], [23, 24.583], [25, 25]])) +
+    `<g class="adjust">${L(20.557 + d, 21.27, 29.443 + d, 23.73) + head(R([[29.443, 23.73], [28.167, 23.091], [28.02, 23.621]]))}</g>` +
+    P(R([[25, 12], [25, 8], [33, 8], [33, 12], [31, 14]]));
+  if (relief) reg += head(R([[23, 14], [24.4, 14.275], [24.4, 13.725]])) + P(R([[23, 19], [21, 18], [23, 17]]));
+  const gauge = circle(fx(36), fy(14), 1.2, "fill") + L(36, 14, 36, 20) + (state?.gauge === undefined
+    ? circle(fx(36), fy(24), 8, "body") + L(37.768, 22.232, 34.232, 25.768) +
+      head([[34.232, 25.768], [35.417, 24.972], [35.028, 24.583]])
+    : dial(fx(36), fy(24), 8, state.gauge));
+  const lub = rhombus(46) + L(46, 16.343, 46, 19.657);
   return {
     w: 124, h: 76, ports: { 1: { x: -60, y: 0, dir: left }, 2: { x: 60, y: 0, dir: right } },
-    svg: box + flow + filter + reg + gauge + lub,
+    svg: frame + flow + filter + reg + gauge + lub,
   };
 }
 
