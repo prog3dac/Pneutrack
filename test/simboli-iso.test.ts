@@ -309,3 +309,70 @@ describe("sfera dei non ritorno tangente ai due bracci della sede", () => {
     });
   }
 });
+
+describe("gruppo FRL (riferimento Festo 00991549 e 00991509)", () => {
+  const frl = (extra: Partial<ComponentData> = {}): ComponentData =>
+    ({ id: "FRL1", type: "frl_unit", params: { setpoint: "4 bar" }, ...extra });
+
+  it("le porte restano a ±60 sulla linea di flusso, come nelle versioni precedenti", () => {
+    for (const extra of [{}, { filter_drain: "auto" as const, frl_relief: "yes" as const }]) {
+      const g = geometry(frl(extra));
+      expect(g.ports["1"]).toEqual({ x: -60, y: 0, dir: [-1, 0] });
+      expect(g.ports["2"]).toEqual({ x: 60, y: 0, dir: [1, 0] });
+    }
+  });
+
+  it("il manometro è collegato all'uscita del riduttore con il punto di giunzione", () => {
+    const svg = geometry(frl()).svg;
+    expect(svg).toContain('<circle cx="24" cy="0" r="1.6" class="fill"/>');
+    expect(svg).toContain('<line x1="24" y1="0" x2="24" y2="-16"/>');
+  });
+
+  it("scarico automatico: galleggiante sotto il separatore; manuale: tratto libero", () => {
+    const auto = geometry(frl({ filter_drain: "auto" })).svg;
+    const manual = geometry(frl({ filter_drain: "manual" })).svg;
+    expect(auto).toContain('cx="-34" cy="17" r="3"');
+    expect(manual).not.toContain('cx="-34" cy="17"');
+    expect(manual).toContain('<line x1="-34" y1="10" x2="-34" y2="32"/>');
+  });
+
+  it("riduttore con scarico: triangolo dello sfogo solo con l'opzione", () => {
+    expect(geometry(frl({ frl_relief: "yes" })).svg).not.toBe(geometry(frl()).svg);
+    expect(geometry(frl()).svg.match(/class="body"/g)?.length)
+      .toBeLessThan(geometry(frl({ frl_relief: "yes" })).svg.match(/class="body"/g)!.length);
+  });
+
+  it("uno schema salvato prima (senza le opzioni nuove) si apre con scarico manuale e senza sfogo", () => {
+    const old = buildComponent({ id: "FRL1", type: "frl_unit", frl_style: "detailed", params: { setpoint: "6 bar" } });
+    expect(old.filter_drain).toBe("manual");
+    expect(old.frl_relief).toBe("no");
+    expect(() => buildComponent({ id: "F", type: "frl_unit", filter_drain: "boh" as never })).toThrow();
+  });
+
+  it("in distinta compaiono lo scarico automatico e il riduttore con scarico", () => {
+    const rows = billOfMaterials({ components: [frl({ filter_drain: "auto", frl_relief: "yes" })] });
+    expect(rows[0]!.description).toContain("scarico automatico della condensa");
+    expect(rows[0]!.description).toContain("riduttore con scarico");
+  });
+
+  // abbassando la taratura con il serbatoio a valle carico: con lo scarico la pressione scende, senza resta
+  const lowered = (relief: "yes" | "no") => {
+    const s = sim(doc([{ id: "P", type: "pressure_source", params: { pressure: "8 bar" } },
+      frl({ params: { setpoint: "6 bar" }, frl_relief: relief }),
+      { id: "SB1", type: "air_reservoir", params: { volume: "0.1 l" } }],
+      [["P.1", "FRL1.1"], ["FRL1.2", "SB1.1"]]));
+    s.advance(0.5);
+    expect(s.gauge("SB1.1")).toBeGreaterThan(5.8);
+    s.setTunable("FRL1", "setpoint", 3e5);
+    s.advance(2);
+    return s.gauge("SB1.1");
+  };
+  it("con lo scarico l'eccesso a valle sfoga in atmosfera quando si abbassa la taratura", () => {
+    const p = lowered("yes");
+    expect(p).toBeLessThan(3.4);
+    expect(p).toBeGreaterThan(2.9);
+  });
+  it("senza scarico la pressione a valle resta", () => {
+    expect(lowered("no")).toBeGreaterThan(5.8);
+  });
+});

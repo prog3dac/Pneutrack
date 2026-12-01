@@ -305,6 +305,13 @@ const OPTIONS: Record<string, string> = {
     "Dettagliato: filtro, riduttore con manometro e lubrificatore, racchiusi nella cornice del gruppo. " +
     "Semplificato: una sola casella, utile negli schemi piccoli. Non cambia la simulazione: in tutti e due i " +
     "casi Simula mostra la pressione del manometro, a valle del riduttore.",
+  filter_drain:
+    "Scarico della condensa del filtro del gruppo FRL: manuale (vite o rubinetto sul fondo della tazza) o " +
+    "automatico (a galleggiante). Cambia il simbolo, non la simulazione.",
+  frl_relief:
+    "Riduttore con scarico (detto anche con sfogo o relieving): se la pressione a valle supera la taratura, per " +
+    "esempio quando la si abbassa, l'eccesso esce in atmosfera dal corpo. Senza scarico la pressione a valle " +
+    "resta finché l'aria non viene consumata.",
   lub_drain:
     "Lubrificatore con lo scarico manuale sul fondo della tazza (per scaricare la condensa o l'olio in eccesso).",
   gauge_fitted:

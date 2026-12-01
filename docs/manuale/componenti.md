@@ -111,13 +111,15 @@ Lubrificatore: nebulizza olio nell'aria.
 
 ### Gruppo FRL · `frl_unit`
 
-Gruppo filtro, riduttore con manometro e lubrificatore: l'uscita 2 non supera la pressione regolata.
+Gruppo filtro, riduttore con manometro e lubrificatore: l'uscita 2 non supera la pressione regolata. Con il riduttore con scarico, se la pressione a valle supera la taratura l'eccesso esce in atmosfera.
 
 **Porte**: `1` alimentazione, `2` utilizzo.
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `frl_style` | Simbolo | `detailed` Dettagliato (filtro, riduttore, manometro, lubrificatore); `simplified` Semplificato | `detailed` |
+| `filter_drain` | Scarico condensa | `manual` Manuale; `auto` Automatico | `manual` |
+| `frl_relief` | Riduttore | `no` Senza scarico; `yes` Con scarico (sfogo in atmosfera) | `no` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -129,7 +131,7 @@ Gruppo filtro, riduttore con manometro e lubrificatore: l'uscita 2 non supera la
 | `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | 1.5 dm3/(s·bar) |
 | `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.35 |
 
-**Voci della palette**: Gruppo FRL; Gruppo FRL, simbolo semplificato.
+**Voci della palette**: Gruppo FRL, scarico condensa manuale; Gruppo FRL, scarico condensa automatico; Gruppo FRL, simbolo semplificato.
 
 <a id="pressure-regulator"></a>
 

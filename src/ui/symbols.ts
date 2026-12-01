@@ -460,16 +460,32 @@ const frlSimplifiedGeometry = (): Geometry => ({
     line(-6, -8, -6, 4, "dash") + arrow(9, 10, 9, -10),
 });
 
-function frlGeometry(state?: SymbolState): Geometry {
-  // linea di flusso a y = 0, porte a ±60: sui nodi della griglia
-  const box = `<rect x="-46" y="-22" width="92" height="40" class="nofill dashdot"/>`;
-  const filter = diamond(-28, 0, 10) + line(-28, -10, -28, 5, "dash") + line(-32, 5, -24, 5);
-  const reg = rect(-9, -10, 18, 20, "box") + arrow(0, 8, 0, -8) + zigzag(9, 4, 16, 4, 4, 3) + adjustArrow(9, 10, 16, -2);
-  const gauge = dial(0, -17, 5, state?.gauge);
-  const lub = diamond(28, 0, 10) + line(28, -10, 28, -4);
-  const flow = line(-60, 0, -38, 0) + line(-18, 0, -9, 0) + line(9, 0, 18, 0) + line(38, 0, 60, 0);
+/**
+ * Gruppo FRL, simbolo dettagliato (ISO 1219-1 5.10, cornice a tratto e punto del gruppo montato come unità):
+ * filtro con separatore e scarico della condensa, manuale (tratto libero) o automatico (galleggiante); riduttore
+ * con la molla regolabile sopra e il pilotaggio interno dall'uscita sotto; manometro collegato all'uscita del
+ * riduttore (punto di giunzione); lubrificatore. Con lo scarico il riduttore ha la seconda freccia 2 → scarico e il
+ * triangolo dello scarico in atmosfera sul corpo, senza attacco.
+ * Le porte restano a ±60 sulla linea di flusso (y = 0), come nelle versioni precedenti.
+ */
+function frlGeometry(opts: { drain?: string; relief?: string }, state?: SymbolState): Geometry {
+  const auto = opts.drain === "auto", relief = opts.relief === "yes";
+  const box = `<rect x="-53" y="-36" width="106" height="62" class="nofill dashdot"/>`;
+  // filtro: cartuccia tratteggiata, separatore e scarico che esce dalla cornice
+  let filter = diamond(-34, 0, 10) + line(-34, -10, -34, 5, "dash") + line(-38.5, 5.5, -29.5, 5.5);
+  filter += auto
+    ? line(-34, 10, -34, 14) + circle(-34, 17, 3, "nofill") + line(-34, 20, -34, 32)
+    : line(-34, 10, -34, 32);
+  // riduttore: casella, freccia 1 → 2, molla regolabile sopra, pilotaggio dall'uscita sotto
+  let reg = rect(-14, -12, 28, 24, "box") + arrow(-12, 0, 12, 0) +
+    zigzag(0, -12, 0, -28, 6, 4) + adjustArrow(-9, -13, 10, -27) +
+    line(20, 0, 20, 17, "dash") + line(20, 17, 0, 17, "dash") + line(0, 17, 0, 12, "dash");
+  if (relief) reg += arrow(9, -3, -12, -8) + hollowHead(-14, -8, -21, -8, 7);
+  const gauge = circle(24, 0, 1.6, "fill") + line(24, 0, 24, -16) + dial(24, -22, 6, state?.gauge);
+  const lub = diamond(40, 0, 10) + line(40, -10, 40, -4);
+  const flow = line(-60, 0, -44, 0) + line(-24, 0, -14, 0) + line(14, 0, 30, 0) + line(50, 0, 60, 0);
   return {
-    w: 124, h: 48, ports: { 1: { x: -60, y: 0, dir: left }, 2: { x: 60, y: 0, dir: right } },
+    w: 124, h: 76, ports: { 1: { x: -60, y: 0, dir: left }, 2: { x: 60, y: 0, dir: right } },
     svg: box + flow + filter + reg + gauge + lub,
   };
 }
@@ -1296,7 +1312,8 @@ export function geometry(comp: ComponentData, state?: SymbolState): Geometry {
     case "air_reservoir": return reservoirGeometry();
     case "air_filter": return filterGeometry(comp.filter_kind);
     case "lubricator": return lubricatorGeometry(comp.lub_drain === "yes");
-    case "frl_unit": return comp.frl_style === "simplified" ? frlSimplifiedGeometry() : frlGeometry(state);
+    case "frl_unit": return comp.frl_style === "simplified" ? frlSimplifiedGeometry()
+      : frlGeometry({ drain: comp.filter_drain, relief: comp.frl_relief }, state);
     case "pressure_gauge": return gaugeGeometry();
     case "check_valve": return checkGeometry(comp.check_spring === "yes");
     case "pilot_check_valve": return pilotCheckGeometry();
