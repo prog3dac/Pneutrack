@@ -185,6 +185,7 @@ apre fino a quando l'arrivo è morbido e senza ritorni.
 | `air_reservoir` | volume `volume` aggiunto al nodo; le porte 1 e 2 sono sullo stesso nodo |
 | `air_filter`, `lubricator`, `air_dryer` | orifizio 1 → 2 (con C e b del componente) |
 | `pressure_regulator`, `frl_unit`, `filter_regulator` | orifizio 1 → 2 che si chiude quando la pressione a valle raggiunge `setpoint`: portata × min(1, max(0, (p_set − p₂)/0,1 bar)), solo da 1 a 2 |
+| `frl_unit` con `frl_relief` = `yes` | come il riduttore, più uno sfogo dalla porta 2 all'atmosfera (senza attacco) che apre quando la pressione a valle supera la taratura di 0,1 bar, del tutto a 0,2 bar, con la stessa conduttanza del gruppo; senza l'opzione (anche negli schemi salvati prima della 0.41.0) non c'è sfogo |
 | `pressure_gauge` | nessun effetto: legge la pressione del nodo |
 | `silencer`, `exhaust` | nodo all'atmosfera |
 | `plug`, `junction` | nessun effetto (la porta tappata o il punto di unione fanno parte del nodo) |

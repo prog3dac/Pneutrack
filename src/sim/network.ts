@@ -330,8 +330,19 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
       case "air_reservoir":
         extraVolumes.push([node(c, "1"), c.params.volume!.si]);
         break;
+      case "frl_unit": {
+        const st = { set: c.params.setpoint!.si }, o2 = node(c, "2");
+        const o = orifice("1", "2", { limit: P_ATM + st.set });
+        orifices.push(o);
+        // riduttore con scarico: l'eccesso a valle oltre la taratura sfoga in atmosfera dal corpo (senza attacco)
+        if (c.frl_relief === "yes") {
+          orifices.push({ ...orifice("2", "2"), b: atmosphere(), oneWay: true,
+                          gate: (P) => ramp(gauge(P, o2) - st.set - 0.1 * BAR, 0.1 * BAR) });
+        }
+        tuneSetpoint(c, o, "Pressione regolata", (v) => { st.set = v; });
+        break;
+      }
       case "pressure_regulator":
-      case "frl_unit":
       case "filter_regulator": {
         const o = orifice("1", "2", { limit: P_ATM + c.params.setpoint!.si });
         orifices.push(o);

@@ -41,6 +41,8 @@ const BOM_CHOICES: Record<string, string> = {
   "coupling.plain": "senza non ritorno", "coupling.check_one": "con non ritorno", "coupling.check_both": "con due non ritorno",
   "check_spring.no": "", "check_spring.yes": "con molla",
   "frl_style.detailed": "", "frl_style.simplified": "",
+  "filter_drain.manual": "", "filter_drain.auto": "con scarico automatico della condensa",
+  "frl_relief.no": "", "frl_relief.yes": "riduttore con scarico",
   "lub_drain.no": "", "lub_drain.yes": "con scarico",
   "blowoff.no": "", "blowoff.yes": "con soffio di distacco",
   "gauge_fitted.no": "", "gauge_fitted.yes": "con manometro",

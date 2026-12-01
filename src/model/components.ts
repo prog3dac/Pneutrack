@@ -58,7 +58,8 @@ export type OptionName =
   | "function" | "actuation_14" | "actuation_12" | "cushioning"
   | "contact" | "operation" | "timer_mode" | "switch_actuation" | "sensor_kind" | "lamp_color"
   | "override" | "magnet" | "gripper_kind" | "coupling" | "coupling_state"
-  | "check_spring" | "rotary_kind" | "motor_kind" | "filter_kind" | "frl_style" | "lub_drain" | "switch_kind"
+  | "check_spring" | "rotary_kind" | "motor_kind" | "filter_kind" | "frl_style" | "filter_drain" | "frl_relief" | "lub_drain"
+  | "switch_kind"
   | "indicator_kind" | "blowoff" | "gauge_fitted" | "single_kind" | "spring_return" | "rodless_kind";
 
 export interface OptionSpec {
@@ -121,6 +122,10 @@ export interface ComponentData {
   filter_kind?: string;
   /** gruppo FRL: "detailed" o "simplified" */
   frl_style?: string;
+  /** gruppo FRL: scarico della condensa del filtro, "manual" o "auto" */
+  filter_drain?: string;
+  /** gruppo FRL: "yes" con il riduttore con scarico (sfoga in atmosfera l'eccesso a valle) */
+  frl_relief?: string;
   /** lubrificatore: "yes" con lo scarico */
   lub_drain?: string;
   /** pressostato: "mechanical", "electronic", "vacuum" (vacuostato) */
@@ -184,6 +189,8 @@ export interface Component {
   motor_kind?: "reversible" | "one_way";
   filter_kind?: string;
   frl_style?: "detailed" | "simplified";
+  filter_drain?: "manual" | "auto";
+  frl_relief?: "no" | "yes";
   lub_drain?: "no" | "yes";
   switch_kind?: "mechanical" | "electronic" | "vacuum";
   indicator_kind?: "optical" | "digital" | "acoustic";
@@ -535,14 +542,24 @@ const DEFS: TypeDef[] = [
   },
   {
     type: "frl_unit", label: "Gruppo FRL", category: AIR,
-    doc: "Gruppo filtro, riduttore con manometro e lubrificatore: l'uscita 2 non supera la pressione regolata.",
+    doc: "Gruppo filtro, riduttore con manometro e lubrificatore: l'uscita 2 non supera la pressione regolata. " +
+      "Con il riduttore con scarico, se la pressione a valle supera la taratura l'eccesso esce in atmosfera.",
     params: [p("setpoint", "Pressione regolata", "pressure", { required: true }), SET_MIN, SET_MAX, MAX_P,
              FLOW, conductance("1.5 dm3/(s·bar)"), critical("0.35")],
-    options: [{ name: "frl_style", label: "Simbolo", default: "detailed", choices: [
-      ["detailed", "Dettagliato (filtro, riduttore, manometro, lubrificatore)"], ["simplified", "Semplificato"]] }],
+    options: [
+      { name: "frl_style", label: "Simbolo", default: "detailed", choices: [
+        ["detailed", "Dettagliato (filtro, riduttore, manometro, lubrificatore)"], ["simplified", "Semplificato"]] },
+      { name: "filter_drain", label: "Scarico condensa", default: "manual", choices: [
+        ["manual", "Manuale"], ["auto", "Automatico"]] },
+      { name: "frl_relief", label: "Riduttore", default: "no", choices: [
+        ["no", "Senza scarico"], ["yes", "Con scarico (sfogo in atmosfera)"]] },
+    ],
     defaults: { setpoint: "6 bar", max_pressure: "16 bar", ...REG_RANGE },
     presets: [
-      { label: "Gruppo FRL", options: { frl_style: "detailed" } },
+      { label: "Gruppo FRL, scarico condensa manuale",
+        options: { frl_style: "detailed", filter_drain: "manual", frl_relief: "yes" } },
+      { label: "Gruppo FRL, scarico condensa automatico",
+        options: { frl_style: "detailed", filter_drain: "auto", frl_relief: "yes" } },
       { label: "Gruppo FRL, simbolo semplificato", options: { frl_style: "simplified" } },
     ],
     ports: () => [port("1", "supply"), port("2", "work")],
@@ -1549,7 +1566,7 @@ export function profileForce(profile: [number, number][], x: number): number {
 
 const CHOICE_OPTIONS = ["contact", "operation", "timer_mode", "switch_actuation", "sensor_kind", "lamp_color",
   "override", "magnet", "gripper_kind", "coupling", "coupling_state", "check_spring", "rotary_kind", "motor_kind",
-  "filter_kind", "frl_style", "lub_drain", "switch_kind", "indicator_kind", "blowoff",
+  "filter_kind", "frl_style", "filter_drain", "frl_relief", "lub_drain", "switch_kind", "indicator_kind", "blowoff",
   "gauge_fitted", "single_kind", "spring_return", "rodless_kind"] as const;
 /** Riferimento del finecorsa letto dal file (vedi {@link parseCam}). */
 function camOf(id: string, raw: unknown): Cam {

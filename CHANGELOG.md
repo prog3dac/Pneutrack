@@ -3,6 +3,13 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.41.0 · 2026-12-01
+
+- **Gruppo FRL ridisegnato** secondo la ISO 1219, prendendo come riferimento i gruppi Festo 00991549 e 00991509: il filtro ha il separatore e lo scarico della condensa che esce dalla cornice, il riduttore ha la molla regolabile sopra e il pilotaggio interno dall'uscita sotto, il manometro è collegato all'uscita del riduttore con il punto di giunzione (prima era staccato dalla linea).
+- Due nuove opzioni del gruppo FRL: *Scarico condensa* manuale o automatico (galleggiante) e *Riduttore* senza o con scarico. Con lo scarico il simbolo ha la freccia verso il triangolo dello sfogo e in simulazione la pressione a valle oltre la taratura esce in atmosfera, come nel riduttore con scarico.
+- Nella palette i gruppi FRL sono ora due, «scarico condensa manuale» e «scarico condensa automatico», tutti e due con il riduttore con scarico, più il simbolo semplificato.
+- Gli schemi salvati prima si aprono senza perdite: le porte restano nella stessa posizione, il filtro ha lo scarico manuale e il riduttore resta senza scarico, quindi la simulazione non cambia. Il simbolo dettagliato è più alto di prima (manometro e scarico).
+
 ## 0.40.0 · 2026-11-30
 
 - **Collegamento diretto tra componenti**, senza linea in mezzo: spostando un componente finché una sua porta tocca quella di un altro (stesso punto, porte rivolte una verso l'altra) le due porte si collegano da sole, come una valvola montata sul cilindro, uno strozzatore avvitato nella porta o un silenziatore sullo scarico. Funziona trascinando, con le frecce, ruotando, specchiando, allineando, inserendo e incollando; un messaggio dice che cosa si è collegato e *Ctrl+Z* annulla tutto in un passo.
