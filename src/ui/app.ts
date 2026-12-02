@@ -17,7 +17,7 @@ import {
 import { mirrorComponents, type Axis } from "../model/mirror";
 import { ALIGN_LABELS, alignComponents, type AlignMode } from "../model/align";
 import { applyPart, partByCode, partsFor } from "../model/parts";
-import { dissolveJunction, isJunctionType, JUNCTION, splitConnection, WIRE_JUNCTION } from "../model/junctions";
+import { dissolveJunction, isJunctionType, joinConnection, JUNCTION, JUNCTION_PORT, splitConnection, WIRE_JUNCTION } from "../model/junctions";
 import { touching, touchingPairs, type PlacedPort } from "../model/direct";
 import {
   CYLINDER_SERIES, seriesOf, STANDARD_BORES, STANDARD_RODS, STANDARD_STROKES, toMm,
@@ -4557,10 +4557,18 @@ svg.addEventListener("pointerup", (e) => {
   }
   if (d.mode === "move" || d.mode === "bend" || d.mode === "label") {
     let joined: [string, string][] = [];
-    if (d.moved && d.mode === "move") { straightenLines([d.id]); joined = joinTouching([d.id]); }
+    let split = false;
+    if (d.moved && d.mode === "move") {
+      split = joinJunctionToLine(d.id);
+      straightenLines([d.id]);
+      joined = joinTouching([d.id]);
+    }
     if (d.moved && d.mode === "bend" && doc.connections[d.index]) straightenConnection(doc.connections[d.index]!);
-    if (d.moved) { commit(d.before); toastJoined(joined); }
-    else if (d.mode === "bend" && d.bend >= 0) bendClicked(d.index, d.bend);
+    if (d.moved) {
+      commit(d.before);
+      if (split) toast("Punto di connessione inserito nella linea (Ctrl+Z per annullare)");
+      toastJoined(joined);
+    } else if (d.mode === "bend" && d.bend >= 0) bendClicked(d.index, d.bend);
   } else if (d.mode === "pan") {
     if (!d.moved) select(null);
   } else if (d.mode === "wire") {
@@ -4594,10 +4602,11 @@ function lineUnder(e: { clientX: number; clientY: number }, from?: string) {
 }
 
 /**
- * Spezza la linea `index` con un nuovo punto di connessione nel punto più vicino a `w`.
- * Va chiamata dentro mutate(); restituisce la porta del nuovo punto.
+ * Spezza la linea `index` con un nuovo punto di connessione nel punto più vicino a `w`
+ * (o con il punto `existing`, già nello schema, che vi si porta sopra).
+ * Va chiamata dentro mutate(); restituisce la porta del punto.
  */
-function splitLine(index: number, w: { x: number; y: number }): string | null {
+function splitLine(index: number, w: { x: number; y: number }, existing?: string): string | null {
   const c = doc.connections[index];
   const ends = c && connEnds(c);
   if (!c || !ends) return null;
@@ -4611,8 +4620,40 @@ function splitLine(index: number, w: { x: number; y: number }): string | null {
   let before = Math.abs(at[0] - x1) + Math.abs(at[1] - y1), total = 0;
   for (let i = 0; i + 1 < pts.length; i++) { total += segLen(i); if (i < seg) before += segLen(i); }
   const bendsBefore = bendAt.filter((k) => k <= seg).length;
+  const frac = total ? before / total : 0.5;
+  if (existing) return joinConnection(doc, index, at, existing, bendsBefore, frac);
   const type = isWire(c) ? WIRE_JUNCTION : JUNCTION;
-  return splitConnection(doc, index, at, nextId(type), bendsBefore, total ? before / total : 0.5, type);
+  return splitConnection(doc, index, at, nextId(type), bendsBefore, frac, type);
+}
+
+/** distanza massima (unità del foglio) tra il punto rilasciato e la linea che lo incorpora */
+const JOIN_REACH = 6;
+
+/**
+ * Punto di connessione `id` rilasciato su una linea: la linea più vicina entro JOIN_REACH,
+ * dello stesso dominio e non già collegata al punto, si divide e lo incorpora.
+ * Va chiamata dentro mutate(); restituisce true se ha diviso una linea.
+ */
+function joinJunctionToLine(id: string): boolean {
+  const comp = byId(id);
+  if (!comp || !isJunctionType(comp.type)) return false;
+  const l = layoutOf(id);
+  const wire = comp.type === WIRE_JUNCTION;
+  const ref = `${id}.${JUNCTION_PORT}`;
+  let best = -1, bestD = JOIN_REACH;
+  doc.connections.forEach((c, i) => {
+    if (c.from === ref || c.to === ref || isWire(c) !== wire) return;
+    const ends = connEnds(c);
+    if (!ends) return;
+    const pts = routePoints(ends.a, ends.b, c.points).pts;
+    const seg = nearestSegment(pts, l.x, l.y);
+    const [x1, y1] = pts[seg]!, [x2, y2] = pts[seg + 1]!;
+    const dx = x2 - x1, dy = y2 - y1, len2 = dx * dx + dy * dy;
+    const t = len2 ? Math.max(0, Math.min(1, ((l.x - x1) * dx + (l.y - y1) * dy) / len2)) : 0;
+    const d = Math.hypot(l.x - (x1 + t * dx), l.y - (y1 + t * dy));
+    if (d <= bestD) { bestD = d; best = i; }
+  });
+  return best >= 0 && splitLine(best, { x: l.x, y: l.y }, id) !== null;
 }
 
 /** Collega la porta `from` a una linea esistente, con un punto di connessione dove la si lascia. */

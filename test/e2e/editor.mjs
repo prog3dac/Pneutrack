@@ -783,6 +783,34 @@ assert.equal(s.doc.components.filter((c) => c.type === "junction").length, 1);
 assert.equal(s.doc.connections.length, nConn + 2);
 assert.equal(s.doc.components.length, nComp + 2);
 if (shots) await page.screenshot({ path: `${shots}/15-junction.png` });
+// un punto rilasciato nel vuoto e poi trascinato su una linea: la linea si divide e lo incorpora
+const nLines15 = s.doc.connections.length;
+await dropFromPalette("junction", 100, 100);
+await settled();
+s = await state();
+const free = s.doc.components.at(-1);
+assert.equal(free.type, "junction");
+assert.equal(s.doc.connections.length, nLines15, "rilasciato nel vuoto: nessuna linea divisa");
+const fref = `${free.id}.1`;
+const onto = await linePoint(null);
+const fb = await page.locator(`.junction-grab[data-component="${free.id}"]`).boundingBox();
+await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2); await page.mouse.down();
+await page.mouse.move((fb.x + onto.x) / 2, (fb.y + onto.y) / 2, { steps: 4 });
+await page.mouse.move(onto.x, onto.y, { steps: 4 });
+await page.mouse.up();
+await settled();
+s = await state();
+assert.equal(s.doc.connections.length, nLines15 + 1, "la linea è divisa in due");
+assert.equal(s.doc.connections.filter((c) => c.from === fref || c.to === fref).length, 2);
+assert.ok(!s.doc.connections.some((c) => c.from === onto.from && c.to === onto.to), "la linea intera non c'è più");
+if (shots) await page.screenshot({ path: `${shots}/15-junction-join.png` });
+// Ctrl+Z: torna la linea intera, poi via il punto libero
+await page.keyboard.press("Control+z");
+await page.keyboard.press("Control+z");
+await settled();
+s = await state();
+assert.equal(s.doc.connections.length, nLines15);
+assert.equal(s.doc.components.length, nComp + 2);
 
 // 16. selezione a riquadro trascinando sul vuoto; copia, taglia, incolla
 s = await state();
