@@ -1265,10 +1265,11 @@ await settled();
 {
   const menu = "#ctx-menu";
   const item = (act) => page.locator(`${menu} [data-ctx="${act}"]`);
-  const haloAt = async (id) => {
-    const b = await page.locator(`[data-component="${id}"] .halo`).boundingBox();
+  // centro del simbolo letto in un colpo solo: in simulazione il disegno si rifà a ogni fotogramma
+  const haloAt = (id) => page.evaluate((id) => {
+    const b = document.querySelector(`[data-component="${id}"] .halo`).getBoundingClientRect();
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
-  };
+  }, id);
   // su un componente: lo seleziona e propone i suoi comandi; Ruota passa dalla stessa funzione del tasto R
   let m = await haloAt("M");
   await page.mouse.click(m.x, m.y, { button: "right" });
