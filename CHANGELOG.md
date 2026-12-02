@@ -3,6 +3,12 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.42.0 · 2026-12-02
+
+- **Tratti iniziale e finale delle linee anche di lato.** Ogni capo di una linea può proseguire il tratto del simbolo (come prima) o uscire perpendicolare alla porta, in orizzontale o in verticale. Mentre si traccia la linea *X* cambia il capo di partenza o, sopra la porta d'arrivo, quello d'arrivo; con la linea selezionata *X* cambia il capo più vicino al puntatore e il pannello ha i comandi *Partenza ↕/↔* e *Arrivo ↕/↔*. La scelta segue la porta quando si ruota o si specchia il componente.
+- Corretto: nelle valvole a due posizioni con il ritorno sul lato 14 (molla o molla pneumatica) e il pilotaggio sul 12, a riposo la porta 12 stava dentro il corpo valvola e la linea collegata entrava nella casella. Ora la porta è sul comando pilota. Allo stesso modo le porte del pilotaggio esterno (molla pneumatica o elettropilota con alimentazione esterna) stanno sotto il comando, e la linea non fa più l'angolo sulla porta. L'ingombro della valvola (selezione, allineamento) comprende il corpo spostato.
+- Gli schemi salvati prima si aprono senza perdite: le linee sono disegnate come prima. Fanno eccezione solo le valvole dei casi corretti qui sopra: la loro porta pilota si sposta sul comando e la linea collegata la segue. La simulazione non cambia.
+
 ## 0.41.1 · 2026-12-01
 
 - **Gruppo FRL ricalcato sui disegni Festo originali** (DXF 00991549 e 00991509), con le stesse proporzioni: cornice, filtro, riduttore, manometro e lubrificatore sono nelle posizioni del disegno originale. Il riduttore con scarico ha la freccia a due punte e il triangolo dello sfogo sul corpo; il pilotaggio esce dall'uscita e passa sotto il corpo; il manometro ha la lancetta con la punta.

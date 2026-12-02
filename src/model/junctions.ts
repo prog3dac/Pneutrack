@@ -65,9 +65,10 @@ export function splitConnection(doc: CircuitDoc, index: number, at: Pt, id: stri
   const ref = `${id}.${JUNCTION_PORT}`;
   const pts = c.points ?? [];
   const f = Math.max(0, Math.min(1, frac));
-  const { from, to, tube, points: _p, id: _id, ...rest } = c;
-  const first = withTube({ ...rest, from, to: ref }, tubePart(tube, f), pts.slice(0, bendsBefore));
-  const second = withTube({ ...rest, from: ref, to }, tubePart(tube, 1 - f), pts.slice(bendsBefore));
+  const { from, to, tube, points: _p, id: _id, sideFrom, sideTo, ...rest } = c;
+  // l'uscita di lato resta con la porta a cui appartiene; sul punto di connessione non serve
+  const first = withTube({ ...rest, from, to: ref, ...(sideFrom ? { sideFrom } : {}) }, tubePart(tube, f), pts.slice(0, bendsBefore));
+  const second = withTube({ ...rest, from: ref, to, ...(sideTo ? { sideTo } : {}) }, tubePart(tube, 1 - f), pts.slice(bendsBefore));
   doc.components.push({ id, type });
   doc.layout[id] = { x: at[0], y: at[1], rot: 0 };
   doc.connections.splice(index, 1, first, second);
@@ -96,7 +97,11 @@ export function dissolveJunction(doc: CircuitDoc, id: string): boolean {
   const points: Pt[] = [...ptsA, ...(l ? [[l.x, l.y] as Pt] : []), ...ptsB];
   const len = sumLength(a.tube?.length, b.tube?.length);
   const tube = a.tube || b.tube ? { ...b.tube, ...a.tube, ...(len !== undefined ? { length: len } : {}) } : undefined;
-  const merged = withTube({ from: startA, to: endB }, tube, points);
+  // uscite di lato dei due capi che restano
+  const sideA = a.to === ref ? a.sideFrom : a.sideTo;
+  const sideB = b.from === ref ? b.sideTo : b.sideFrom;
+  const merged = withTube({ from: startA, to: endB, ...(sideA ? { sideFrom: true as const } : {}), ...(sideB ? { sideTo: true as const } : {}) },
+    tube, points);
   doc.connections = doc.connections.filter((_, i) => !idx.includes(i));
   doc.connections.splice(Math.min(...idx), 0, merged);
   doc.components = doc.components.filter((c) => c.id !== id);

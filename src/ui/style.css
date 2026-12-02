@@ -705,3 +705,6 @@ button.icon { border: 0; font-size: 16px; padding: 4px 8px; }
 .props-preview { height: 120px; margin-bottom: 10px; }
 .props-dialog .vc-footer { margin-top: 12px; }
 @media (max-width: 760px) { .props-body { grid-template-columns: minmax(0, 1fr); } }
+
+/* uscita di lato dei tratti iniziale e finale di una linea (pannello della linea) */
+.side-exits button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }

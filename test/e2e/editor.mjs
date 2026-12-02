@@ -188,6 +188,39 @@ assert.deepEqual(s.doc.connections[1].tube, { outer_diameter: "6 mm", inner_diam
 assert.match(await page.textContent("#properties .tube-info"), /Volume 25 cm³/);
 assert.equal(s.analysis.errors, 0);
 
+// tratto finale di lato: dal pannello della linea, e di nuovo sulla retta della porta
+const hitPts = async (i) => (await page.getAttribute(`[data-connection="${i}"] .hit`, "points")).split(" ").map((p) => p.split(",").map(Number));
+assert.match(await page.textContent('[data-block-act="side-to"]'), /Arrivo: ↕ verticale/);
+await page.click('[data-block-act="side-to"]');
+await settled();
+assert.equal((await state()).doc.connections[1].sideTo, true, "arrivo di lato salvato");
+let wp = await hitPts(1);
+assert.equal(wp.at(-1)[1], wp.at(-2)[1], "ultimo tratto orizzontale");
+assert.match(await page.textContent('[data-block-act="side-to"]'), /Arrivo: ↔ orizzontale/);
+await page.click('[data-block-act="side-to"]');
+await settled();
+assert.equal((await state()).doc.connections[1].sideTo, undefined, "di nuovo sulla retta della porta");
+wp = await hitPts(1);
+assert.equal(wp.at(-1)[0], wp.at(-2)[0], "ultimo tratto verticale");
+// X mentre si traccia: la linea parte di lato; Ctrl+Z la toglie
+{
+  const p = await portCenter("V1.3"), q = await portCenter("P1.1");
+  await page.mouse.move(p.x, p.y);
+  await page.mouse.down();
+  await page.mouse.move((p.x + q.x) / 2, (p.y + q.y) / 2, { steps: 4 });
+  await page.keyboard.press("x");
+  await page.mouse.move(q.x, q.y, { steps: 4 });
+  await page.mouse.up();
+  await settled();
+  const c = (await state()).doc.connections.at(-1);
+  assert.deepEqual([c.from, c.to, c.sideFrom, c.sideTo], ["V1.3", "P1.1", true, undefined], "partenza di lato con X");
+  await page.keyboard.press("Control+z");
+  await settled();
+  assert.equal((await state()).doc.connections.length, 2);
+  await page.mouse.click(...(await lineMid(1)));
+  await page.waitForSelector('#properties select[name="tube-size"]');
+}
+
 // trascinando la linea nasce una piega; doppio clic sul punto la toglie
 const [mx, my] = await lineMid(1);
 await page.mouse.move(mx, my);

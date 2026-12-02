@@ -22,6 +22,13 @@ export interface ConnectionData {
   tube?: TubeData;
   /** punti di piega della linea [x, y], usati solo dall'editor */
   points?: [number, number][];
+  /**
+   * la linea esce di lato dalla porta `from` / entra di lato nella porta `to`: il primo (ultimo) tratto è
+   * perpendicolare alla direzione della porta invece che sulla sua retta. Relativo alla porta, quindi resta
+   * giusto ruotando o specchiando il componente; senza, la linea prosegue il tratto del simbolo. Solo editor.
+   */
+  sideFrom?: true;
+  sideTo?: true;
 }
 
 export interface Placement {
