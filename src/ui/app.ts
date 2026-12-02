@@ -57,7 +57,7 @@ import { sanitizeValve, valveTemplate } from "../model/valveConfig";
 import { labelSpot } from "./labels";
 import { initPwa } from "./pwa";
 import { designationPrefix, paletteCategories, paletteItems } from "./palette";
-import { EXIT, polylineCrossesBox, routePoints, simplifyPolyline, straightenBends, type PortPoint, type RouteEnd } from "../model/route";
+import { aimAt, EXIT, lineEnds, polylineCrossesBox, routePoints, sideExit, simplifyPolyline, straightenBends, type PortPoint, type RouteEnd } from "../model/route";
 
 const GRID = 10;
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -286,12 +286,7 @@ function nearestSegment(pts: Pt[], x: number, y: number) {
 
 const isJunction = (id: string) => isJunctionType(byId(id)?.type);
 
-/** Direzione d'uscita da un punto di connessione: verso il punto successivo della linea. */
-function aim(p: PortPoint, toward: Pt): PortPoint {
-  const dx = toward[0] - p.x, dy = toward[1] - p.y;
-  if (!dx && !dy) return p;
-  return { ...p, dir: Math.abs(dx) >= Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)] };
-}
+const aim = aimAt;
 
 /** Linee il cui percorso attraversa il rettangolo. */
 function linesCrossing(box: { x: number; y: number; w: number; h: number }): number[] {
@@ -302,16 +297,12 @@ function linesCrossing(box: { x: number; y: number; w: number; h: number }): num
   });
   return out;
 }
-/** Capi di una linea; sui punti di connessione la linea esce verso la piega più vicina. */
+/** Capi di una linea; sui punti di connessione la linea esce verso la piega più vicina, sulle porte può uscire di lato. */
 function connEnds(c: ConnectionData): { a: PortPoint; b: PortPoint } | null {
   const [ca, pa] = splitRef(c.from), [cb, pb] = splitRef(c.to);
-  let a = portWorld(ca, pa), b = portWorld(cb, pb);
+  const a = portWorld(ca, pa), b = portWorld(cb, pb);
   if (!a || !b) return null;
-  const bends = c.points ?? [];
-  const pa0 = a, pb0 = b;
-  if (isJunction(ca)) a = aim(a, bends[0] ?? (isJunction(cb) ? [pb0.x, pb0.y] : [pb0.x + pb0.dir[0] * EXIT, pb0.y + pb0.dir[1] * EXIT]));
-  if (isJunction(cb)) b = aim(b, bends[bends.length - 1] ?? (isJunction(ca) ? [pa0.x, pa0.y] : [pa0.x + pa0.dir[0] * EXIT, pa0.y + pa0.dir[1] * EXIT]));
-  return { a, b };
+  return lineEnds(a, b, c.points ?? [], { junction: isJunction(ca), side: !!c.sideFrom }, { junction: isJunction(cb), side: !!c.sideTo });
 }
 
 /**
@@ -2135,6 +2126,25 @@ function renderProperties() {
     panel.append(p);
     if (direct) return;
     if (!wire) renderTubeFields(panel, selection.index);
+    const ends = connEnds(c);
+    if (ends) {
+      // asse dei tratti iniziale e finale: sulla retta della porta o di lato (tasto X)
+      const sideRow = document.createElement("div");
+      sideRow.className = "actions side-exits";
+      const axisOf = (q: PortPoint) => (q.dir[0] === 0 ? "↕ verticale" : "↔ orizzontale");
+      for (const [end, label, q, ref] of [["from", "Partenza", ends.a, c.from], ["to", "Arrivo", ends.b, c.to]] as const) {
+        const b = button(`${label}: ${axisOf(q)}`, () => {
+          const index = (selection as { index: number }).index;
+          mutate(() => toggleSide(doc.connections[index]!, end));
+        }, isJunction(splitRef(ref)[0]) ? "Sul punto di connessione la linea esce già nella sua direzione"
+          : `Tratto ${end === "from" ? "iniziale" : "finale"} sulla retta della porta o di lato (X sul capo più vicino al puntatore)`,
+          `side-${end}`);
+        b.disabled = isJunction(splitRef(ref)[0]);
+        b.setAttribute("aria-pressed", String(!!(end === "from" ? c.sideFrom : c.sideTo)));
+        sideRow.append(b);
+      }
+      panel.append(sideRow);
+    }
     const actions = document.createElement("div");
     actions.className = "actions";
     if (!wire) {
@@ -2189,6 +2199,7 @@ function renderProperties() {
     const help = document.createElement("p");
     help.className = "help";
     help.textContent = "Trascina la linea per aggiungere una piega, trascina i punti per spostarle, doppio clic su un punto per toglierlo. " +
+      "X cambia il tratto iniziale o finale più vicino al puntatore: sulla retta della porta o di lato. " +
       "Per diramare la linea trascina sopra di essa un'altra linea: nasce un punto di connessione.";
     panel.append(help);
   } else {
@@ -2196,7 +2207,8 @@ function renderProperties() {
     const help = document.createElement("div");
     help.className = "help";
     help.innerHTML = `<p>Trascina un componente dalla palette sul foglio, oppure fai clic per inserirlo al centro.</p>
-      <p>Per collegare due porte trascina da una porta all'altra. Per diramare una linea trascina una nuova linea sopra di essa: nasce un punto di connessione a cui collegarne altre.</p>
+      <p>Per collegare due porte trascina da una porta all'altra. Per diramare una linea trascina una nuova linea sopra di essa: nasce un punto di connessione a cui collegarne altre.
+        Mentre tracci, <b>X</b> fa uscire la linea di lato dalla porta di partenza (o, sopra la porta d'arrivo, entrare di lato).</p>
       <p>Con <b>Simula</b> lo schema si anima: azioni pulsanti e solenoidi facendo clic sui comandi delle valvole.</p>
       <ul><li><kbd>R</kbd> ruota · <kbd>H</kbd> / <kbd>V</kbd> specchia ↔ / ↕</li><li><kbd>Canc</kbd> elimina</li>
       <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> annulla / ripeti</li>
@@ -2850,7 +2862,7 @@ function pruneConnections(compId: string) {
   }));
 }
 
-function connect(a: string, b: string) {
+function connect(a: string, b: string, side: { sideFrom?: boolean; sideTo?: boolean } = {}) {
   if (a === b || sim) return;
   if (isElectricRef(a) !== isElectricRef(b)) { toast(MIXED_MSG); return; }
   if (doc.connections.some((c) => (c.from === a && c.to === b) || (c.from === b && c.to === a))) {
@@ -2858,7 +2870,9 @@ function connect(a: string, b: string) {
     return;
   }
   const tube = lastTube && !isElectricRef(a) ? lastTube : null;
-  mutate(() => doc.connections.push(tube ? { from: a, to: b, tube: { ...tube } } : { from: a, to: b }));
+  const sides = { ...(side.sideFrom && !isJunction(splitRef(a)[0]) ? { sideFrom: true as const } : {}),
+                  ...(side.sideTo && !isJunction(splitRef(b)[0]) ? { sideTo: true as const } : {}) };
+  mutate(() => doc.connections.push(tube ? { from: a, to: b, tube: { ...tube }, ...sides } : { from: a, to: b, ...sides }));
   select({ kind: "connection", index: doc.connections.length - 1, quiet: true });
 }
 
@@ -4204,7 +4218,9 @@ let refTargets = new Map<string, ReferenceTarget[]>();
 // --- interazioni sul foglio ----------------------------------------------------------
 
 type Drag =
-  | { mode: "wire"; from: string; start: PortPoint }
+  /** nuova linea da una porta; `sideFrom`/`sideTo` uscita di lato dei due capi (tasto X), `last` ultimo puntatore */
+  | { mode: "wire"; from: string; start: PortPoint; sideFrom?: boolean; sideTo?: boolean;
+      last?: { clientX: number; clientY: number } }
   | { mode: "move"; id: string; dx: number; dy: number; before: string; moved: boolean }
   /** sigla e descrizione di un componente, trascinate rispetto al simbolo */
   | { mode: "label"; id: string; dx: number; dy: number; before: string; moved: boolean }
@@ -4438,16 +4454,71 @@ svg.addEventListener("pointermove", (e) => {
       render();
     }
   } else if (drag.mode === "wire") {
-    const temp = $("#temp-wire");
-    const start = isJunction(splitRef(drag.from)[0]) ? aim(drag.start, [w.x, w.y]) : drag.start;
-    temp.setAttribute("points", route(start, { x: w.x, y: w.y }));
-    temp.style.display = "";
-    const over = portUnder(e);
-    document.querySelectorAll(".port.target, .line.target").forEach((p) => p.classList.remove("target"));
-    if (over && over !== drag.from) document.querySelector(`[data-port="${CSS.escape(over)}"]`)?.classList.add("target");
-    else if (!over) lineUnder(e, drag.from)?.el.classList.add("target");
+    drag.last = { clientX: e.clientX, clientY: e.clientY };
+    wirePreview(drag);
   }
 });
+
+/** Anteprima della linea che si sta tracciando: fino al puntatore, o già instradata sulla porta d'arrivo. */
+function wirePreview(d: Extract<Drag, { mode: "wire" }>) {
+  if (!d.last) return;
+  const w = toWorld(d.last);
+  const temp = $("#temp-wire");
+  const over = portUnder(d.last);
+  const [fc] = splitRef(d.from);
+  const target = over && over !== d.from ? portWorld(...splitRef(over)) : null;
+  if (target) {
+    const ends = lineEnds(d.start, target, [], { junction: isJunction(fc), side: d.sideFrom },
+                          { junction: isJunction(splitRef(over!)[0]), side: d.sideTo });
+    temp.setAttribute("points", route(ends.a, ends.b));
+  } else {
+    const start = isJunction(fc) ? aim(d.start, [w.x, w.y]) : d.sideFrom ? sideExit(d.start, [w.x, w.y]) : d.start;
+    temp.setAttribute("points", route(start, { x: w.x, y: w.y }));
+  }
+  temp.style.display = "";
+  document.querySelectorAll(".port.target, .line.target").forEach((p) => p.classList.remove("target"));
+  if (over && over !== d.from) document.querySelector(`[data-port="${CSS.escape(over)}"]`)?.classList.add("target");
+  else if (!over) lineUnder(d.last, d.from)?.el.classList.add("target");
+}
+
+/**
+ * Tasto X: cambia l'asse del tratto iniziale o finale di una linea (sulla retta della porta ↔ di lato).
+ * Mentre si traccia: il capo d'arrivo se il puntatore è su una porta, altrimenti quello di partenza.
+ * Con una linea selezionata: il capo più vicino al puntatore.
+ */
+function toggleSideKey(): boolean {
+  if (drag?.mode === "wire") {
+    const over = drag.last ? portUnder(drag.last) : null;
+    if (over && over !== drag.from) {
+      if (isJunction(splitRef(over)[0])) return true;
+      drag.sideTo = !drag.sideTo;
+    } else {
+      if (isJunction(splitRef(drag.from)[0])) return true;
+      drag.sideFrom = !drag.sideFrom;
+    }
+    wirePreview(drag);
+    return true;
+  }
+  if (sim || selection?.kind !== "connection") return false;
+  const index = selection.index;
+  const c = doc.connections[index];
+  if (!c || isDirectConn(c)) return false;
+  const ends = connEnds(c);
+  if (!ends) return false;
+  const canFrom = !isJunction(splitRef(c.from)[0]), canTo = !isJunction(splitRef(c.to)[0]);
+  if (!canFrom && !canTo) { toast("I capi sui punti di connessione escono già nella direzione della linea"); return true; }
+  const p = pointerWorld;
+  const dist = (q: PortPoint) => (p ? Math.hypot(q.x - p.x, q.y - p.y) : 0);
+  const end: "from" | "to" = !canTo ? "from" : !canFrom ? "to" : dist(ends.a) <= dist(ends.b) ? "from" : "to";
+  mutate(() => toggleSide(doc.connections[index]!, end));
+  return true;
+}
+
+/** Cambia l'uscita di un capo della linea; le pieghe scelte dall'utente restano dove sono. */
+function toggleSide(c: ConnectionData, end: "from" | "to") {
+  const k = end === "from" ? "sideFrom" : "sideTo";
+  if (c[k]) delete c[k]; else c[k] = true;
+}
 
 svg.addEventListener("pointerleave", () => { if (!drag) pointerWorld = null; });
 
@@ -4495,8 +4566,8 @@ svg.addEventListener("pointerup", (e) => {
     document.querySelectorAll(".port.target, .line.target").forEach((p) => p.classList.remove("target"));
     const over = portUnder(e);
     const onLine = over ? null : lineUnder(e, d.from);
-    if (over && over !== d.from) connect(d.from, over);
-    else if (onLine) connectToLine(d.from, onLine.index, toWorld(e));
+    if (over && over !== d.from) connect(d.from, over, { sideFrom: d.sideFrom, sideTo: d.sideTo });
+    else if (onLine) connectToLine(d.from, onLine.index, toWorld(e), d.sideFrom);
     else if (!over) {
       const [cid] = splitRef(d.from);
       if (selection?.kind !== "component" || selection.id !== cid) select({ kind: "component", id: cid });
@@ -4543,13 +4614,14 @@ function splitLine(index: number, w: { x: number; y: number }): string | null {
 }
 
 /** Collega la porta `from` a una linea esistente, con un punto di connessione dove la si lascia. */
-function connectToLine(from: string, index: number, w: { x: number; y: number }) {
+function connectToLine(from: string, index: number, w: { x: number; y: number }, sideFrom = false) {
   if (sim) return;
   const line = doc.connections[index];
   if (line && isElectricRef(from) !== isWire(line)) { toast(MIXED_MSG); return; }
   mutate(() => {
     const ref = splitLine(index, w);
-    if (ref) doc.connections.push(lastTube && !isElectricRef(from) ? { from, to: ref, tube: { ...lastTube } } : { from, to: ref });
+    const side = sideFrom && !isJunction(splitRef(from)[0]) ? { sideFrom: true as const } : {};
+    if (ref) doc.connections.push(lastTube && !isElectricRef(from) ? { from, to: ref, tube: { ...lastTube }, ...side } : { from, to: ref, ...side });
   });
   select({ kind: "connection", index: doc.connections.length - 1, quiet: true });
 }
@@ -4726,6 +4798,7 @@ document.addEventListener("keydown", (e) => {
   const mod = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
   if (mod && key === "s") { e.preventDefault(); saveProject({ asNew: e.shiftKey }); return; }
+  if (key === "x" && !mod && !typing && drag?.mode === "wire") { e.preventDefault(); toggleSideKey(); return; }
   if (e.key === "Escape" && !$("#projects-dialog").hidden) { closeProjects(); return; }
   if (e.key === "Escape" && !$("#news-dialog").hidden) { closeNews(); return; }
   if (e.key === "Escape" && !$("#manual-dialog").hidden) { closeManual(); return; }
@@ -4755,6 +4828,7 @@ document.addEventListener("keydown", (e) => {
   else if (mod && key === "a") { e.preventDefault(); selectAll(); }
   else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelection(); }
   else if (key === "r" && !mod) rotateSelection();
+  else if (key === "x" && !mod && selection?.kind === "connection") { if (toggleSideKey()) e.preventDefault(); }
   else if (key === "h" && !mod) mirrorSelection("h");
   else if (key === "v" && !mod) mirrorSelection("v");
   else if (e.key === "Escape") select(null);

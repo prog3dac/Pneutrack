@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.41.1**.
+Aggiornato alla versione **0.42.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -31,6 +31,15 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    porte sono lo stesso nodo, senza tubo né volume in più (vedi [calcoli.md](calcoli.md), §1).
    Allontanando i componenti il collegamento resta e torna a vedersi come una linea; per staccarlo si
    seleziona (clic accanto al punto di contatto, sul lato) e si preme *Canc*.
+   **Tratti iniziale e finale.** Di base una linea esce dalla porta sulla retta del tratto del simbolo
+   (verticale per una porta in alto o in basso, orizzontale per una porta di lato). Ogni capo può anche
+   uscire *di lato*, perpendicolare alla porta, verso la prima piega o l'altro capo: mentre si traccia la
+   linea *X* cambia il capo di partenza (o, con il puntatore sopra la porta d'arrivo, quello d'arrivo); con
+   la linea selezionata *X* cambia il capo più vicino al puntatore, e il pannello ha i comandi
+   *Partenza ↕/↔* e *Arrivo ↕/↔*. La scelta è relativa alla porta, quindi resta giusta ruotando o
+   specchiando il componente. Sui punti di connessione la linea esce già nella sua direzione. Nel file è
+   `"sideFrom": true` / `"sideTo": true` sul collegamento; senza, la linea è disegnata come nelle versioni
+   precedenti. Non cambia la simulazione.
 2. **Dati.** Doppio clic sul simbolo (o *Invio*) apre la finestra del componente: a destra i parametri,
    divisi in *dati di catalogo* e *parametri di simulazione*. Un campo vuoto usa il valore predefinito
    indicato in [componenti.md](componenti.md). Il valore si scrive con l'unità (`6 bar`, `32 mm`,
@@ -90,6 +99,11 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
 
 Le caselle di una valvola si chiamano come il lato che le comanda: casella **14** (quella vicino al comando
 14), casella **12**, e casella **0** (centrale) nelle valvole a tre posizioni.
+
+Le porte di pilotaggio 12 e 14 (anche con alimentazione esterna) stanno dove si trova il comando con la
+valvola a riposo, così nel disegno la linea arriva dritta sul comando, fuori dal corpo. In simulazione il
+corpo scorre sotto le porte e una linea unisce la porta al comando che si è spostato; quando il comando si
+sposta verso la porta, la linea può finire sul corpo (è solo il disegno: la simulazione non cambia).
 
 ### Segni e versi
 

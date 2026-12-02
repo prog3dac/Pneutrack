@@ -346,26 +346,36 @@ function valveGeometry(comp: ComponentData, state?: SymbolState): Geometry {
     fixedPart += line(x, S / 2, x, S / 2 + STUB);
     ports[name] = { x, y: S / 2 + STUB, dir: down };
   }
-  // i pilotaggi restano fissi: una linea li collega al comando che si sposta
+  // i pilotaggi restano fissi dove sta il comando con la valvola a riposo (nel disegno la linea arriva
+  // dritta sul comando, fuori dal corpo); in simulazione una linea li collega al comando che si sposta
+  const restShift = (1 - boxIndex(restPosition(comp), n)) * B;
+  const pilotLink = (px: number, tip: number, y: number, cls: string) =>
+    (px !== tip ? line(Math.min(px, tip), y, Math.max(px, tip), y, cls) : "");
   if (isPilot(a14 as Actuation)) {
-    ports["14"] = { x: x0 - 20, y: ACT_Y, dir: left };
-    if (shift > 0) fixedPart += line(x0 - 20, ACT_Y, x0 - 20 + shift, ACT_Y, "dash");
+    // la valvola a riposo è spostata solo verso il lato 12: il comando 14 a riposo si allontana dalla porta
+    const px = x0 - 20;
+    ports["14"] = { x: px, y: ACT_Y, dir: left };
+    if (shift > 0) fixedPart += pilotLink(px, x0 - 20 + shift, ACT_Y, "dash");
   }
   if (isPilot(a12 as Actuation)) {
-    ports["12"] = { x: -x0 + 20, y: ACT_Y, dir: right };
-    if (shift < 0) fixedPart += line(-x0 + 20 + shift, ACT_Y, -x0 + 20, ACT_Y, "dash");
+    const px = -x0 + 20 + restShift;
+    ports["12"] = { x: px, y: ACT_Y, dir: right };
+    if (shift < restShift) fixedPart += pilotLink(px, -x0 + 20 + shift, ACT_Y, "dash");
   }
-  // alimentazione esterna della valvola pilota: porta sotto il comando
+  // alimentazione esterna della valvola pilota: porta sotto il comando a riposo
   if (a14 === "solenoid_pilot_ext" || a14 === "air_return_ext") {
-    ports["14"] = { x: x0 - 10, y: 30, dir: down };
-    if (shift) fixedPart += line(x0 - 10, 30, x0 - 10 + shift, 30, a14 === "air_return_ext" ? "" : "dash");
+    const px = x0 - 10 + restShift;
+    ports["14"] = { x: px, y: 30, dir: down };
+    fixedPart += pilotLink(px, x0 - 10 + shift, 30, a14 === "air_return_ext" ? "" : "dash");
   }
   if (a12 === "solenoid_pilot_ext" || a12 === "air_return_ext") {
-    ports["12"] = { x: -x0 + 10, y: 30, dir: down };
-    if (shift) fixedPart += line(-x0 + 10 + shift, 30, -x0 + 10, 30, a12 === "air_return_ext" ? "" : "dash");
+    const px = -x0 + 10 + restShift;
+    ports["12"] = { x: px, y: 30, dir: down };
+    fixedPart += pilotLink(px, -x0 + 10 + shift, 30, a12 === "air_return_ext" ? "" : "dash");
   }
   const svg = `<g transform="translate(${shift},0)" class="valve-body">${moving}</g>${fixedPart}`;
-  return { w: W + 44 + (hasOverride ? 24 : 0), h: S + 2 * STUB, ports, svg };
+  // ingombro centrato: con la valvola a riposo spostata (ritorno sul lato 14) il disegno sporge di una casella
+  return { w: W + 44 + (hasOverride ? 24 : 0) + 2 * Math.abs(restShift), h: S + 2 * STUB, ports, svg };
 }
 
 
