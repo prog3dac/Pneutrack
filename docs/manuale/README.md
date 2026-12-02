@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.43.0**.
+Aggiornato alla versione **0.44.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -31,6 +31,13 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    porte sono lo stesso nodo, senza tubo né volume in più (vedi [calcoli.md](calcoli.md), §1).
    Allontanando i componenti il collegamento resta e torna a vedersi come una linea; per staccarlo si
    seleziona (clic accanto al punto di contatto, sul lato) e si preme *Canc*.
+   **Punti di connessione.** Un punto di connessione (`junction`) divide una linea in due tratti alla stessa
+   pressione. Nasce trascinando una linea sopra un'altra, dal pannello o dal menu della linea, o lasciando
+   il *Punto di connessione* della palette sopra una linea. Anche un punto già sul foglio, trascinato
+   sopra una linea, la divide e la incorpora al rilascio (le linee già sue restano; *Ctrl+Z* annulla).
+   Non succede se la linea è già collegata al punto, è dell'altro tipo (aria o filo) o doppierebbe un
+   collegamento esistente. Dal punto parte una nuova linea trascinando dall'anello attorno al pallino;
+   il centro sposta il punto. Il tubo si divide in proporzione alla lunghezza disegnata.
    **Tratti iniziale e finale.** Di base una linea esce dalla porta sulla retta del tratto del simbolo
    (verticale per una porta in alto o in basso, orizzontale per una porta di lato). Ogni capo può anche
    uscire *di lato*, perpendicolare alla porta, verso la prima piega o l'altro capo: mentre si traccia la

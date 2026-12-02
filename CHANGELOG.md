@@ -3,6 +3,11 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.44.0 · 2026-12-02
+
+- **Punto di connessione trascinato su una linea.** Un punto di connessione già sul foglio (per esempio lasciato nel vuoto dalla palette) si può trascinare sopra una linea: al rilascio la linea si divide in due e lo incorpora, e le linee già collegate al punto restano. Un messaggio lo conferma; *Ctrl+Z* annulla. Vale anche per i punti dei fili elettrici, solo su fili.
+- Il formato del file non cambia: gli schemi salvati prima si aprono uguali.
+
 ## 0.43.0 · 2026-12-02
 
 - **Menu del tasto destro.** Il clic destro su un componente, una linea, un'annotazione, un blocco o sul foglio vuoto seleziona l'oggetto e apre i suoi comandi accanto al puntatore: dati e configuratori, ruota, specchia, appunti, elimina; per le linee *Partenza* e *Arrivo* di lato, raddrizza e togli le pieghe; per più oggetti *Allinea ▸*. Si apre anche con il tasto *Menu* o *Maiusc+F10* e si usa con frecce, *Invio* ed *Esc*. In simulazione offre solo le regolazioni e la vista.
