@@ -429,3 +429,16 @@ export function annLabel(a: AnnotationData): string {
     case "ellipse": return a.w === a.h ? "Cerchio" : "Ellisse";
   }
 }
+
+/**
+ * Porta le annotazioni `ids` in primo piano (in fondo all'elenco, disegnate per ultime) o sullo sfondo
+ * (in testa), tenendo il loro ordine relativo. Restituisce false se l'ordine non cambia.
+ */
+export function reorderAnns(anns: AnnotationData[], ids: Iterable<string>, where: "front" | "back"): boolean {
+  const pick = new Set(ids);
+  const moved = anns.filter((a) => pick.has(a.id)), rest = anns.filter((a) => !pick.has(a.id));
+  const next = where === "front" ? [...rest, ...moved] : [...moved, ...rest];
+  if (next.every((a, i) => a === anns[i])) return false;
+  anns.splice(0, anns.length, ...next);
+  return true;
+}

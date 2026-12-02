@@ -1247,6 +1247,150 @@ await settled();
   assert.equal(await page.locator("[data-connection] .stroke").count(), 1, "ora è una linea");
 }
 
+// 14. menu del tasto destro: comandi dell'oggetto sotto il puntatore
+await page.evaluate(() => window.pneutrack.loadDoc({
+  name: "Menu",
+  components: [
+    { id: "P", type: "pressure_source", params: { pressure: "6 bar" } },
+    { id: "M", type: "pressure_gauge" },
+  ],
+  connections: [{ from: "P.1", to: "M.1" }],
+  layout: { P: { x: 0, y: 0, rot: 0 }, M: { x: 300, y: -200, rot: 0 } },
+  annotations: [
+    { id: "A1", kind: "rect", x: -200, y: 100, w: 100, h: 60 },
+    { id: "A2", kind: "rect", x: 100, y: 100, w: 100, h: 60 },
+  ],
+}));
+await settled();
+{
+  const menu = "#ctx-menu";
+  const item = (act) => page.locator(`${menu} [data-ctx="${act}"]`);
+  const haloAt = async (id) => {
+    const b = await page.locator(`[data-component="${id}"] .halo`).boundingBox();
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  };
+  // su un componente: lo seleziona e propone i suoi comandi; Ruota passa dalla stessa funzione del tasto R
+  let m = await haloAt("M");
+  await page.mouse.click(m.x, m.y, { button: "right" });
+  assert.equal(await page.isVisible(menu), true, "menu aperto");
+  assert.deepEqual(await page.evaluate(() => window.pneutrack.selection), { kind: "component", id: "M" });
+  assert.equal(await item("props").count(), 1);
+  assert.equal(await item("configure-valve").count(), 0, "niente configuratore per il manometro");
+  await item("rotate").click();
+  assert.equal(await page.isHidden(menu), true, "scelto il comando il menu si chiude");
+  assert.equal((await state()).doc.layout.M.rot, 1, "ruotato dal menu");
+  await page.keyboard.press("Control+z");
+  await settled();
+  assert.equal((await state()).doc.layout.M.rot, 0);
+
+  // da tastiera: Maiusc+F10 sulla selezione, frecce e Invio; i tasti non arrivano alle scorciatoie del foglio
+  await page.keyboard.press("Shift+F10");
+  assert.equal(await page.isVisible(menu), true, "menu da tastiera");
+  await page.keyboard.press("ArrowDown"); // da «Dati del componente…» a «Ruota»
+  await page.keyboard.press("Enter");
+  await settled();
+  assert.equal((await state()).doc.layout.M.rot, 1, "Invio sulla voce Ruota");
+  await page.keyboard.press("Shift+F10");
+  await page.keyboard.press("Delete"); // dentro il menu Canc non elimina
+  await page.keyboard.press("Escape");
+  assert.equal(await page.isHidden(menu), true, "Esc chiude");
+  assert.equal((await state()).doc.components.length, 2, "Canc nel menu non ha eliminato");
+  await page.keyboard.press("Control+z");
+  await settled();
+
+  // su una linea: punto di connessione nel punto del clic, non a metà del tratto più lungo
+  const hit = await page.locator('[data-connection="0"] .hit').first().boundingBox();
+  // tratto orizzontale in alto o verticale: si clicca su un punto qualsiasi della polilinea
+  const pt = await page.evaluate(() => {
+    const pl = document.querySelector('[data-connection="0"] .hit');
+    const svgEl = pl.ownerSVGElement;
+    // il tratto più lungo, a un terzo (lontano dalle porte e dal centro, dove il pannello lo metterebbe)
+    let p = pl.points.getItem(0), q = pl.points.getItem(1);
+    for (let i = 1; i + 1 < pl.points.numberOfItems; i++) {
+      const a = pl.points.getItem(i), b = pl.points.getItem(i + 1);
+      if (Math.abs(b.x - a.x) + Math.abs(b.y - a.y) > Math.abs(q.x - p.x) + Math.abs(q.y - p.y)) { p = a; q = b; }
+    }
+    const k = 0.3, w = { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k };
+    const r = svgEl.createSVGPoint(); r.x = w.x; r.y = w.y;
+    const s = r.matrixTransform(pl.getScreenCTM());
+    return { x: s.x, y: s.y, wx: w.x, wy: w.y };
+  });
+  assert.ok(hit, "linea disegnata");
+  await page.mouse.click(pt.x, pt.y, { button: "right" });
+  assert.deepEqual(await page.evaluate(() => window.pneutrack.selection), { kind: "connection", index: 0 });
+  assert.equal(await item("side-from").count(), 1, "partenza della linea");
+  await item("split-here").click();
+  await settled();
+  {
+    const st = await state();
+    const j = st.doc.components.find((c) => c.type === "junction");
+    assert.ok(j, "punto di connessione aggiunto");
+    const l = st.doc.layout[j.id];
+    assert.ok(Math.abs(l.x - pt.wx) <= 20 && Math.abs(l.y - pt.wy) <= 20, `nel punto del clic (${l.x},${l.y} ~ ${pt.wx},${pt.wy})`);
+    assert.equal(st.doc.connections.length, 2, "la linea è spezzata in due");
+  }
+  await page.keyboard.press("Control+z");
+  await settled();
+
+  // copia dal menu del componente, incolla qui dal menu del foglio vuoto
+  m = await haloAt("M");
+  await page.mouse.click(m.x, m.y, { button: "right" });
+  await item("copy").click();
+  const stage = await page.locator("#canvas").boundingBox();
+  await page.mouse.click(stage.x + stage.width * 0.8, stage.y + stage.height * 0.8, { button: "right" });
+  assert.equal(await page.evaluate(() => window.pneutrack.selection), null, "clic destro sul vuoto: niente selezione");
+  assert.equal(await item("paste-here").isDisabled(), false);
+  await item("paste-here").click();
+  await settled();
+  {
+    const st = await state();
+    assert.equal(st.doc.components.length, 3, "incollato");
+    const pasted = st.doc.components.find((c) => !["P", "M"].includes(c.id));
+    const l = st.doc.layout[pasted.id];
+    assert.ok(l.x > 300 || l.y > -200, "nel punto del clic, non sopra l'originale");
+  }
+  await page.keyboard.press("Control+z");
+  await settled();
+
+  // annotazione: porta in primo piano (ordine nell'elenco), un solo passo di annulla
+  const a1 = await page.locator('[data-ann="A1"] .ann-hit').boundingBox();
+  await page.mouse.click(a1.x + 1, a1.y + a1.height / 2, { button: "right" });
+  assert.deepEqual(await page.evaluate(() => window.pneutrack.selection), { kind: "annotation", id: "A1" });
+  assert.equal(await item("front").isDisabled(), false);
+  assert.equal(await item("back").isDisabled(), true, "già sullo sfondo");
+  await item("front").click();
+  assert.deepEqual((await state()).doc.annotations.map((a) => a.id), ["A2", "A1"]);
+  await page.keyboard.press("Control+z");
+  assert.deepEqual((await state()).doc.annotations.map((a) => a.id), ["A1", "A2"]);
+
+  // più componenti: Allinea in un sottomenu
+  await page.keyboard.press("Control+a");
+  await settled();
+  m = await haloAt("P"); // il pannello laterale della selezione multipla può coprire M
+  await page.mouse.click(m.x, m.y, { button: "right" });
+  assert.equal((await page.evaluate(() => window.pneutrack.selection)).kind, "multi", "la selezione resta");
+  await page.hover(`${menu} .ctx-open-sub`);
+  await item("align-center-y").click();
+  await settled();
+  {
+    const st = await state();
+    assert.equal(st.doc.layout.P.y, st.doc.layout.M.y, "centri sulla stessa orizzontale");
+  }
+  await page.keyboard.press("Control+z");
+  await settled();
+
+  // in simulazione: niente comandi che modificano lo schema
+  await page.evaluate(() => window.pneutrack.startSim());
+  await page.waitForTimeout(300);
+  m = await haloAt("P");
+  await page.mouse.click(m.x, m.y, { button: "right" });
+  const simActs = await page.locator(`${menu} [data-ctx]`).evaluateAll((bs) => bs.map((b) => b.dataset.ctx));
+  assert.ok(simActs.includes("fit") && simActs.every((a) => a === "fit" || a === "tune"), `solo regola e vista: ${simActs}`);
+  assert.match(await page.textContent(`${menu} .ctx-heading`), /^P/, "titolo con la sigla");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.pneutrack.stopSim());
+}
+
 assert.deepEqual(errors, [], "errori JavaScript nella pagina");
 await browser.close();
 console.log("e2e ok");

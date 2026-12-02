@@ -3,6 +3,13 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.43.0 · 2026-12-02
+
+- **Menu del tasto destro.** Il clic destro su un componente, una linea, un'annotazione, un blocco o sul foglio vuoto seleziona l'oggetto e apre i suoi comandi accanto al puntatore: dati e configuratori, ruota, specchia, appunti, elimina; per le linee *Partenza* e *Arrivo* di lato, raddrizza e togli le pieghe; per più oggetti *Allinea ▸*. Si apre anche con il tasto *Menu* o *Maiusc+F10* e si usa con frecce, *Invio* ed *Esc*. In simulazione offre solo le regolazioni e la vista.
+- Comandi che contano il punto del clic: *Aggiungi punto di connessione qui* spezza la linea dove si è cliccato, *Incolla qui* incolla nel punto del clic sul foglio.
+- Comandi nuovi: *Raddrizza le linee collegate* (componenti e blocchi), raddrizza e togli le pieghe su più linee insieme, *Porta in primo piano* / *Porta sullo sfondo* per le annotazioni.
+- Il formato del file non cambia: gli schemi salvati prima si aprono uguali.
+
 ## 0.42.0 · 2026-12-02
 
 - **Tratti iniziale e finale delle linee anche di lato.** Ogni capo di una linea può proseguire il tratto del simbolo (come prima) o uscire perpendicolare alla porta, in orizzontale o in verticale. Mentre si traccia la linea *X* cambia il capo di partenza o, sopra la porta d'arrivo, quello d'arrivo; con la linea selezionata *X* cambia il capo più vicino al puntatore e il pannello ha i comandi *Partenza ↕/↔* e *Arrivo ↕/↔*. La scelta segue la porta quando si ruota o si specchia il componente.
