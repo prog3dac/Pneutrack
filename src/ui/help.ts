@@ -179,13 +179,25 @@ const TYPE_PARAMS: Record<string, string> = {
   "fixed_orifice.conductance":
     "Conduttanza sonica C (ISO 6358) dell'ugello, se è indicata a catalogo. Se è vuota la simulazione la ricava " +
     "dal diametro del foro.",
-  "leak.diameter":
-    "Diametro equivalente del foro da cui l'aria esce: il foro a spigolo vivo che perde la stessa aria. Con 6 bar " +
-    "a monte 0,5 mm perdono circa 13 Nl/min e 1 mm circa 54 (Q ≈ 54 × d² Nl/min, d in mm). Se la conduttanza C " +
-    "è vuota, la simulazione la ricava da qui con C ≈ 0,13 × d² dm³/(s·bar).",
-  "leak.conductance":
-    "Conduttanza sonica C (ISO 6358) della perdita, se è nota (per esempio misurata). Se è vuota la simulazione " +
-    "la ricava dal diametro equivalente.",
+  "silencer.flow":
+    "Portata nominale del silenziatore da catalogo, misurata a 6 bar con lo scarico libero. Con questo dato la " +
+    "simulazione tratta il silenziatore come un passaggio verso l'atmosfera con C = Qn / 7,013 bar (flusso sonico); " +
+    "vuoto (e senza conduttanza) il silenziatore è uno scarico libero, senza resistenza.",
+  "silencer.conductance":
+    "Conduttanza sonica C (ISO 6358) del silenziatore, se è indicata a catalogo: vale al posto della portata " +
+    "nominale. Vuota, e senza portata nominale, il silenziatore è uno scarico libero.",
+  "exhaust.diameter":
+    "Diametro del foro d'uscita, se si vuole che lo scarico freni l'aria: C ≈ 0,13 × d² dm³/(s·bar), d in mm. " +
+    "Vuoto (e senza conduttanza) lo scarico è libero, senza resistenza.",
+  "exhaust.conductance":
+    "Conduttanza sonica C (ISO 6358) dello scarico: vale al posto del diametro. Vuota, e senza diametro, lo " +
+    "scarico è libero.",
+  "throttle_silencer.diameter":
+    "Diametro del foro dello strozzatore tutto aperto. Con 6 bar a monte 0,5 mm fanno uscire circa 13 Nl/min e 1 mm " +
+    "circa 54 (Q ≈ 54 × d² Nl/min, d in mm). Messo su una linea in pressione simula una perdita.",
+  "throttle_exhaust.diameter":
+    "Diametro del foro dello strozzatore tutto aperto. Con 6 bar a monte 0,5 mm fanno uscire circa 13 Nl/min e 1 mm " +
+    "circa 54 (Q ≈ 54 × d² Nl/min, d in mm).",
   "suction_cup.diameter":
     "Diametro della ventosa a contatto con il pezzo. La forza di presa è il vuoto per l'area: con Ø 20 mm e " +
     "0,7 bar di vuoto circa 22 N, da dividere per un fattore di sicurezza.",
@@ -410,7 +422,7 @@ export const FIELD_HELP: Record<string, string> = {
     "Perdita d'aria dei raccordi della linea, come diametro equivalente del foro verso l'atmosfera (per esempio " +
     "0,3 mm). In simulazione l'aria esce secondo la ISO 6358, metà per ciascun capo della linea: con 6 bar un foro di " +
     "0,5 mm perde circa 13 Nl/min, uno di 1 mm circa 54. Vuoto: la linea è a tenuta. Per una perdita in un punto " +
-    "preciso usa il componente «Perdita».",
+    "preciso usa il silenziatore con strozzatore regolabile.",
   "tube-scale":
     "Con più linee selezionate moltiplica la lunghezza di ogni tubo, ciascuna dalla sua: 120 % (o ×1,2) le allunga " +
     "di un quinto, 50 % le dimezza. Per dare a tutte la stessa lunghezza scrivila nel campo «Lunghezza».",

@@ -37,7 +37,7 @@
 import { REFERENCE_TYPES } from "./sheets";
 import { CircuitError, nets, parseRef, refCmp, refStr, type CircuitDoc } from "./circuit";
 import {
-  buildComponent, hasPilotPort, internalPaths, isActuator, isCylinder, isElectric, isElectricType, ParameterError,
+  buildComponent, hasPilotPort, hasVentResistance, internalPaths, isActuator, isCylinder, isElectric, isElectricType, ParameterError,
   sourcePressures, type Component, type PortSpec,
 } from "./components";
 import { fmtMm, formatCam, type Cam } from "./cams";
@@ -274,7 +274,8 @@ export function analyze(data: Pick<CircuitDoc, "components" | "connections">): A
       issues.push(issue("error", "SOURCE_CONFLICT", `sorgenti a pressioni diverse sulla stessa linea: ${desc}`,
                         null, imposed.map(([r]) => r)));
     }
-    const exhausts = net.filter((r) => portSpec(r).kind === "exhaust");
+    // un silenziatore o uno scarico con la sua resistenza sfiata attraverso un passaggio: non è un corto
+    const exhausts = net.filter((r) => portSpec(r).kind === "exhaust" && !hasVentResistance(comps.get(parseRef(r)[0])!));
     if (exhausts.length) {
       issues.push(issue("error", "SUPPLY_VENTED",
         `l'alimentazione è collegata direttamente allo scarico ${exhausts.join(", ")}`,

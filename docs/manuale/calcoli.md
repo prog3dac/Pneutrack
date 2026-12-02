@@ -68,19 +68,19 @@ capi, più un volume:
 Il tubo flessibile disegnato come componente (`flexible_hose`) usa invece la sua `conductance` e, se ci
 sono diametro e lunghezza, aggiunge lo stesso volume.
 
-## 3a. Perdite del circuito
+## 3a. Perdite del circuito e scarichi con resistenza
 
-Le perdite d'aria del circuito (raccordi che non tengono, tubi forati) si mettono in due modi: con il
-componente **Perdita** (`leak`) collegato a una linea o a una porta, o con il campo **Perdita** di una linea.
-Le perdite interne dei componenti (guarnizioni dei cilindri, trafilamenti delle valvole) non sono simulate.
+Le perdite d'aria del circuito (raccordi che non tengono, tubi forati) si mettono con il campo **Perdita** di
+una linea, oppure con un **silenziatore con strozzatore regolabile** (`throttle_silencer`) collegato a una
+linea in pressione. Le perdite interne dei componenti (guarnizioni dei cilindri, trafilamenti delle valvole)
+non sono simulate.
 
 Modello scelto: ogni perdita è un **foro a spigolo vivo verso l'atmosfera**, cioè un orifizio ISO 6358 (§2)
 tra il nodo che perde e un nodo all'atmosfera. Il dato è il **diametro equivalente del foro** d:
 
 - conduttanza C = 0,128 · d² dm³/(s·bar) con d in mm (la stessa degli ugelli `fixed_orifice`: flusso sonico
-  ideale con coefficiente di efflusso 0,8; `orificeConductance` in `src/solver/flow.ts`); nel componente
-  `leak` una `conductance` scritta a mano prende il posto di quella ricavata dal diametro;
-- rapporto critico b = 0,5 (nel componente si può cambiare con `critical_ratio`).
+  ideale con coefficiente di efflusso 0,8; `orificeConductance` in `src/solver/flow.ts`);
+- rapporto critico b = 0,5.
 
 Con 6 bar relativi a monte il flusso è sonico: un foro di 1 mm perde circa 54 Nl/min, uno di 0,5 mm circa
 13 Nl/min. La portata cresce con l'area del foro (d²) e con la pressione assoluta a monte.
@@ -93,6 +93,32 @@ punto di connessione la perdita resta sul primo tratto; unendo due linee i fori 
 d = √(d₁² + d₂²). Un filo elettrico non può avere una perdita (`INVALID_LEAK`).
 
 Sotto vuoto l'aria entra dal foro invece di uscire: la portata della perdita si conta sempre positiva.
+
+**Silenziatori e scarichi.** Senza dati (come negli schemi salvati prima della 0.46.0) silenziatore
+(`silencer`) e scarico (`exhaust`) sono uno **scarico libero**: il loro nodo è all'atmosfera, senza
+resistenza. Con un dato diventano un orifizio ISO 6358 dalla porta 1 all'atmosfera, con b = `critical_ratio`
+(predefinito 0,5):
+
+- `silencer`: C = `conductance`, oppure dalla portata nominale `flow` presa come nei cataloghi dei
+  silenziatori, a 6 bar relativi con scarico libero e quindi in flusso sonico: **C = Qn / p₁** con
+  p₁ = 7,013 bar ass. (`SILENCER_TEST_PRESSURE`, `src/sim/network.ts`). Non si usa la formula delle valvole
+  (§2.2), che vale per la prova 6 → 5 bar.
+- `exhaust`: C = `conductance`, oppure dal diametro equivalente dell'uscita `diameter`, C = 0,128 · d².
+
+Un silenziatore o uno scarico con la sua resistenza può stare anche su una linea in pressione: la
+validazione non lo segnala come alimentazione scaricata (`SUPPLY_VENTED`), perché l'aria esce da un
+passaggio e non da un corto.
+
+**Strozzatore regolabile.** Il silenziatore con strozzatore regolabile (`throttle_silencer`, simbolo come il
+Rexroth r360 p3) e lo scarico con strozzatore regolabile (`throttle_exhaust`, come il p1) sono un orifizio
+dalla porta 1 all'atmosfera con **C = C_max · `opening`**, dove C_max = `conductance` oppure 0,128 · d² dal
+diametro a tutta apertura `diameter`. L'apertura si regola anche durante la simulazione. Nel silenziatore con
+strozzatore conta solo lo strozzatore: il silenziatore a valle si considera libero, perché di solito il suo
+passaggio è molto più largo.
+
+Il componente **Perdita** (`leak`) della 0.45.0 si legge come `throttle_silencer` con gli stessi parametri
+(diametro, conduttanza, b) e apertura 100 %: la simulazione non cambia (`LEGACY_TYPES`,
+`src/model/components.ts`).
 
 ## 4. Cilindri e attuatori lineari
 
@@ -213,9 +239,9 @@ apre fino a quando l'arrivo è morbido e senza ritorni.
 | `pressure_regulator`, `frl_unit`, `filter_regulator` | orifizio 1 → 2 che si chiude quando la pressione a valle raggiunge `setpoint`: portata × min(1, max(0, (p_set − p₂)/0,1 bar)), solo da 1 a 2 |
 | `frl_unit` con `frl_relief` = `yes` | come il riduttore, più uno sfogo dalla porta 2 all'atmosfera (senza attacco) che apre quando la pressione a valle supera la taratura di 0,1 bar, del tutto a 0,2 bar, con la stessa conduttanza del gruppo; senza l'opzione (anche negli schemi salvati prima della 0.41.0) non c'è sfogo |
 | `pressure_gauge` | nessun effetto: legge la pressione del nodo |
-| `silencer`, `exhaust` | nodo all'atmosfera |
+| `silencer`, `exhaust` | senza dati: nodo all'atmosfera (scarico libero); con `flow`, `diameter` o `conductance`: orifizio verso l'atmosfera (§3a) |
+| `throttle_silencer`, `throttle_exhaust` | orifizio dalla porta 1 all'atmosfera, C = C_max · `opening`, C_max = `conductance` oppure 0,128 · d² dal `diameter` [mm] (§3a) |
 | `plug`, `junction` | nessun effetto (la porta tappata o il punto di unione fanno parte del nodo) |
-| `leak` | orifizio dalla porta 1 all'atmosfera, C = `conductance` oppure 0,128 · d² dm³/(s·bar) dal diametro equivalente d [mm], b = `critical_ratio` (§3a) |
 
 ### Intercettazione e collegamenti
 
@@ -327,6 +353,9 @@ Dettagli e esempi in [../elettropneumatica.md](../elettropneumatica.md).
 - **Perdite**: la massa che esce da ogni perdita (§3a) si integra come quella dei misuratori di portata (vedi
   sotto), in valore assoluto; la portata persa è in Nl/min e l'aria persa in Nl dall'inizio. La loro
   percentuale si calcola sull'aria consumata.
+- **Scarichi in atmosfera**: l'aria che esce da silenziatori, scarichi e strozzatori di scarico con la loro
+  resistenza (§3a) si integra come quella delle perdite, in valore assoluto: portata in Nl/min (anche
+  accanto alla sigla) e aria uscita in Nl dall'inizio. Gli scarichi liberi non si misurano.
 - **Consumo a riposo**: la portata dalle alimentazioni quando tutti i cilindri sono fermi da almeno 0,5 s;
   con le perdite non scende mai a zero.
 - **Tempi di corsa**: da quando lo stelo lascia un fine corsa a quando arriva all'altro, con una tolleranza

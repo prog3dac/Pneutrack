@@ -107,8 +107,8 @@ await page.click("#view-filter summary");
 
 // 1. palette completa, a gruppi, con ricerca
 const types = await page.locator(".palette-item[data-type]").evaluateAll((els) => els.map((e) => e.dataset.type));
-assert.equal(new Set(types).size, 73, `tipi in palette: ${[...new Set(types)]}`);
-assert.ok(types.length >= 73, "valvole già configurate");
+assert.equal(new Set(types).size, 74, `tipi in palette: ${[...new Set(types)]}`);
+assert.ok(types.length >= 74, "valvole già configurate");
 await page.fill("#palette-search", "non ritorno");
 const visible = () => page.locator(".palette-item[data-type]:visible").evaluateAll((els) => els.map((e) => e.textContent.trim()));
 assert.deepEqual(await visible(), ["Innesto rapido con non ritorno, innestato", "Innesto rapido con non ritorno, staccato",
@@ -1420,7 +1420,8 @@ await settled();
   await page.evaluate(() => window.pneutrack.stopSim());
 }
 
-// perdite del circuito: campo della linea, segno a metà linea, componente Perdita e misure in simulazione
+// perdite del circuito: campo della linea, segno a metà linea, la Perdita della 0.45.0 che diventa un
+// silenziatore con strozzatore regolabile, misure in simulazione
 await page.evaluate(() => window.pneutrack.loadDoc({
   name: "Perdite",
   components: [
@@ -1443,11 +1444,14 @@ await settled();
   await page.keyboard.press("Escape");
   await page.evaluate(() => window.pneutrack.startSim());
   await page.waitForFunction(() => document.body.dataset.sim === "on");
-  // 1 mm + 0,5 mm a circa 6 bar: più di 60 Nl/min in tutto, tutti a riposo (non ci sono cilindri)
-  await waitLive("leak:", "Number(v) > 60");
-  await waitLive("leak:PD1", "Number(v) > 50");
+  assert.equal((await state()).doc.components.find((c) => c.id === "PD1").type, "throttle_silencer", "Perdita convertita");
+  // linea 0,5 mm e strozzatore 1 mm a circa 6 bar: più di 60 Nl/min in tutto, a riposo (non ci sono cilindri)
+  await waitLive("leak:", "Number(v) > 10");
+  await waitLive("vent:PD1", "Number(v) > 50");
   await waitLive("air:rest", "Number(v) > 60");
-  await page.waitForSelector('[data-component="PD1"].leaking');
+  // l'apertura dello strozzatore si regola in simulazione: a metà esce metà dell'aria
+  await page.evaluate(() => window.pneutrack.sim.setTunable("PD1", "opening", 0.5));
+  await waitLive("vent:PD1", "Number(v) > 20 && Number(v) < 30");
   await page.waitForSelector('[data-connection="0"] .leak-mark.leaking');
   assert.match(await page.textContent("#legend"), /perdita d'aria/);
   if (shots) await page.screenshot({ path: `${shots}/perdite.png` });

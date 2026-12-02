@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.45.0**.
+Aggiornato alla versione **0.46.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -100,14 +100,17 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    sigla e tra i *Valori*, negativa quando l'aria va da 2 verso 1), e si cambiano le regolazioni (riduttori, strozzatori, viti
    di ammortizzo, ritardi) mentre il circuito gira.
 
-   **Perdite d'aria.** Il circuito si considera a tenuta finché non si mettono le perdite: il componente
-   *Perdita* (foro verso l'atmosfera collegato a una linea o a una porta) o il campo *Perdita d'aria* nel
-   pannello di una linea (raccordi che non tengono). Si danno come diametro equivalente del foro. In
-   simulazione la perdita che soffia pulsa in arancione sullo schema (il segno a metà linea non va nel PDF),
-   il componente mostra i suoi Nl/min accanto alla sigla e tra le *Misure* compaiono le *Perdite* (portata,
-   aria persa e quota dell'aria consumata) e il *Consumo a riposo*: la portata dalle alimentazioni con i
-   cilindri fermi, che a impianto a tenuta va a zero. Le perdite interne dei componenti (guarnizioni, valvole)
-   non sono simulate. Il modello è in [calcoli.md](calcoli.md), §3a.
+   **Perdite d'aria e scarichi.** Il circuito si considera a tenuta finché non si mettono le perdite: il campo
+   *Perdita d'aria* nel pannello di una linea (raccordi che non tengono) o un *Silenziatore con strozzatore
+   regolabile* collegato a una linea in pressione. Si danno come diametro equivalente del foro. In
+   simulazione la perdita di una linea pulsa in arancione sullo schema (il segno a metà linea non va nel
+   PDF) e tra le *Misure* compaiono le *Perdite* (portata, aria persa e quota dell'aria consumata) e il
+   *Consumo a riposo*: la portata dalle alimentazioni con i cilindri fermi, che a impianto a tenuta va a
+   zero. Silenziatore e scarico sono liberi finché non si dà loro una portata nominale, un diametro o una
+   conduttanza; i due componenti con lo strozzatore regolabile hanno l'apertura che si cambia con il
+   cursore. Quelli con un dato mostrano i loro Nl/min accanto alla sigla e nelle *Misure* sotto *Scarichi
+   in atmosfera*. Le perdite interne dei componenti (guarnizioni, valvole) non sono simulate. Il modello è
+   in [calcoli.md](calcoli.md), §3a.
 
 ## 2. Convenzioni
 
@@ -251,6 +254,10 @@ che lascerebbe uscire la stessa aria. Se si conosce la portata persa misurata a 
 misuratore o tabelle di manutenzione), il diametro si ricava da Q ≈ 54 · d² Nl/min con d in mm: 1 Nl/min
 vale circa 0,14 mm, 10 Nl/min circa 0,43 mm, 50 Nl/min circa 0,96 mm. Il pannello della linea mostra la
 portata persa a 6 bar per il diametro scritto.
+
+Lo stesso vale per il diametro a tutta apertura degli strozzatori di scarico. Per il silenziatore si usa la
+portata nominale del catalogo, che i costruttori danno a 6 bar con lo scarico libero: si scrive così com'è
+(per esempio `300 l/min`) e la simulazione ne ricava C = Qn / 7,013 bar (vedi [calcoli.md](calcoli.md), §3a).
 
 ### Riduttori, valvole di pressione, pressostati
 

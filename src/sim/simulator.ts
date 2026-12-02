@@ -51,6 +51,8 @@ export interface CylinderState {
 
 /** prefisso delle perdite tra i conteggi dei misuratori di portata */
 const LEAK_PREFIX = "perdita:";
+/** prefisso di silenziatori e scarichi con la loro resistenza tra i conteggi dei misuratori */
+const VENT_PREFIX = "scarico:";
 /** sotto questa velocità [m/s] un cilindro è fermo, per il consumo a riposo */
 const STILL_SPEED = 1e-3;
 /** i cilindri sono a riposo dopo essere stati fermi per questo tempo [s] */
@@ -122,11 +124,13 @@ export class Simulator {
     net.orifices.forEach((o, k) => {
       // le perdite usano lo stesso conteggio dei misuratori, con la chiave "perdita:…"; più orifizi della
       // stessa perdita (i due raccordi di una linea) si sommano
-      const key = o.meter ?? (o.leak !== undefined ? LEAK_PREFIX + o.leak : undefined);
+      const key = o.meter ?? (o.leak !== undefined ? LEAK_PREFIX + o.leak
+        : o.vent !== undefined ? VENT_PREFIX + o.vent : undefined);
       if (key === undefined) return;
       if (!this.meterIndex.has(key)) this.meterIndex.set(key, this.meterIndex.size);
       this.meterOfOrifice[k] = this.meterIndex.get(key)!;
-      // l'aria di una perdita conta sempre positiva: esce dall'impianto in pressione o vi entra sotto vuoto
+      // l'aria di una perdita o di uno scarico conta sempre positiva: esce dall'impianto in pressione o vi
+      // entra sotto vuoto
       if (o.meter === undefined) this.absMeter[k] = 1;
     });
     this.bufMeter = new Float64Array(this.meterIndex.size);
@@ -310,12 +314,11 @@ export class Simulator {
 
   /** Sigle dei misuratori di portata della rete. */
   meters(): string[] {
-    return [...this.meterIndex.keys()].filter((k) => !k.startsWith(LEAK_PREFIX));
+    return [...this.meterIndex.keys()].filter((k) => !k.startsWith(LEAK_PREFIX) && !k.startsWith(VENT_PREFIX));
   }
 
   /**
-   * Portata persa dalla perdita `key` (sigla del componente «Perdita» o chiave della linea, vedi
-   * `lineLeakKey`) [Nl/min, ANR], sempre positiva; senza `key` la somma di tutte le perdite.
+   * Portata persa dalla perdita `key` (chiave della linea, vedi `lineLeakKey`) [Nl/min, ANR], sempre positiva; senza `key` la somma di tutte le perdite.
    * `undefined` se `key` non è una perdita della rete.
    */
   leakFlow(key?: string): number | undefined {
@@ -328,6 +331,21 @@ export class Simulator {
     if (key !== undefined) return this.meterVolume(LEAK_PREFIX + key);
     return this.net.leaks.reduce((s, l) => s + (this.meterVolume(LEAK_PREFIX + l.key) ?? 0), 0);
   }
+  /**
+   * Portata che esce in atmosfera dal silenziatore o dallo scarico `id` con la sua resistenza [Nl/min, ANR],
+   * sempre positiva; senza `id` la somma di tutti. `undefined` se `id` non ne è uno (o è uno scarico libero).
+   */
+  ventFlow(id?: string): number | undefined {
+    if (id !== undefined) return this.meterFlow(VENT_PREFIX + id);
+    return this.net.vents.reduce((s, v) => s + (this.meterFlow(VENT_PREFIX + v) ?? 0), 0);
+  }
+
+  /** Aria uscita dal silenziatore o dallo scarico `id` dall'inizio [Nl, ANR]; senza `id` la somma di tutti. */
+  ventVolume(id?: string): number | undefined {
+    if (id !== undefined) return this.meterVolume(VENT_PREFIX + id);
+    return this.net.vents.reduce((s, v) => s + (this.meterVolume(VENT_PREFIX + v) ?? 0), 0);
+  }
+
 
   /** Aria passata dal misuratore di portata `id` dall'inizio [Nl, ANR], con segno come {@link meterFlow}. */
   meterVolume(id: string): number | undefined {

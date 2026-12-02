@@ -395,16 +395,26 @@ const cushionParams: ParamSpec[] = [
     { group: "sim", simDefault: "30 %", percent: true }),
 ];
 
+/**
+ * Tipi rinominati: il nome vecchio si legge come il nuovo. La «Perdita» (`leak`) della 0.45.0 è diventata il
+ * silenziatore con strozzatore regolabile: stessi parametri (diametro, conduttanza, b), apertura al 100 %.
+ */
+export const LEGACY_TYPES: Record<string, string> = { leak: "throttle_silencer" };
+
 /** Parametro di prima della 0.36: una sola vite per i due ammortizzi. */
 const LEGACY_CUSHION_OPENING = "cushion_opening";
 
 /**
- * Porta un componente scritto con una versione precedente al formato attuale (sul posto): la vite unica
- * dell'ammortizzo `cushion_opening` diventa le due viti `cushion_opening_rod` e `cushion_opening_cap`,
- * con lo stesso valore. Restituisce true se ha cambiato qualcosa.
+ * Porta un componente scritto con una versione precedente al formato attuale (sul posto): i tipi rinominati
+ * ({@link LEGACY_TYPES}) prendono il nome nuovo, e la vite unica dell'ammortizzo `cushion_opening` diventa le
+ * due viti `cushion_opening_rod` e `cushion_opening_cap`, con lo stesso valore. Restituisce true se ha
+ * cambiato qualcosa.
  */
 export function upgradeComponent(raw: ComponentData): boolean {
+  const type = LEGACY_TYPES[raw.type];
+  if (type) raw.type = type;
   const params = raw.params;
+  if (type && (!params || !(LEGACY_CUSHION_OPENING in params))) return true;
   if (!params || !(LEGACY_CUSHION_OPENING in params)) return false;
   const v = params[LEGACY_CUSHION_OPENING]!;
   delete params[LEGACY_CUSHION_OPENING];
@@ -610,15 +620,44 @@ const DEFS: TypeDef[] = [
   },
   {
     type: "silencer", label: "Silenziatore", category: AIR,
-    doc: "Silenziatore / scarico in atmosfera.",
-    params: [MAX_P], defaults: {},
+    doc: "Silenziatore sullo scarico in atmosfera (ISO 1219-1 2033V1). Senza portata nominale né conduttanza è " +
+      "uno scarico libero; con uno dei due dati in simulazione è un passaggio ISO 6358 verso l'atmosfera, con la " +
+      "portata nominale presa come nei cataloghi dei silenziatori: a 6 bar con scarico libero (C = Qn / 7,013 bar).",
+    params: [MAX_P, p("flow", "Portata nominale Qn (6 bar, scarico libero)", "flow"),
+             p("conductance", "Conduttanza C", "conductance", { group: "sim", simDefault: "libero" }), critical("0.5")],
+    defaults: {},
     ports: () => [port("1", "exhaust")],
   },
   {
     type: "exhaust", label: "Scarico", category: AIR,
-    doc: "Scarico diretto in atmosfera, senza silenziatore (simbolo ISO 1219: triangolo).",
-    params: [MAX_P], defaults: {},
+    doc: "Scarico diretto in atmosfera, senza silenziatore (ISO 1219-1 2174V1). Senza diametro né conduttanza è " +
+      "uno scarico libero; con uno dei due dati in simulazione è un foro ISO 6358 verso l'atmosfera " +
+      "(C ≈ 0,13 × d² con d in mm).",
+    params: [MAX_P, p("diameter", "Diametro equivalente dell'uscita", "length", { group: "sim", simDefault: "libero" }),
+             p("conductance", "Conduttanza C", "conductance", { group: "sim", simDefault: "libero" }), critical("0.5")],
+    defaults: {},
     ports: () => [port("1", "exhaust")],
+  },
+  {
+    type: "throttle_silencer", label: "Silenziatore con strozzatore regolabile", category: AIR,
+    doc: "Silenziatore con strozzatore regolabile: l'aria esce in atmosfera da uno strozzatore con la vite di " +
+      "regolazione. In simulazione è un foro ISO 6358 con C = C a tutta apertura × apertura; se la conduttanza è " +
+      "vuota la ricava dal diametro (C ≈ 0,13 × d² con d in mm). Il silenziatore a valle si considera libero. " +
+      "Si collega a una linea, anche in pressione (per esempio per simulare una perdita), o a uno scarico.",
+    params: [MAX_P, p("diameter", "Diametro a tutta apertura", "length", { required: true }), OPENING,
+             maxConductance("dal diametro"), critical("0.5")],
+    defaults: { diameter: "1 mm", max_pressure: "10 bar" },
+    ports: () => [port("1", "work")],
+  },
+  {
+    type: "throttle_exhaust", label: "Scarico con strozzatore regolabile", category: AIR,
+    doc: "Scarico in atmosfera con strozzatore regolabile, senza silenziatore. In simulazione è un foro ISO 6358 " +
+      "con C = C a tutta apertura × apertura; se la conduttanza è vuota la ricava dal diametro " +
+      "(C ≈ 0,13 × d² con d in mm).",
+    params: [MAX_P, p("diameter", "Diametro a tutta apertura", "length", { required: true }), OPENING,
+             maxConductance("dal diametro"), critical("0.5")],
+    defaults: { diameter: "1 mm", max_pressure: "10 bar" },
+    ports: () => [port("1", "work")],
   },
   {
     type: "junction", label: "Punto di connessione", category: AIR,
@@ -631,18 +670,6 @@ const DEFS: TypeDef[] = [
     type: "plug", label: "Tappo", category: AIR,
     doc: "Tappo: chiude una porta che non si vuole usare.",
     params: [MAX_P], defaults: {},
-    ports: () => [port("1", "work")],
-  },
-  {
-    type: "leak", label: "Perdita", category: AIR,
-    doc: "Perdita d'aria del circuito (raccordo che non tiene, tubo forato): un foro verso l'atmosfera con il suo " +
-      "diametro equivalente. In simulazione l'aria esce secondo la ISO 6358; se la conduttanza C è vuota, la " +
-      "simulazione la ricava dal diametro (C ≈ 0,13 × d² con d in mm). Si collega a una linea con un punto di " +
-      "connessione o direttamente alla porta di un componente.",
-    params: [p("diameter", "Diametro equivalente del foro", "length", { required: true }),
-             p("conductance", "Conduttanza C", "conductance", { group: "sim", simDefault: "dal diametro" }),
-             critical("0.5")],
-    defaults: { diameter: "0.5 mm" },
     ports: () => [port("1", "work")],
   },
 
@@ -1389,7 +1416,7 @@ export { isCylinder };
 
 /** Valida e converte un componente letto dallo schema. Lancia {@link ParameterError}. */
 export function buildComponent(raw: ComponentData): Component {
-  const def = TYPES.get(raw?.type);
+  const def = TYPES.get(LEGACY_TYPES[raw?.type] ?? raw?.type);
   if (!def) throw new ParameterError(`tipo di componente sconosciuto: ${raw?.type == null ? "None" : `'${raw.type}'`}`);
   const id = raw.id;
   if (!id) throw new ParameterError("ogni componente deve avere un id");
@@ -1667,6 +1694,14 @@ export function conductanceOf(c: Component, withOpening = true): number {
   if (withOpening && spec.some((s) => s.name === "opening")) C *= simParam(c, "opening").si;
   return C;
 }
+
+/**
+ * Silenziatore o scarico con la sua resistenza (portata nominale, diametro o conduttanza): in simulazione è un
+ * passaggio verso l'atmosfera e non uno scarico libero, quindi può stare anche su una linea in pressione.
+ */
+export const hasVentResistance = (c: Component): boolean =>
+  (c.type === "silencer" && !!(c.params.flow || c.params.conductance)) ||
+  (c.type === "exhaust" && !!(c.params.diameter || c.params.conductance));
 
 export const internalPaths = (c: Component): InternalPath[] => TYPES.get(c.type)?.paths?.(c) ?? [];
 export const sourcePressures = (c: Component): Record<string, Quantity> => TYPES.get(c.type)?.sources?.(c) ?? {};
