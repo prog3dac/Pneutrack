@@ -693,6 +693,16 @@ const junctionGeometry = (): Geometry => ({
   svg: circle(0, 0, 4, "junction-dot"),
 });
 
+/**
+ * Perdita del circuito: strozzatore fisso (ISO 1219-1, restrizione) che sfoga nello scarico in atmosfera
+ * (triangolo vuoto): l'aria esce da un foro calibrato verso l'esterno.
+ */
+const leakGeometry = (): Geometry => ({
+  w: 22, h: 40, ports: { 1: { x: 0, y: -20, dir: up } },
+  svg: line(0, -20, 0, 6) + path("M-7,-13 Q-1,-6 -7,1", "nofill") + path("M7,-13 Q1,-6 7,1", "nofill") +
+    path("M0,6 L9,18 L-9,18 Z", "nofill"),
+});
+
 const plugGeometry = (): Geometry => ({
   w: 16, h: 14, ports: { 1: { x: 0, y: -10, dir: up } },
   // via chiusa (ISO 1219-1 2172V1): tratto trasversale con lo spessore di tutte le altre linee (5.12)
@@ -1289,6 +1299,7 @@ export function geometry(comp: ComponentData, state?: SymbolState): Geometry {
     case "plug": return plugGeometry();
     case "junction": return junctionGeometry();
     case "exhaust": return exhaustGeometry();
+    case "leak": return leakGeometry();
     case "pressure_regulator": return regulatorGeometry(comp.gauge_fitted === "yes", state);
     case "flow_control_valve": return flowControlGeometry();
     case "compressor": return compressorGeometry();

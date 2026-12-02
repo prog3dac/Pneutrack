@@ -13,6 +13,7 @@ import { conductanceOf, cushionLength, hasPilotPort, isElectricType, restPositio
 import { boxPaths, STANDARD_BOXES, type BoxPosition } from "../model/valveBody";
 import { TUBE_CRITICAL_RATIO, tubeConductance, tubeVolume } from "../model/tubes";
 import { analyze, build, pneumaticPorts } from "../model/validation";
+import { orificeConductance } from "../solver/flow";
 import { BAR, P_ATM, SEAL_PRESSURE_FRICTION, VISCOUS_PER_PERIMETER } from "../solver/constants";
 import { compileElectric, type ElectricNetwork } from "./electric";
 
@@ -40,6 +41,11 @@ export interface Orifice {
   oneWay?: boolean;
   /** misuratore di portata: sigla del componente che legge la portata di questo orifizio (verso a → b) */
   meter?: string;
+  /**
+   * perdita del circuito verso l'atmosfera: la chiave della perdita (sigla del componente «Perdita» o
+   * `linea:A.1|B.2`). Più orifizi possono avere la stessa chiave: le loro portate si sommano.
+   */
+  leak?: string;
   /** apertura 0..1 in funzione delle pressioni assolute dei nodi (valvole logiche, di sicurezza...) */
   gate?: (P: ArrayLike<number>) => number;
   /**
@@ -151,7 +157,21 @@ export interface SimNetwork {
   electric: ElectricNetwork | null;
   /** regolazioni modificabili durante la simulazione */
   tunables: Tunable[];
+  /** perdite del circuito: componenti «Perdita» e linee con la perdita */
+  leaks: LeakSpec[];
 }
+
+/** Perdita del circuito: un componente «Perdita» o una linea che perde dai raccordi. */
+export interface LeakSpec {
+  /** chiave degli orifizi della perdita: la sigla del componente, o `linea:A.1|B.2` */
+  key: string;
+  kind: "component" | "line";
+  /** componente: la sigla; linea: le due porte, nell'ordine dello schema costruito */
+  ref: string | [string, string];
+}
+
+/** Chiave della perdita di una linea: le due porte in ordine, come `build` le mette nei collegamenti. */
+export const lineLeakKey = (a: string, b: string): string => `linea:${a < b ? a : b}|${a < b ? b : a}`;
 
 export type CompileResult =
   | { ok: true; network: SimNetwork; warnings: string[] }
@@ -161,6 +181,8 @@ export type CompileResult =
 const SINGLE_ACTING = new Set(["single_acting_cylinder", "bellows_cylinder", "diaphragm_cylinder", "pneumatic_muscle"]);
 
 const PRESSURE_STEP = 0.1 * BAR;
+/** rapporto critico delle perdite delle linee: foro a spigolo vivo, come gli ugelli */
+const LEAK_CRITICAL_RATIO = 0.5;
 /** campo dei cursori di pressione senza campo di regolazione né pressione max [Pa] */
 const DEFAULT_PRESSURE_SPAN = 10 * BAR;
 
@@ -252,6 +274,15 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
     orifices.push({ a, b, C: tubeConductance(t), bcrit: TUBE_CRITICAL_RATIO });
     tubeVolumes.push([a, tubeVolume(t) / 2], [b, tubeVolume(t) / 2]);
   });
+  // perdite delle linee: metà del foro su ciascun raccordo d'estremità, verso l'atmosfera
+  const leaks: LeakSpec[] = [];
+  built.connections.forEach(([ra, rb], i) => {
+    const d = built.leaks[i];
+    if (!d) return;
+    const key = lineLeakKey(ra, rb), C = orificeConductance(d) / 2;
+    for (const r of [ra, rb]) orifices.push({ a: portNode[r]!, b: atmosphere(), C, bcrit: LEAK_CRITICAL_RATIO, leak: key });
+    leaks.push({ key, kind: "line", ref: [ra, rb] });
+  });
 
   const extraVolumes: [number, number][] = [];
   const gauge = (P: ArrayLike<number>, n: number) => P[n]! - P_ATM;
@@ -315,6 +346,12 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
       case "exhaust":
         fixed.set(node(c, "1"), P_ATM);
         break;
+      case "leak": {
+        const C = c.params.conductance?.si ?? orificeConductance(c.params.diameter!.si);
+        orifices.push({ a: node(c, "1"), b: atmosphere(), C, bcrit: simParam(c, "critical_ratio").si, leak: c.id });
+        leaks.push({ key: c.id, kind: "component", ref: c.id });
+        break;
+      }
       case "plug":
       case "junction":
       case "pressure_gauge":
@@ -401,8 +438,7 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
       }
       case "fixed_orifice": {
         // ugello a spigolo vivo: C ≈ 0,8 · 0,16 · d² dm³/(s·bar) con d in mm (ISO 6358, flusso sonico ideale)
-        const dmm = c.params.diameter!.si * 1000;
-        const C = c.params.conductance?.si ?? (0.128 * dmm * dmm * 1e-3) / BAR;
+        const C = c.params.conductance?.si ?? orificeConductance(c.params.diameter!.si);
         orifices.push({ a: node(c, "1"), b: node(c, "2"), C, bcrit: simParam(c, "critical_ratio").si });
         break;
       }
@@ -677,7 +713,7 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
     network: {
       nodeCount, fixed, baseVolume,
       orifices, valves, cylinders, portNode, temperature: 293.15,
-      electric, tunables,
+      electric, tunables, leaks,
     },
   };
 }

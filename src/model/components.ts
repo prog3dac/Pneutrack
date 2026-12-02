@@ -633,6 +633,18 @@ const DEFS: TypeDef[] = [
     params: [MAX_P], defaults: {},
     ports: () => [port("1", "work")],
   },
+  {
+    type: "leak", label: "Perdita", category: AIR,
+    doc: "Perdita d'aria del circuito (raccordo che non tiene, tubo forato): un foro verso l'atmosfera con il suo " +
+      "diametro equivalente. In simulazione l'aria esce secondo la ISO 6358; se la conduttanza C è vuota, la " +
+      "simulazione la ricava dal diametro (C ≈ 0,13 × d² con d in mm). Si collega a una linea con un punto di " +
+      "connessione o direttamente alla porta di un componente.",
+    params: [p("diameter", "Diametro equivalente del foro", "length", { required: true }),
+             p("conductance", "Conduttanza C", "conductance", { group: "sim", simDefault: "dal diametro" }),
+             critical("0.5")],
+    defaults: { diameter: "0.5 mm" },
+    ports: () => [port("1", "work")],
+  },
 
   // --- intercettazione e collegamenti ------------------------------------------------------
   {

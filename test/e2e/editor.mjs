@@ -107,8 +107,8 @@ await page.click("#view-filter summary");
 
 // 1. palette completa, a gruppi, con ricerca
 const types = await page.locator(".palette-item[data-type]").evaluateAll((els) => els.map((e) => e.dataset.type));
-assert.equal(new Set(types).size, 72, `tipi in palette: ${[...new Set(types)]}`);
-assert.ok(types.length >= 72, "valvole già configurate");
+assert.equal(new Set(types).size, 73, `tipi in palette: ${[...new Set(types)]}`);
+assert.ok(types.length >= 73, "valvole già configurate");
 await page.fill("#palette-search", "non ritorno");
 const visible = () => page.locator(".palette-item[data-type]:visible").evaluateAll((els) => els.map((e) => e.textContent.trim()));
 assert.deepEqual(await visible(), ["Innesto rapido con non ritorno, innestato", "Innesto rapido con non ritorno, staccato",
@@ -1417,6 +1417,40 @@ await settled();
   assert.ok(simActs.includes("fit") && simActs.every((a) => a === "fit" || a === "tune"), `solo regola e vista: ${simActs}`);
   assert.match(await page.textContent(`${menu} .ctx-heading`), /^P/, "titolo con la sigla");
   await page.keyboard.press("Escape");
+  await page.evaluate(() => window.pneutrack.stopSim());
+}
+
+// perdite del circuito: campo della linea, segno a metà linea, componente Perdita e misure in simulazione
+await page.evaluate(() => window.pneutrack.loadDoc({
+  name: "Perdite",
+  components: [
+    { id: "P", type: "pressure_source", params: { pressure: "6 bar" } },
+    { id: "SB", type: "air_reservoir", params: { volume: "1 l" } },
+    { id: "PD1", type: "leak", params: { diameter: "1 mm" } },
+  ],
+  connections: [{ from: "P.1", to: "SB.1" }, { from: "SB.2", to: "PD1.1" }],
+  layout: { P: { x: 100, y: 200, rot: 0 }, SB: { x: 300, y: 200, rot: 0 }, PD1: { x: 500, y: 260, rot: 0 } },
+}));
+await settled();
+{
+  await page.mouse.click(...(await lineMid(0)));
+  await page.fill('input[name="line-leak"]', "0,5");
+  await page.press('input[name="line-leak"]', "Enter");
+  await settled();
+  assert.equal((await state()).doc.connections[0].leak, "0.5 mm", "perdita della linea in mm");
+  assert.equal(await page.locator('[data-connection="0"] .leak-mark').count(), 1, "segno della perdita sulla linea");
+  assert.match(await page.textContent("#properties .leak-info"), /perde ≈ 13,\d Nl\/min/);
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.pneutrack.startSim());
+  await page.waitForFunction(() => document.body.dataset.sim === "on");
+  // 1 mm + 0,5 mm a circa 6 bar: più di 60 Nl/min in tutto, tutti a riposo (non ci sono cilindri)
+  await waitLive("leak:", "Number(v) > 60");
+  await waitLive("leak:PD1", "Number(v) > 50");
+  await waitLive("air:rest", "Number(v) > 60");
+  await page.waitForSelector('[data-component="PD1"].leaking');
+  await page.waitForSelector('[data-connection="0"] .leak-mark.leaking');
+  assert.match(await page.textContent("#legend"), /perdita d'aria/);
+  if (shots) await page.screenshot({ path: `${shots}/perdite.png` });
   await page.evaluate(() => window.pneutrack.stopSim());
 }
 

@@ -3,6 +3,14 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.45.0 · 2026-12-02
+
+- **Perdite d'aria del circuito in simulazione.** Finora il circuito era sempre a tenuta. Ora una perdita si mette in due modi: con il nuovo componente *Perdita* (strozzatore che sfoga nello scarico, da collegare a una linea o a una porta) o con il campo *Perdita d'aria* nel pannello di una linea (raccordi che non tengono). Il dato è il diametro equivalente del foro: con 6 bar 0,5 mm perdono circa 13 Nl/min e 1 mm circa 54. L'aria esce secondo la ISO 6358, come negli ugelli.
+- In simulazione la perdita che soffia pulsa in arancione sullo schema e il componente mostra i suoi Nl/min. Tra le *Misure*: *Perdite* (portata, aria persa e quota dell'aria consumata), una riga per ogni perdita e il *Consumo a riposo*, la portata dalle alimentazioni con i cilindri fermi, che a impianto a tenuta va a zero.
+- Il consumo dei cicli non conta più dall'inizio quando ci sono perdite: il ciclo parte quando si ferma la portata al netto delle perdite.
+- Le perdite interne dei componenti (guarnizioni, valvole) non sono simulate.
+- Gli schemi salvati prima si aprono e si simulano come prima: senza perdite il circuito resta a tenuta.
+
 ## 0.44.0 · 2026-12-02
 
 - **Punto di connessione trascinato su una linea.** Un punto di connessione già sul foglio (per esempio lasciato nel vuoto dalla palette) si può trascinare sopra una linea: al rilascio la linea si divide in due e lo incorpora, e le linee già collegate al punto restano. Un messaggio lo conferma; *Ctrl+Z* annulla. Vale anche per i punti dei fili elettrici, solo su fili.
