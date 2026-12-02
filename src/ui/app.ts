@@ -10,7 +10,7 @@ import {
 } from "../model/sheets";
 import {
   aciOf, ANN_PRESETS, annBox, annFromPreset, annLabel, arrowHead, COLORS, contains, dashArray, DEFAULT_TEXT_SIZE,
-  DEFAULT_WEIGHT, detachFrom, dxfLinetype, fontUnits, inside as insideBox, leaderTip, LINE_TYPES, moveAnn, nextAnnId,
+  DEFAULT_WEIGHT, detachFrom, dxfLinetype, fontUnits, inside as insideBox, leaderTip, LINE_TYPES, moveAnn, nextAnnId, reorderAnns,
   normalizeAnnotations, offsetPolyline, rotateBox, rotatePt, strokeUnits, TEXT_SIZES, WEIGHTS,
   type AnnotationData, type Box, type Pt as APt, type Terminal,
 } from "../model/annotations";
@@ -55,6 +55,7 @@ import { applyLinkChanges, linkedCylinder, linkSummary, linkTargets } from "../m
 import { CONFIGURABLE_CYLINDERS } from "../model/cylinderConfig";
 import { sanitizeValve, valveTemplate } from "../model/valveConfig";
 import { labelSpot } from "./labels";
+import { contextMenuItems, placeMenu, type LineEnd, type MenuAct, type MenuEntry, type MenuTarget } from "./contextMenu";
 import { initPwa } from "./pwa";
 import { designationPrefix, paletteCategories, paletteItems } from "./palette";
 import { aimAt, EXIT, lineEnds, polylineCrossesBox, routePoints, sideExit, simplifyPolyline, straightenBends, type PortPoint, type RouteEnd } from "../model/route";
@@ -2210,7 +2211,8 @@ function renderProperties() {
       <p>Per collegare due porte trascina da una porta all'altra. Per diramare una linea trascina una nuova linea sopra di essa: nasce un punto di connessione a cui collegarne altre.
         Mentre tracci, <b>X</b> fa uscire la linea di lato dalla porta di partenza (o, sopra la porta d'arrivo, entrare di lato).</p>
       <p>Con <b>Simula</b> lo schema si anima: azioni pulsanti e solenoidi facendo clic sui comandi delle valvole.</p>
-      <ul><li><kbd>R</kbd> ruota · <kbd>H</kbd> / <kbd>V</kbd> specchia ↔ / ↕</li><li><kbd>Canc</kbd> elimina</li>
+      <ul><li>Tasto destro: i comandi dell'oggetto sotto il puntatore (anche <kbd>Maiusc</kbd>+<kbd>F10</kbd>)</li>
+        <li><kbd>R</kbd> ruota · <kbd>H</kbd> / <kbd>V</kbd> specchia ↔ / ↕</li><li><kbd>Canc</kbd> elimina</li>
       <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> annulla / ripeti</li>
       <li><kbd>Ctrl</kbd>+<kbd>D</kbd> duplica</li><li><kbd>Ctrl</kbd>+<kbd>S</kbd> salva il progetto</li>
       <li><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>X</kbd> / <kbd>V</kbd> copia, taglia, incolla (sotto il puntatore)</li>
@@ -4791,6 +4793,352 @@ svg.addEventListener("drop", (e) => {
   addComponent(type!, toWorld(e), Number(preset ?? -1));
 });
 
+// --- menu del tasto destro ------------------------------------------------------------
+// Clic destro su un oggetto: lo seleziona (o tiene la selezione se ci si è sopra) e apre i suoi comandi.
+// Le voci sono scelte in contextMenu.ts; qui chiamano le stesse funzioni di tastiera, barra e pannello.
+
+/** menu aperto: punto del clic sul foglio e linea cliccata (per il punto di connessione) */
+let ctxMenu: { at: { x: number; y: number }; line?: number } | null = null;
+
+function closeCtxMenu() {
+  if (!ctxMenu) return;
+  ctxMenu = null;
+  const m = $("#ctx-menu");
+  m.hidden = true;
+  m.replaceChildren();
+}
+
+/** Seleziona l'oggetto sotto il clic destro; restituisce la linea cliccata, se è una linea. */
+function ctxSelectUnder(t: Element): number | undefined {
+  const lineEl = t.closest<SVGElement>("[data-connection]");
+  const annEl = t.closest<SVGElement>("[data-ann], [data-ann-handle]");
+  const port = t.closest<SVGElement>("[data-port]");
+  const compEl = t.closest<SVGElement>("[data-component], [data-label-for]");
+  const blockEl = t.closest<SVGElement>("[data-block]");
+  const compId = compEl ? (compEl.dataset.component ?? compEl.dataset.labelFor ?? "")
+    : port ? splitRef(port.dataset.port!)[0] : "";
+  if (sim) {
+    if (compId && byId(compId)) select({ kind: "component", id: compId });
+    return undefined;
+  }
+  if (annEl) {
+    const id = annEl.dataset.ann ?? (selection?.kind === "annotation" ? selection.id : "");
+    if (id && !selectedAnns().includes(id)) select({ kind: "annotation", id });
+  } else if (compId && byId(compId)) {
+    if (!selectedIds().includes(compId)) {
+      const block = blockOf(doc, compId);
+      select(block && block.components.length > 1 ? { kind: "block", id: block.id } : { kind: "component", id: compId });
+    }
+  } else if (lineEl) {
+    const index = Number(lineEl.dataset.connection);
+    if (!selectedLines().includes(index)) select({ kind: "connection", index });
+    return index;
+  } else if (blockEl) {
+    const id = blockEl.dataset.block!;
+    if (selection?.kind !== "block" || selection.id !== id) select({ kind: "block", id });
+  } else {
+    select(null);
+  }
+  return undefined;
+}
+
+/** Componenti di `ids` con almeno una linea (o un collegamento diretto) collegata. */
+const hasLinks = (ids: string[]) => {
+  const set = new Set(ids);
+  return doc.connections.some((c) => set.has(splitRef(c.from)[0]) || set.has(splitRef(c.to)[0]));
+};
+
+/** Che cosa è selezionato, nei termini del menu. */
+function ctxTarget(): MenuTarget {
+  const sel = selection;
+  if (sim) {
+    const comp = sel?.kind === "component" ? byId(sel.id) : undefined;
+    return { kind: "sim", name: comp ? `${comp.id}${comp.label ? ` · ${comp.label}` : ""}` : null,
+             tunable: !!comp && tunablesOf(comp.id).length > 0 };
+  }
+  if (sel?.kind === "component" && byId(sel.id)) {
+    const comp = byId(sel.id)!;
+    const inBlock = blockOf(doc, comp.id);
+    return { kind: "component",
+      configure: comp.type === "directional_valve" ? "valve" : CONFIGURABLE_CYLINDERS.has(comp.type) ? "cylinder" : null,
+      sensors: comp.type.endsWith("_cylinder"), inBlock: !!inBlock && inBlock.components.length > 1, linked: hasLinks([comp.id]) };
+  }
+  if (sel?.kind === "connection" && doc.connections[sel.index]) {
+    const c = doc.connections[sel.index]!;
+    const ends = connEnds(c);
+    const end = (ref: string, q: PortPoint, side: boolean | undefined): LineEnd =>
+      ({ vertical: q.dir[0] === 0, side: !!side, locked: isJunction(splitRef(ref)[0]) });
+    return { kind: "connection", wire: isWire(c), direct: isDirectConn(c), bends: !!c.points?.length,
+      from: ends ? end(c.from, ends.a, c.sideFrom) : null, to: ends ? end(c.to, ends.b, c.sideTo) : null,
+      tube: !!c.tube, sameTube: doc.connections.filter((x) => !isWire(x) && sameTube(x.tube, c.tube)).length };
+  }
+  if (sel?.kind === "lines") {
+    const lines = selectedLines().map((i) => doc.connections[i]).filter((c): c is ConnectionData => !!c);
+    return { kind: "lines", count: lines.length, bends: lines.some((c) => !!c.points?.length) };
+  }
+  if (sel?.kind === "block" && doc.blocks?.some((b) => b.id === sel.id)) return { kind: "block", linked: hasLinks(selectedIds()) };
+  if (sel?.kind === "annotation" && annById(sel.id)) {
+    const a = annById(sel.id)!;
+    // l'ordine conta tra annotazioni dello stesso strato: i testi stanno sopra i simboli, le forme sotto
+    const layer = (doc.annotations ?? []).filter((x) => (x.kind === "text") === (a.kind === "text")).map((x) => x.id);
+    return { kind: "annotation", text: a.kind === "text", leader: a.kind === "text" && !!a.leader, locked: !!a.locked,
+             first: layer[0] === a.id, last: layer[layer.length - 1] === a.id };
+  }
+  if (sel?.kind === "multi") {
+    const inner = new Set(sel.ids);
+    const between = doc.connections.filter((c) => inner.has(splitRef(c.from)[0]) && inner.has(splitRef(c.to)[0])).length;
+    return { kind: "multi", components: sel.ids.length, annotations: sel.anns?.length ?? 0, linesBetween: between,
+             linked: hasLinks(sel.ids) };
+  }
+  return { kind: "empty", canPaste: !!storedClip(), canUndo: history.past.length > 0, canRedo: history.future.length > 0 };
+}
+
+/** Pulsanti di un elenco di voci (anche del sottomenu). */
+function ctxButtons(list: HTMLElement, items: MenuEntry[]) {
+  for (const e of items) {
+    if ("sep" in e) { list.append(document.createElement("hr")); continue; }
+    if ("heading" in e) {
+      const h = document.createElement("div");
+      h.className = "ctx-heading"; h.textContent = e.heading;
+      list.append(h);
+      continue;
+    }
+    const b = document.createElement("button");
+    b.type = "button";
+    const text = document.createElement("span");
+    if ("submenu" in e) {
+      text.textContent = e.submenu;
+      b.className = "ctx-open-sub";
+      b.setAttribute("role", "menuitem");
+      b.setAttribute("aria-haspopup", "menu");
+      b.setAttribute("aria-expanded", "false");
+      const arrow = document.createElement("span");
+      arrow.className = "ctx-arrow"; arrow.textContent = "▸";
+      b.append(text, arrow);
+      const sub = document.createElement("div");
+      sub.className = "ctx-sub menu-list floating";
+      sub.setAttribute("role", "menu");
+      sub.hidden = true;
+      ctxButtons(sub, e.items);
+      const wrap = document.createElement("div");
+      wrap.className = "ctx-group";
+      wrap.append(b, sub);
+      wrap.addEventListener("mouseenter", () => openCtxSub(b, false));
+      wrap.addEventListener("mouseleave", () => closeCtxSub(b));
+      b.addEventListener("click", () => openCtxSub(b, true));
+      list.append(wrap);
+      continue;
+    }
+    text.textContent = e.label;
+    b.dataset.ctx = e.act;
+    b.disabled = !!e.disabled;
+    if (e.title) b.title = e.title;
+    if (e.danger) b.classList.add("danger");
+    if (e.checked !== undefined) {
+      b.setAttribute("role", "menuitemcheckbox");
+      b.setAttribute("aria-checked", String(e.checked));
+      text.prepend(e.checked ? "✓ " : "");
+    } else b.setAttribute("role", "menuitem");
+    b.append(text);
+    if (e.key) { const k = document.createElement("kbd"); k.textContent = e.key; b.append(k); }
+    b.addEventListener("click", () => runCtx(e.act));
+    list.append(b);
+  }
+}
+
+function openCtxSub(opener: HTMLElement, focus: boolean) {
+  const sub = opener.nextElementSibling as HTMLElement;
+  sub.hidden = false;
+  opener.setAttribute("aria-expanded", "true");
+  // a destra della voce, o a sinistra se non ci sta; dentro l'area di lavoro in altezza
+  const stage = $("#stage").getBoundingClientRect(), r = opener.getBoundingClientRect();
+  const right = r.right + sub.offsetWidth + 8 <= stage.right;
+  sub.style.left = right ? `${opener.offsetWidth + 4}px` : `${-sub.offsetWidth - 4}px`;
+  const top = Math.min(0, stage.bottom - 8 - (r.top + sub.offsetHeight));
+  sub.style.top = `${top}px`;
+  if (focus) sub.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+}
+function closeCtxSub(opener: HTMLElement) {
+  (opener.nextElementSibling as HTMLElement).hidden = true;
+  opener.setAttribute("aria-expanded", "false");
+}
+
+/**
+ * Apre il menu nel punto `client` dello schermo per la selezione attuale; `at` è il punto sul foglio
+ * (incolla e punto di connessione), `line` la linea cliccata.
+ */
+function openCtxMenu(client: { x: number; y: number }, at: { x: number; y: number }, line?: number, keyboard = false) {
+  closeSheetMenu();
+  closePopups();
+  const items = contextMenuItems(ctxTarget());
+  const menu = $("#ctx-menu");
+  menu.replaceChildren();
+  ctxButtons(menu, items);
+  ctxMenu = { at, ...(line !== undefined ? { line } : {}) };
+  menu.hidden = false;
+  const stage = $("#stage").getBoundingClientRect();
+  const pos = placeMenu(client.x - stage.left, client.y - stage.top, menu.offsetWidth, menu.offsetHeight, stage.width, stage.height);
+  menu.style.left = `${pos.left}px`;
+  menu.style.top = `${pos.top}px`;
+  // da tastiera la prima voce prende il fuoco; col mouse il menu stesso (le frecce partono dalla prima)
+  if (keyboard) menu.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+  else menu.focus({ preventScroll: true });
+}
+
+/** Menu da tastiera (tasto Menu o Maiusc+F10): accanto alla selezione, o al centro della vista. */
+function openCtxMenuForSelection() {
+  const stage = $("#stage").getBoundingClientRect();
+  const ids = selectedIds().filter((id) => byId(id));
+  const anns = selectedAnns().map(annById).filter((a): a is AnnotationData => !!a);
+  const boxes = [...ids.map(compBox), ...anns.map(annBoxOf)];
+  let w: { x: number; y: number };
+  if (boxes.length) {
+    w = { x: Math.max(...boxes.map((r) => r.x + r.w)), y: Math.min(...boxes.map((r) => r.y)) };
+  } else if (selection?.kind === "connection" && doc.connections[selection.index]) {
+    const ends = connEnds(doc.connections[selection.index]!);
+    w = ends ? { x: (ends.a.x + ends.b.x) / 2, y: (ends.a.y + ends.b.y) / 2 } : viewCenter();
+  } else w = viewCenter();
+  const client = { x: stage.left + w.x * view.k + view.x, y: stage.top + w.y * view.k + view.y };
+  const line = selection?.kind === "connection" ? selection.index : undefined;
+  openCtxMenu(client, w, line, true);
+}
+
+function runCtx(act: MenuAct) {
+  const at = ctxMenu?.at ?? viewCenter();
+  const line = ctxMenu?.line ?? (selection?.kind === "connection" ? selection.index : undefined);
+  closeCtxMenu();
+  const sel = selection;
+  const compId = sel?.kind === "component" ? sel.id : "";
+  if (act.startsWith("align-")) { alignSelection(act.slice(6) as AlignMode); return; }
+  switch (act) {
+    case "props": if (compId) openPropsDialog({ kind: "component", id: compId }); break;
+    case "configure-valve": if (compId) configureValve(compId); break;
+    case "configure-cylinder": if (compId) configureCylinder(compId); break;
+    case "sensors": if (compId) configureCylinder(compId, { tab: "links" }); break;
+    case "select-block": { const b = compId ? blockOf(doc, compId) : undefined; if (b) select({ kind: "block", id: b.id }); break; }
+    case "rotate": rotateSelection(); break;
+    case "mirror-h": mirrorSelection("h"); break;
+    case "mirror-v": mirrorSelection("v"); break;
+    case "straighten-linked": {
+      let n = 0;
+      mutate(() => { n = straightenLines(selectedIds(), 2 * GRID); });
+      if (!n) toast("Le linee collegate sono già dritte.");
+      break;
+    }
+    case "cut": cutSelection(); break;
+    case "copy": copySelection(); break;
+    case "duplicate": duplicateSelection(); break;
+    case "delete": deleteSelection(); break;
+    case "split-here": {
+      if (line === undefined || !doc.connections[line]) break;
+      let id = "";
+      mutate(() => { id = splitLine(line, at)?.split(".")[0] ?? ""; });
+      if (id) select({ kind: "component", id });
+      break;
+    }
+    case "straighten-line": case "straighten-lines": {
+      const idx = act === "straighten-line" && line !== undefined ? [line] : selectedLines();
+      let n = 0;
+      mutate(() => { for (const i of idx) if (doc.connections[i] && straightenConnection(doc.connections[i]!, 2 * GRID)) n++; });
+      if (!n) toast(idx.length > 1 ? "Le linee sono già dritte." : "La linea è già dritta: per rifarla da capo usa «Togli le pieghe».");
+      break;
+    }
+    case "clear-bends": case "clear-bends-lines": {
+      const idx = act === "clear-bends" && line !== undefined ? [line] : selectedLines();
+      mutate(() => { for (const i of idx) delete doc.connections[i]?.points; });
+      break;
+    }
+    case "side-from": case "side-to":
+      if (line !== undefined && doc.connections[line]) mutate(() => toggleSide(doc.connections[line]!, act === "side-from" ? "from" : "to"));
+      break;
+    case "select-same-tube": {
+      const c = line !== undefined ? doc.connections[line] : undefined;
+      if (c) select(linesSelection(doc.connections.map((x, i) => [x, i] as const)
+        .filter(([x]) => !isWire(x) && sameTube(x.tube, c.tube)).map(([, i]) => i)));
+      break;
+    }
+    case "merge": mergeSelection(); break;
+    case "select-lines-between": {
+      const inner = new Set(selectedIds());
+      select(linesSelection(doc.connections.map((c, i) => [c, i] as const)
+        .filter(([c]) => inner.has(splitRef(c.from)[0]) && inner.has(splitRef(c.to)[0])).map(([, i]) => i)));
+      break;
+    }
+    case "split-block": splitSelection(); break;
+    case "save-block": if (sel?.kind === "block") saveBlockToLibrary(sel.id); break;
+    case "leader-add": case "leader-remove": case "lock": {
+      const id = sel?.kind === "annotation" ? sel.id : "";
+      mutate(() => {
+        const a = annById(id);
+        if (!a) return;
+        if (act === "lock") { if (a.locked) delete a.locked; else a.locked = true; }
+        else if (a.kind === "text") {
+          if (act === "leader-remove") delete a.leader;
+          else a.leader = { x: snap(a.x + 80), y: snap(a.y + 50), end: "arrow" };
+        }
+      });
+      break;
+    }
+    case "front": case "back":
+      mutate(() => { if (doc.annotations) reorderAnns(doc.annotations, selectedAnns(), act); });
+      break;
+    case "paste-here": {
+      const clip = storedClip();
+      if (!clip) toast("Niente da incollare: copia prima uno o più componenti");
+      else if (!sim) insertClip(clip, { x: snap(at.x), y: snap(at.y) });
+      break;
+    }
+    case "select-all": selectAll(); break;
+    case "fit": fitView(); break;
+    case "schema": openPropsDialog({ kind: "schema" }); break;
+    case "undo": undo(); break;
+    case "redo": redo(); break;
+    case "tune": if (compId) openTunePop(compId); break;
+  }
+}
+
+svg.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  if (e.button !== 2) return; // da tastiera: ci pensa il tasto Menu / Maiusc+F10 (keydown)
+  if (drag?.mode === "wire") return;
+  const line = ctxSelectUnder(target(e));
+  openCtxMenu({ x: e.clientX, y: e.clientY }, toWorld(e), line);
+});
+$("#ctx-menu").addEventListener("contextmenu", (e) => e.preventDefault());
+// frecce, Invio ed Esc nel menu; gli altri tasti non arrivano alle scorciatoie del foglio
+$("#ctx-menu").addEventListener("keydown", (e) => {
+  e.stopPropagation();
+  const cur = document.activeElement as HTMLElement | null;
+  const list = cur?.closest<HTMLElement>(".ctx-sub") ?? $("#ctx-menu");
+  const buttons = [...list.querySelectorAll<HTMLButtonElement>(":scope > button:not(:disabled), :scope > .ctx-group > button")];
+  const i = cur ? buttons.indexOf(cur as HTMLButtonElement) : -1;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const n = buttons.length;
+    if (n) buttons[(i + (e.key === "ArrowDown" ? 1 : n - 1) + (i < 0 && e.key === "ArrowUp" ? 1 : 0)) % n]!.focus();
+  } else if (e.key === "Home" || e.key === "End") {
+    e.preventDefault();
+    buttons[e.key === "Home" ? 0 : buttons.length - 1]?.focus();
+  } else if (e.key === "ArrowRight" && cur?.classList.contains("ctx-open-sub")) {
+    e.preventDefault();
+    openCtxSub(cur, true);
+  } else if ((e.key === "ArrowLeft" || e.key === "Escape") && list.classList.contains("ctx-sub")) {
+    e.preventDefault();
+    const opener = list.previousElementSibling as HTMLElement;
+    closeCtxSub(opener);
+    opener.focus();
+  } else if (e.key === "Escape" || e.key === "Tab") {
+    e.preventDefault();
+    closeCtxMenu();
+    svg.focus({ preventScroll: true });
+  }
+});
+// clic fuori, rotella, finestra ridimensionata o lasciata: il menu si chiude
+document.addEventListener("pointerdown", (e) => { if (ctxMenu && !target(e).closest("#ctx-menu")) closeCtxMenu(); }, true);
+document.addEventListener("wheel", (e) => { if (ctxMenu && !target(e).closest("#ctx-menu")) closeCtxMenu(); }, { capture: true, passive: true });
+window.addEventListener("resize", closeCtxMenu);
+window.addEventListener("blur", closeCtxMenu);
+
 // --- tastiera e barra strumenti ---------------------------------------------------------
 
 document.addEventListener("keydown", (e) => {
@@ -4805,6 +5153,12 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("#bom-dialog").hidden) { closeBom(); return; }
   if (e.key === "Escape" && !$("#export-dialog").hidden) { closeExportScope(null); return; }
   if (e.key === "Escape" && sheetMenuFor >= 0) { closeSheetMenu(); return; }
+  if (e.key === "Escape" && ctxMenu) { closeCtxMenu(); return; }
+  if (!typing && (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) && $("#export-dialog").hidden && !propsDlg) {
+    e.preventDefault();
+    openCtxMenuForSelection();
+    return;
+  }
   if (e.key === "Escape" && (!$("#issues-panel").hidden || document.querySelector("details.menu[open]"))) { closePopups(); return; }
   if (typing) return;
   // PagSu / PagGiù: foglio precedente e successivo (anche in simulazione)

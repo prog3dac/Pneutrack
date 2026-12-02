@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.42.0**.
+Aggiornato alla versione **0.43.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -40,6 +40,30 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    specchiando il componente. Sui punti di connessione la linea esce già nella sua direzione. Nel file è
    `"sideFrom": true` / `"sideTo": true` sul collegamento; senza, la linea è disegnata come nelle versioni
    precedenti. Non cambia la simulazione.
+   **Menu del tasto destro.** Il clic destro su un oggetto lo seleziona (se fa già parte della selezione,
+   la selezione resta) e apre i suoi comandi accanto al puntatore; si apre anche da tastiera con il tasto
+   *Menu* o *Maiusc+F10* sulla selezione, e si usa con frecce, *Invio* ed *Esc*. Il menu contiene solo
+   comandi: sigle, parametri, tubi e stili restano nel pannello e nella finestra dei dati.
+   - *Componente*: dati del componente, *Configura valvola…* / *Configura cilindro…* / *Sensori e
+     finecorsa…* dove esistono, ruota, specchia, *Raddrizza le linee collegate*, taglia, copia, duplica,
+     *Seleziona il blocco* (se ne fa parte), elimina.
+   - *Linea*: *Aggiungi punto di connessione qui* (nel punto del clic, agganciato alla griglia, mentre il
+     pulsante del pannello lo mette a metà del tratto più lungo), raddrizza, togli le pieghe,
+     *Partenza* e *Arrivo* sulla retta della porta o di lato (la voce dice dove andrà il tratto), seleziona
+     le linee con lo stesso tubo, elimina. Più linee selezionate: raddrizza o togli le pieghe di tutte.
+   - *Più oggetti*: unisci in un blocco, seleziona le linee tra loro, *Allinea ▸* (sottomenu), specchia,
+     raddrizza le linee collegate, appunti, elimina. *Blocco*: dividi, salva nella libreria, specchia,
+     appunti, elimina.
+   - *Annotazione*: richiamo e ruota (testi), *Blocca posizione*, *Porta in primo piano* / *Porta sullo
+     sfondo* (cambia l'ordine tra le annotazioni dello stesso strato: i testi restano sopra i simboli, le
+     forme sotto), appunti, elimina.
+   - *Foglio vuoto*: *Incolla qui* (nel punto del clic), seleziona tutto, adatta la vista, dati dello
+     schema e del foglio, annulla, ripeti.
+   - In *simulazione* lo schema non si modifica: il menu offre solo *Regola…* per i componenti con
+     regolazioni e *Adatta la vista*.
+
+   Ogni comando è lo stesso della tastiera, della barra sopra la selezione o del pannello, con lo stesso
+   passo di *Ctrl+Z*. Il menu non cambia il formato del file.
 2. **Dati.** Doppio clic sul simbolo (o *Invio*) apre la finestra del componente: a destra i parametri,
    divisi in *dati di catalogo* e *parametri di simulazione*. Un campo vuoto usa il valore predefinito
    indicato in [componenti.md](componenti.md). Il valore si scrive con l'unità (`6 bar`, `32 mm`,
