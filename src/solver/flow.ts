@@ -26,3 +26,13 @@ export function signedFlow(pa: number, pb: number, C: number, b: number, T = T_R
 
 /** Converte C da dm³/(s·bar) a m³/(s·Pa). */
 export const cFromDm3 = (c: number): number => c * 1e-3 / 1e5;
+
+/**
+ * Conduttanza sonica [m³/(s·Pa)] di un foro a spigolo vivo di diametro `d` [m]:
+ * C ≈ 0,8 · 0,16 · d² dm³/(s·bar) con d in mm (flusso sonico ideale per coefficiente di efflusso 0,8).
+ * La usano gli ugelli calibrati e le perdite del circuito.
+ */
+export const orificeConductance = (d: number): number => {
+  const dmm = d * 1000;
+  return (0.128 * dmm * dmm * 1e-3) / 1e5;
+};

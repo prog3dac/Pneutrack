@@ -27,10 +27,11 @@ import {
   type Actuation, type ComponentData, type ParamSpec, type TypeDef,
   paramApplies, upgradeComponent,
 } from "../model/components";
-import { commonTubeField, editTube, parseScale, parseTube, sameTube, TUBE_SIZES, tubeConductance, tubeLabel, tubeVolume, type Tube, type TubeData, type TubeEdit } from "../model/tubes";
+import { commonTubeField, editTube, parseLeak, parseScale, parseTube, sameTube, TUBE_SIZES, tubeConductance, tubeLabel, tubeVolume, type Tube, type TubeData, type TubeEdit } from "../model/tubes";
 import { fmtG, Quantity, type Dimension } from "../model/units";
 import { analyze, type Analysis } from "../model/validation";
-import { compileSim, type Tunable, type TunableKind, type ValveSpec } from "../sim/network";
+import { orificeConductance } from "../solver/flow";
+import { compileSim, lineLeakKey, type Tunable, type TunableKind, type ValveSpec } from "../sim/network";
 import { Simulator } from "../sim/simulator";
 import { Recorder } from "../sim/recorder";
 import { strokes, summarize } from "../sim/measures";
@@ -344,6 +345,34 @@ function straightenLines(ids?: Iterable<string>, maxJog = GRID): number {
 function tubeOf(c: ConnectionData): Tube | null {
   try { return parseTube(c.tube, "linea"); } catch { return null; }
 }
+/** Perdita della linea: diametro equivalente [m], o null se a tenuta o non valida. */
+function leakOf(c: ConnectionData): number | null {
+  try { return parseLeak(c.leak, "linea"); } catch { return null; }
+}
+/** sopra questa portata [Nl/min] una perdita si vede «soffiare» sullo schema */
+const LEAK_VISIBLE = 0.5;
+/**
+ * Segno della perdita a metà linea: il triangolo dello scarico in atmosfera, staccato dalla linea, con la
+ * punta verso di essa. In simulazione, quando la perdita soffia, il segno pulsa.
+ */
+function leakMark(path: [number, number][], d: number, flow: number | undefined): SVGElement {
+  const segs = path.slice(1).map((p, i) => [path[i]!, p] as const);
+  const len = (a: readonly number[], b: readonly number[]) => Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!);
+  let half = segs.reduce((t, [a, b]) => t + len(a, b), 0) / 2;
+  let [a, b] = segs[0] ?? [[0, 0], [0, 1]];
+  for (const sg of segs) { const l = len(sg[0], sg[1]); if (half <= l) { [a, b] = sg; break; } half -= l; }
+  const l = len(a, b) || 1, tx = (b[0]! - a[0]!) / l, ty = (b[1]! - a[1]!) / l;
+  const mx = a[0]! + tx * half, my = a[1]! + ty * half;
+  // lato: sopra le linee orizzontali, a destra di quelle verticali
+  const nx = ty === 0 ? 0 : 1, ny = ty === 0 ? -1 : 0;
+  const at = (s: number, t: number) => `${mx + nx * s + tx * t},${my + ny * s + ty * t}`;
+  const on = flow !== undefined && flow > LEAK_VISIBLE;
+  const g = el("g", { class: `leak-mark${on ? " leaking" : ""}` });
+  g.append(el("polyline", { points: `${at(0, 0)} ${at(5, 0)}` }));
+  g.append(el("polygon", { points: `${at(5, 0)} ${at(13, 5)} ${at(13, -5)}` }));
+  g.append(svgTitle(`Perdita Ø${fmtNum(d * 1000, 2)} mm` + (flow !== undefined ? ` · ${fmtNum(flow, 1)} Nl/min` : "")));
+  return g;
+}
 /** Le porte di tutti i componenti del foglio, nella loro posizione sullo schema. */
 function placedPorts(): PlacedPort[] {
   const out: PlacedPort[] = [];
@@ -529,7 +558,10 @@ function render() {
     // lo spessore segue il diametro esterno del tubo
     if (tube) stroke.style.strokeWidth = String(1.3 + 0.2 * (tube.outer ?? tube.inner * 1.4) * 1000);
     g.append(stroke);
+    const leak = leakOf(c);
+    if (leak) g.append(leakMark(path, leak, sim?.s.leakFlow(lineLeakKey(c.from, c.to))));
     g.append(svgTitle(`${c.from} — ${c.to}` + (tube ? ` · ${tubeLabel(tube)}` : "") +
+      (leak ? ` · perdita Ø${fmtNum(leak * 1000, 2)} mm` : "") +
       (live !== null ? ` · ${fmtBar(live)}` : pr ? ` · ${pr.text}` : "")));
     (selected ? linesTop : lines).append(g);
     // misura del tubo: sulla linea selezionata o, se richiesto, su tutte
@@ -566,6 +598,7 @@ function render() {
     const junction = isJunctionType(comp.type);
     const jp = junction ? (livePressure(`${comp.id}.1`) ?? analysis.pressures[`${comp.id}.1`]?.bar ?? 0) : 0;
     const cls = ["component", junction ? "junction" : "", jp > 0.2 ? `pressurized ${pressureBand(jp)}` : "",
+      (sim?.s.leakFlow(comp.id) ?? 0) > LEAK_VISIBLE ? "leaking" : "",
       selectedIds().includes(comp.id) ? "selected" : "",
       sim && switchIds.has(comp.id) ? "switchable" : "",
       sim && tunablesOf(comp.id).length ? "tunable" : "", sim && tuneOpen === comp.id ? "tune-open" : "",
@@ -605,6 +638,8 @@ function render() {
       if (sim && hasIntegratedGauge(comp)) parts.push(fmtBar(sim.s.gauge(`${comp.id}.2`)));
       const q = sim?.s.meterFlow(comp.id);
       if (q !== undefined) parts.push(fmtFlow(q));
+      const lq = sim?.s.leakFlow(comp.id);
+      if (lq !== undefined) parts.push(`${fmtNum(lq, 1)} Nl/min`);
       if (sim && comp.type === "differential_gauge") {
         parts.push(`Δ ${fmtBar(sim.s.gauge(`${comp.id}.1`) - sim.s.gauge(`${comp.id}.2`))}`);
       }
@@ -892,6 +927,12 @@ const PRESSURE_BANDS: { upTo: number; cls: string; label: string }[] = [
 const pressureBand = (bar: number) => PRESSURE_BANDS.find((b) => bar <= b.upTo)!.cls;
 const LEGEND_KEY = "pneutrack.legend.v1"; // "closed" se richiusa
 
+/** voce della legenda per le perdite: il triangolo dello scarico staccato dalla linea */
+const leakSwatch = `<li><svg width="28" height="14" aria-hidden="true"><line x1="1" y1="11" x2="27" y2="11" class="lg-none"/>` +
+  `<g class="leak-mark"><polyline points="14,11 14,8"/><polygon points="14,8 10,2 18,2"/></g></svg><span>perdita d'aria</span></li>`;
+/** lo schema aperto ha perdite: componenti Perdita o linee con la perdita */
+const hasLeaks = () => doc.components.some((c) => c.type === "leak") || doc.connections.some((c) => leakOf(c));
+
 /** Legenda in basso a destra: colori delle linee in base alla pressione e tipi di linea. */
 function renderLegend() {
   const box = $("#legend");
@@ -903,7 +944,7 @@ function renderLegend() {
   box.innerHTML = `<details${closed ? "" : " open"}><summary>Legenda linee</summary>
     <p class="legend-note">${sim ? "Pressione istantanea" : "Pressione massima raggiungibile"}</p>
     <ul>${swatch("lg-none", "senza pressione")}${PRESSURE_BANDS.map((b) => swatch(`lg ${b.cls}`, b.label)).join("")}
-    ${swatch("lg-exhaust", "scarico")}${swatch("lg-pilot", "pilotaggio")}${swatch("lg-wire", "filo elettrico")}${sim?.s.electric ? swatch("lg-live", "filo sotto tensione") : ""}${swatch("lg-selected", "linea selezionata")}</ul></details>`;
+    ${swatch("lg-exhaust", "scarico")}${swatch("lg-pilot", "pilotaggio")}${swatch("lg-wire", "filo elettrico")}${sim?.s.electric ? swatch("lg-live", "filo sotto tensione") : ""}${hasLeaks() ? leakSwatch : ""}${swatch("lg-selected", "linea selezionata")}</ul></details>`;
   box.querySelector("details")!.addEventListener("toggle", (e) => {
     try { localStorage.setItem(LEGEND_KEY, (e.target as HTMLDetailsElement).open ? "open" : "closed"); } catch { /* */ }
   });
@@ -2126,7 +2167,7 @@ function renderProperties() {
     codes[1]!.textContent = c.to;
     panel.append(p);
     if (direct) return;
-    if (!wire) renderTubeFields(panel, selection.index);
+    if (!wire) { renderTubeFields(panel, selection.index); renderLeakField(panel, selection.index); }
     const ends = connEnds(c);
     if (ends) {
       // asse dei tratti iniziale e finale: sulla retta della porta o di lato (tasto X)
@@ -2584,6 +2625,35 @@ function renderTubeFields(panel: HTMLElement, index: number) {
     panel.append(all);
   }
 }
+/** Perdita d'aria dei raccordi di una linea: diametro equivalente del foro, vuoto se a tenuta. */
+function renderLeakField(panel: HTMLElement, index: number) {
+  const c = doc.connections[index]!;
+  heading(panel, "Perdita d'aria");
+  const inp = document.createElement("input");
+  inp.name = "line-leak";
+  inp.value = c.leak ?? "";
+  inp.placeholder = "nessuna (a tenuta), es. 0.3 mm";
+  inp.spellcheck = false;
+  inp.addEventListener("change", () => mutate(() => {
+    const conn = doc.connections[index]!, v = inp.value.trim();
+    if (v) conn.leak = /^[-+]?[\d.,]+$/.test(v) ? `${v.replace(",", ".")} mm` : v;
+    else delete conn.leak;
+  }));
+  const f = field("Ø equivalente del foro", inp, FIELD_HELP["line-leak"]);
+  if (analysis.issues.some((i) => i.code === "INVALID_LEAK" && i.ports.includes(c.from) && i.ports.includes(c.to))) {
+    f.classList.add("invalid");
+  }
+  panel.append(f);
+  const d = leakOf(c);
+  if (d) {
+    const info = document.createElement("p");
+    info.className = "tube-info leak-info";
+    const C = orificeConductance(d);
+    info.textContent = `Conduttanza ≈ ${fmtNum(C / 1e-8, 3)} dm³/(s·bar) · a 6 bar perde ≈ ${fmtNum(C * 7.013e5 * 6e4, 1)} Nl/min`;
+    panel.append(info);
+  }
+}
+
 /** Più linee insieme: misura, diametri e lunghezza dei tubi cambiano su tutte. */
 function renderLinesPanel(panel: HTMLElement, title: HTMLElement, indices: number[]) {
   const pneu = indices.filter((i) => !isWire(doc.connections[i]!));
@@ -3598,6 +3668,14 @@ function renderSimPanel() {
   }
   measure("Aria consumata", "air:total", "Aria uscita dalle alimentazioni dall'inizio della simulazione, in litri normali (ANR, ISO 8778: 20 °C e 1 bar assoluto). Comprende il riempimento iniziale delle linee.");
   measure("Portata attuale", "air:flow", "Aria che esce adesso dalle alimentazioni, in litri normali al minuto.");
+  measure("Consumo a riposo", "air:rest", "Aria che esce dalle alimentazioni quando tutti i cilindri sono fermi da almeno mezzo secondo, in litri normali al minuto. A impianto a tenuta va a zero quando le linee sono piene; se resta sopra zero l'aria si perde (perdite, scarichi aperti, eiettori).");
+  if (sim.s.net.leaks.length) {
+    measure("Perdite", "leak:", "Aria che esce adesso da tutte le perdite del circuito (componenti Perdita e linee con la perdita), l'aria persa dall'inizio e la sua parte dell'aria consumata.");
+    for (const l of sim.s.net.leaks) {
+      const name = l.kind === "component" ? `Perdita ${l.ref as string}` : `Perdita ${(l.ref as string[]).join(" — ")}`;
+      measure(name, `leak:${l.key}`, "Aria che esce adesso da questa perdita e aria persa dall'inizio della simulazione.");
+    }
+  }
   if (sim.s.net.cylinders.length) {
     measure("Cicli completati", "cycle:count", "Un ciclo va dalla partenza del primo cilindro dalla posizione di riposo (quella all'avvio) al ritorno di tutti i cilindri a riposo.");
     measure("Ultimo ciclo", "cycle:last", "Durata e aria consumata dell'ultimo ciclo completo. Il consumo parte dall'ultimo istante a portata ferma prima della partenza.");
@@ -3672,10 +3750,20 @@ function updateSimPanel() {
       const bar = s.gauge(key);
       dd.textContent = fmtBar(bar);
       dd.dataset.value = bar.toFixed(3);
+    } else if (kind === "air" && key === "rest") {
+      const v = s.restFlow();
+      dd.textContent = v === undefined ? "— (cilindri in movimento)" : `${fmtNum(Math.max(0, v), 1)} Nl/min`;
+      dd.dataset.value = v === undefined ? "" : v.toFixed(4);
     } else if (kind === "air") {
       const v = key === "total" ? s.airUsed() : s.airFlow();
       dd.textContent = key === "total" ? `${fmtNum(v, 2)} Nl` : `${fmtNum(Math.max(0, v), 1)} Nl/min`;
       dd.dataset.value = v.toFixed(4);
+    } else if (kind === "leak") {
+      const q = s.leakFlow(key || undefined) ?? 0, vol = s.leakVolume(key || undefined) ?? 0;
+      const used = s.airUsed();
+      const share = !key && used > 0.01 ? ` (${fmtNum(Math.min(100, (100 * vol) / used), 0)} % del consumo)` : "";
+      dd.textContent = `${fmtNum(q, 1)} Nl/min · ${fmtNum(vol, 2)} Nl persi${share}`;
+      dd.dataset.value = q.toFixed(3);
     } else if (kind === "cycle") {
       const sum = summarize(sim!.recorder.tracker.cycles);
       dd.dataset.value = String(sum.count);

@@ -14,7 +14,7 @@ relative, numerazione delle porte, unità) in [README.md](README.md).
 
 ## Indice
 
-- **Alimentazione e trattamento aria**: [Alimentazione](#pressure-source), [Compressore](#compressor), [Serbatoio](#air-reservoir), [Filtro](#air-filter), [Lubrificatore](#lubricator), [Gruppo FRL](#frl-unit), [Riduttore di pressione](#pressure-regulator), [Filtro riduttore](#filter-regulator), [Essiccatore](#air-dryer), [Manometro](#pressure-gauge), [Silenziatore](#silencer), [Scarico](#exhaust), [Punto di connessione](#junction), [Tappo](#plug)
+- **Alimentazione e trattamento aria**: [Alimentazione](#pressure-source), [Compressore](#compressor), [Serbatoio](#air-reservoir), [Filtro](#air-filter), [Lubrificatore](#lubricator), [Gruppo FRL](#frl-unit), [Riduttore di pressione](#pressure-regulator), [Filtro riduttore](#filter-regulator), [Essiccatore](#air-dryer), [Manometro](#pressure-gauge), [Silenziatore](#silencer), [Scarico](#exhaust), [Punto di connessione](#junction), [Tappo](#plug), [Perdita](#leak)
 - **Intercettazione e collegamenti**: [Rubinetto di intercettazione](#shutoff-valve), [Valvola di sezionamento con lucchetto](#lockout-valve), [Innesto rapido](#quick-coupling), [Rubinetto a tre vie](#three-way-cock), [Tubo flessibile](#flexible-hose), [Giunto rotante](#rotary-joint), [Basetta di distribuzione](#manifold), [Rimando ad altro foglio](#sheet-reference)
 - **Valvole distributrici**: [Valvola distributrice](#directional-valve)
 - **Valvole di blocco e logiche**: [Valvola di non ritorno](#check-valve), [Non ritorno pilotata](#pilot-check-valve), [Doppia non ritorno pilotata](#double-pilot-check), [Valvola selettrice (OR)](#shuttle-valve), [Valvola a due pressioni (AND)](#and-valve), [Valvola di scarico rapido](#quick-exhaust-valve)
@@ -253,6 +253,20 @@ Tappo: chiude una porta che non si vuole usare.
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
+
+<a id="leak"></a>
+
+### Perdita · `leak`
+
+Perdita d'aria del circuito (raccordo che non tiene, tubo forato): un foro verso l'atmosfera con il suo diametro equivalente. In simulazione l'aria esce secondo la ISO 6358; se la conduttanza C è vuota, la simulazione la ricava dal diametro (C ≈ 0,13 × d² con d in mm). Si collega a una linea con un punto di connessione o direttamente alla porta di un componente.
+
+**Porte**: `1` utilizzo.
+
+| Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
+|---|---|---|---|---|---|
+| `diameter` | Diametro equivalente del foro | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `0.5 mm` | obbligatorio |
+| `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | dal diametro |
+| `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.5 |
 
 ## Intercettazione e collegamenti
 

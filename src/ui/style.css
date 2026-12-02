@@ -720,3 +720,13 @@ button.icon { border: 0; font-size: 16px; padding: 4px 8px; }
 
 /* uscita di lato dei tratti iniziale e finale di una linea (pannello della linea) */
 .side-exits button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+/* perdite del circuito: segno a metà linea e componente Perdita; in simulazione pulsano quando soffiano */
+.leak-mark polyline, .leak-mark polygon { stroke: var(--warning); stroke-width: 1.4; fill: none; }
+.leak-mark.leaking polygon { fill: var(--warning); }
+.leak-mark.leaking, .component.leaking .symbol { animation: leak-puff 0.8s ease-in-out infinite alternate; }
+.component.leaking .symbol * { stroke: var(--warning); }
+@keyframes leak-puff { from { opacity: 1; } to { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .leak-mark.leaking, .component.leaking .symbol { animation: none; } }
+/* il segno della perdita è un dato della simulazione: non va nel disegno stampato */
+:root[data-print] .leak-mark { display: none; }

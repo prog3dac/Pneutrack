@@ -68,6 +68,32 @@ capi, più un volume:
 Il tubo flessibile disegnato come componente (`flexible_hose`) usa invece la sua `conductance` e, se ci
 sono diametro e lunghezza, aggiunge lo stesso volume.
 
+## 3a. Perdite del circuito
+
+Le perdite d'aria del circuito (raccordi che non tengono, tubi forati) si mettono in due modi: con il
+componente **Perdita** (`leak`) collegato a una linea o a una porta, o con il campo **Perdita** di una linea.
+Le perdite interne dei componenti (guarnizioni dei cilindri, trafilamenti delle valvole) non sono simulate.
+
+Modello scelto: ogni perdita è un **foro a spigolo vivo verso l'atmosfera**, cioè un orifizio ISO 6358 (§2)
+tra il nodo che perde e un nodo all'atmosfera. Il dato è il **diametro equivalente del foro** d:
+
+- conduttanza C = 0,128 · d² dm³/(s·bar) con d in mm (la stessa degli ugelli `fixed_orifice`: flusso sonico
+  ideale con coefficiente di efflusso 0,8; `orificeConductance` in `src/solver/flow.ts`); nel componente
+  `leak` una `conductance` scritta a mano prende il posto di quella ricavata dal diametro;
+- rapporto critico b = 0,5 (nel componente si può cambiare con `critical_ratio`).
+
+Con 6 bar relativi a monte il flusso è sonico: un foro di 1 mm perde circa 54 Nl/min, uno di 0,5 mm circa
+13 Nl/min. La portata cresce con l'area del foro (d²) e con la pressione assoluta a monte.
+
+**Perdita di una linea.** Il campo `leak` del collegamento (es. `"leak": "0.3 mm"`) vale per i raccordi
+della linea: il foro si divide a metà sui due capi (C/2 su ciascun nodo d'estremità). Con una linea ideale
+i due capi sono lo stesso nodo e la perdita è tutta lì. Un valore vuoto o zero vuol dire linea a tenuta,
+come gli schemi salvati prima della 0.45.0, che quindi si simulano come prima. Dividendo una linea con un
+punto di connessione la perdita resta sul primo tratto; unendo due linee i fori si sommano come aree,
+d = √(d₁² + d₂²). Un filo elettrico non può avere una perdita (`INVALID_LEAK`).
+
+Sotto vuoto l'aria entra dal foro invece di uscire: la portata della perdita si conta sempre positiva.
+
 ## 4. Cilindri e attuatori lineari
 
 ### 4.1 Camere
@@ -189,6 +215,7 @@ apre fino a quando l'arrivo è morbido e senza ritorni.
 | `pressure_gauge` | nessun effetto: legge la pressione del nodo |
 | `silencer`, `exhaust` | nodo all'atmosfera |
 | `plug`, `junction` | nessun effetto (la porta tappata o il punto di unione fanno parte del nodo) |
+| `leak` | orifizio dalla porta 1 all'atmosfera, C = `conductance` oppure 0,128 · d² dm³/(s·bar) dal diametro equivalente d [mm], b = `critical_ratio` (§3a) |
 
 ### Intercettazione e collegamenti
 
@@ -297,10 +324,17 @@ Dettagli e esempi in [../elettropneumatica.md](../elettropneumatica.md).
 
 - **Consumo d'aria**: massa uscita dalle alimentazioni (quella che vi rientra si sottrae) divisa per
   ρ_ANR, in litri normali; la portata istantanea in Nl/min.
+- **Perdite**: la massa che esce da ogni perdita (§3a) si integra come quella dei misuratori di portata (vedi
+  sotto), in valore assoluto; la portata persa è in Nl/min e l'aria persa in Nl dall'inizio. La loro
+  percentuale si calcola sull'aria consumata.
+- **Consumo a riposo**: la portata dalle alimentazioni quando tutti i cilindri sono fermi da almeno 0,5 s;
+  con le perdite non scende mai a zero.
 - **Tempi di corsa**: da quando lo stelo lascia un fine corsa a quando arriva all'altro, con una tolleranza
   dell'1 % della corsa.
 - **Cicli**: dalla partenza del primo cilindro dalla posizione di riposo al ritorno di tutti a riposo; il
-  consumo del ciclo parte quando la portata scende sotto 1 Nl/min.
+  consumo del ciclo parte quando la portata scende sotto 1 Nl/min, contando la portata dalle alimentazioni
+  meno quella delle perdite (che non si fermano mai). L'aria del ciclo comprende anche quella persa
+  durante il ciclo.
 - **Misuratore di portata** (`flow_meter`): la simulazione integra la massa ṁ che passa nel suo orifizio
   1 → 2 come uno stato in più di RK4; la portata mostrata è la massa passata nell'ultimo passo divisa per
   Δt e per ρ_ANR, in Nl/min, positiva da 1 verso 2 e negativa nel verso opposto. Si usa la media pesata dei
@@ -325,6 +359,7 @@ Dettagli e esempi in [../elettropneumatica.md](../elettropneumatica.md).
 | ammortizzo: C libera, C vite a tutta apertura (Ø32, crescono con D²), apertura minima | 5 e 0,3 dm³/(s·bar), 1 % | `src/sim/network.ts` |
 | ammortizzo: tratto conico | 0,2 × lunghezza, tra 1 e 5 mm | `cushionTaper`, `src/sim/network.ts` |
 | tubi: λ, b | 0,03; 0,4 | `src/model/tubes.ts` |
+| perdite: C del foro, b | 0,128 · d² dm³/(s·bar) con d in mm; 0,5 | `orificeConductance`, `src/solver/flow.ts`; `LEAK_CRITICAL_RATIO`, `src/sim/network.ts` |
 | passo di integrazione | 20 µs | `DT`, `src/sim/simulator.ts` |
 | aggiornamento del circuito elettrico | 1 ms | `ELECTRIC_EVERY`, `src/sim/simulator.ts` |
 | finecorsa: rullo, leva ribaltabile, velocità minima della leva | 2 mm; 5 mm; 1 mm/s | `ROLLER_ZONE`, `ONEWAY_ZONE`, `ONEWAY_MIN_SPEED`, `src/solver/constants.ts` |

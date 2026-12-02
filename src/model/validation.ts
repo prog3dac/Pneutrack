@@ -10,6 +10,7 @@
  * | INVALID_COMPONENT     | error   | tipo sconosciuto o parametri non validi              |
  * | INVALID_CONNECTION    | error   | collegamento verso porta inesistente o duplicato     |
  * | INVALID_TUBE          | error   | dimensioni del tubo mancanti o non valide            |
+ * | INVALID_LEAK          | error   | perdita della linea non valida                       |
  * | NO_SOURCE             | warning | nessuna sorgente di pressione                        |
  * | UNCONNECTED_PORT      | error   | porta scollegata che non può restare aperta          |
  * | SOURCE_CONFLICT       | error   | sorgenti a pressioni diverse sulla stessa rete       |
@@ -40,7 +41,7 @@ import {
   sourcePressures, type Component, type PortSpec,
 } from "./components";
 import { fmtMm, formatCam, type Cam } from "./cams";
-import { parseTube, type Tube } from "./tubes";
+import { parseLeak, parseTube, type Tube } from "./tubes";
 import { barFromPa, UnitError, type Quantity } from "./units";
 
 export type Severity = "error" | "warning";
@@ -76,6 +77,8 @@ export interface Built {
   connections: [string, string][];
   /** tubo di ogni collegamento accettato (null: collegamento ideale o tubo non valido) */
   tubes: (Tube | null)[];
+  /** perdita di ogni collegamento accettato: diametro equivalente [m], null se a tenuta */
+  leaks: (number | null)[];
   issues: Issue[];
 }
 
@@ -101,6 +104,7 @@ export function build(data: Pick<CircuitDoc, "components" | "connections">): Bui
 
   const connections: [string, string][] = [];
   const tubes: (Tube | null)[] = [];
+  const leaks: (number | null)[] = [];
   const seen = new Set<string>();
   for (const raw of data.connections ?? []) {
     let a, b;
@@ -139,8 +143,22 @@ export function build(data: Pick<CircuitDoc, "components" | "connections">): Bui
       issues.push(issue("error", "INVALID_TUBE", `il filo ${refStr(x)} — ${refStr(y)} non può avere un tubo`,
                         null, [refStr(x), refStr(y)]));
       tubes.push(null);
+      leaks.push(null);
       continue;
     }
+    let leak: number | null = null;
+    try {
+      leak = parseLeak(raw.leak, `linea ${refStr(x)} — ${refStr(y)}`);
+      if (leak && isWire[0]) {
+        issues.push(issue("error", "INVALID_LEAK", `il filo ${refStr(x)} — ${refStr(y)} non può avere una perdita d'aria`,
+                          null, [refStr(x), refStr(y)]));
+        leak = null;
+      }
+    } catch (e) {
+      if (!(e instanceof ParameterError)) throw e;
+      issues.push(issue("error", "INVALID_LEAK", e.message, null, [refStr(x), refStr(y)]));
+    }
+    leaks.push(leak);
     try {
       tube = parseTube(raw.tube, `linea ${refStr(x)} — ${refStr(y)}`);
     } catch (e) {
@@ -170,9 +188,10 @@ export function build(data: Pick<CircuitDoc, "components" | "connections">): Bui
     for (const c of group.slice(1)) {
       connections.push([`${group[0]!.id}.1`, `${c.id}.1`]);
       tubes.push(null);
+      leaks.push(null);
     }
   }
-  return { components, connections, tubes, issues };
+  return { components, connections, tubes, leaks, issues };
 }
 
 const portsWhere = (components: Map<string, Component>, electric: boolean): string[] =>

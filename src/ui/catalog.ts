@@ -69,6 +69,7 @@ export const SYMBOL_NOTES: Record<string, string> = {
   pneumatic_muscle: "Tubo con la calza intrecciata (tratti incrociati): muscolo pneumatico, che si accorcia quando è in pressione.",
   pressure_sensor: "Riquadro con la lettera P e l'uscita del segnale: trasduttore di pressione con uscita analogica (ISO 1219-1 X11780).",
   pressure_indicator: "Ottico: cerchio con la croce (ISO 1219-1 X11820); digitale: display; acustico: tromba. In simulazione si accende quando c'è pressione.",
+  leak: "Strozzatore fisso (i due archi) che sfoga nello scarico in atmosfera (triangolo vuoto): un foro da cui l'aria esce dal circuito.",
   flow_meter: "Cerchio sulla linea con la freccia del flusso: misuratore di portata (ISO 1219-1 X11850).",
   differential_gauge: "Strumento di misura con due attacchi: manometro differenziale (ISO 1219-1 X11800).",
   thermometer: "Cerchio con il bulbo del termometro (ISO 1219-1 X11830).",

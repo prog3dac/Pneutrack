@@ -20,6 +20,11 @@ export interface ConnectionData {
   id?: string;
   /** dimensioni del tubo; senza, il collegamento è ideale */
   tube?: TubeData;
+  /**
+   * perdita d'aria della linea (raccordi che non tengono): diametro equivalente del foro verso l'atmosfera,
+   * es. "0.3 mm". Senza, la linea è a tenuta. Vedi `parseLeak` in tubes.ts.
+   */
+  leak?: string;
   /** punti di piega della linea [x, y], usati solo dall'editor */
   points?: [number, number][];
   /**

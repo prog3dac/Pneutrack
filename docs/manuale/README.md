@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.44.0**.
+Aggiornato alla versione **0.45.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -99,6 +99,15 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    velocità, tempi di corsa, consumo d'aria e la portata dei misuratori di portata (Nl/min accanto alla
    sigla e tra i *Valori*, negativa quando l'aria va da 2 verso 1), e si cambiano le regolazioni (riduttori, strozzatori, viti
    di ammortizzo, ritardi) mentre il circuito gira.
+
+   **Perdite d'aria.** Il circuito si considera a tenuta finché non si mettono le perdite: il componente
+   *Perdita* (foro verso l'atmosfera collegato a una linea o a una porta) o il campo *Perdita d'aria* nel
+   pannello di una linea (raccordi che non tengono). Si danno come diametro equivalente del foro. In
+   simulazione la perdita che soffia pulsa in arancione sullo schema (il segno a metà linea non va nel PDF),
+   il componente mostra i suoi Nl/min accanto alla sigla e tra le *Misure* compaiono le *Perdite* (portata,
+   aria persa e quota dell'aria consumata) e il *Consumo a riposo*: la portata dalle alimentazioni con i
+   cilindri fermi, che a impianto a tenuta va a zero. Le perdite interne dei componenti (guarnizioni, valvole)
+   non sono simulate. Il modello è in [calcoli.md](calcoli.md), §3a.
 
 ## 2. Convenzioni
 
@@ -234,6 +243,14 @@ niente. Le regole della modifica in blocco:
 Le linee ideali restano ideali finché non si sceglie una misura; i fili elettrici selezionati insieme non
 cambiano. Il pannello riporta la lunghezza e il volume totali dei tubi selezionati. Ogni modifica è un solo
 passo di *Ctrl+Z*.
+
+### Perdite d'aria
+
+Il dato di una perdita è il **diametro equivalente del foro** (per esempio `0.3 mm`): il foro a spigolo vivo
+che lascerebbe uscire la stessa aria. Se si conosce la portata persa misurata a 6 bar (prova con il
+misuratore o tabelle di manutenzione), il diametro si ricava da Q ≈ 54 · d² Nl/min con d in mm: 1 Nl/min
+vale circa 0,14 mm, 10 Nl/min circa 0,43 mm, 50 Nl/min circa 0,96 mm. Il pannello della linea mostra la
+portata persa a 6 bar per il diametro scritto.
 
 ### Riduttori, valvole di pressione, pressostati
 

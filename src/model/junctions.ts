@@ -7,7 +7,7 @@
  * togliere un punto che unisce solo due linee ricucendole in una.
  */
 import type { CircuitDoc, ConnectionData } from "./circuit";
-import type { TubeData } from "./tubes";
+import { combineLeaks, type TubeData } from "./tubes";
 import { Quantity } from "./units";
 
 export const JUNCTION = "junction";
@@ -60,9 +60,11 @@ function splitOn(doc: CircuitDoc, index: number, at: Pt, id: string, bendsBefore
   const ref = `${id}.${JUNCTION_PORT}`;
   const pts = c.points ?? [];
   const f = Math.max(0, Math.min(1, frac));
-  const { from, to, tube, points: _p, id: _id, sideFrom, sideTo, ...rest } = c;
-  // l'uscita di lato resta con la porta a cui appartiene; sul punto di connessione non serve
-  const first = withTube({ ...rest, from, to: ref, ...(sideFrom ? { sideFrom } : {}) }, tubePart(tube, f), pts.slice(0, bendsBefore));
+  const { from, to, tube, points: _p, id: _id, sideFrom, sideTo, leak, ...rest } = c;
+  // l'uscita di lato resta con la porta a cui appartiene; sul punto di connessione non serve.
+  // La perdita resta sul primo tratto: copiata su tutti e due raddoppierebbe l'aria che esce
+  const first = withTube({ ...rest, from, to: ref, ...(sideFrom ? { sideFrom } : {}), ...(leak ? { leak } : {}) },
+    tubePart(tube, f), pts.slice(0, bendsBefore));
   const second = withTube({ ...rest, from: ref, to, ...(sideTo ? { sideTo } : {}) }, tubePart(tube, 1 - f), pts.slice(bendsBefore));
   const l = doc.layout[id];
   doc.layout[id] = { ...l, x: at[0], y: at[1], rot: l?.rot ?? 0 };
@@ -126,8 +128,9 @@ export function dissolveJunction(doc: CircuitDoc, id: string): boolean {
   // uscite di lato dei due capi che restano
   const sideA = a.to === ref ? a.sideFrom : a.sideTo;
   const sideB = b.from === ref ? b.sideTo : b.sideFrom;
-  const merged = withTube({ from: startA, to: endB, ...(sideA ? { sideFrom: true as const } : {}), ...(sideB ? { sideTo: true as const } : {}) },
-    tube, points);
+  const leak = combineLeaks(a.leak, b.leak);
+  const merged = withTube({ from: startA, to: endB, ...(sideA ? { sideFrom: true as const } : {}), ...(sideB ? { sideTo: true as const } : {}),
+    ...(leak ? { leak } : {}) }, tube, points);
   doc.connections = doc.connections.filter((_, i) => !idx.includes(i));
   doc.connections.splice(Math.min(...idx), 0, merged);
   doc.components = doc.components.filter((c) => c.id !== id);

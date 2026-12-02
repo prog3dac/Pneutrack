@@ -49,6 +49,13 @@ export interface CylinderState {
   fraction: number;
 }
 
+/** prefisso delle perdite tra i conteggi dei misuratori di portata */
+const LEAK_PREFIX = "perdita:";
+/** sotto questa velocità [m/s] un cilindro è fermo, per il consumo a riposo */
+const STILL_SPEED = 1e-3;
+/** i cilindri sono a riposo dopo essere stati fermi per questo tempo [s] */
+export const REST_AFTER = 0.5;
+
 export class Simulator {
   t = 0;
   private y: Float64Array;
@@ -62,6 +69,8 @@ export class Simulator {
   private readonly meterIndex = new Map<string, number>();
   /** per ogni orifizio il suo misuratore (posizione da `meterOffset`), o −1 */
   private readonly meterOfOrifice: Int32Array;
+  /** 1 per gli orifizi delle perdite: il loro conteggio somma la portata in valore assoluto */
+  private readonly absMeter: Uint8Array;
   private readonly meterOffset: number;
   /** portata di ogni misuratore nello stadio di RK4 in corso [kg/s] */
   private readonly bufMeter: Float64Array;
@@ -81,6 +90,8 @@ export class Simulator {
   private readonly cylOffset: number;
   /** indice dello stato che integra la massa d'aria uscita dalle alimentazioni [kg] */
   private readonly airIndex: number;
+  /** ultimo istante in cui un cilindro si muoveva [s] */
+  private movedAt = 0;
   /** nodi a pressione imposta sopra l'atmosfera: le alimentazioni */
   private readonly supplyNodes: number[];
   private readonly RT: number;
@@ -107,10 +118,16 @@ export class Simulator {
     this.airIndex = this.cylOffset + 2 * net.cylinders.length;
     this.meterOffset = this.airIndex + 1;
     this.meterOfOrifice = new Int32Array(net.orifices.length).fill(-1);
+    this.absMeter = new Uint8Array(net.orifices.length);
     net.orifices.forEach((o, k) => {
-      if (o.meter === undefined) return;
-      this.meterOfOrifice[k] = this.meterIndex.size;
-      this.meterIndex.set(o.meter, this.meterIndex.size);
+      // le perdite usano lo stesso conteggio dei misuratori, con la chiave "perdita:…"; più orifizi della
+      // stessa perdita (i due raccordi di una linea) si sommano
+      const key = o.meter ?? (o.leak !== undefined ? LEAK_PREFIX + o.leak : undefined);
+      if (key === undefined) return;
+      if (!this.meterIndex.has(key)) this.meterIndex.set(key, this.meterIndex.size);
+      this.meterOfOrifice[k] = this.meterIndex.get(key)!;
+      // l'aria di una perdita conta sempre positiva: esce dall'impianto in pressione o vi entra sotto vuoto
+      if (o.meter === undefined) this.absMeter[k] = 1;
     });
     this.bufMeter = new Float64Array(this.meterIndex.size);
     this.meterBefore = new Float64Array(this.meterIndex.size);
@@ -262,6 +279,14 @@ export class Simulator {
     return (this.y[this.airIndex]! / RHO_ANR) * 1000;
   }
 
+  /**
+   * Consumo a riposo [Nl/min, ANR]: la portata dalle alimentazioni quando tutti i cilindri sono fermi da
+   * almeno {@link REST_AFTER}; `undefined` mentre qualcosa si muove. Con le perdite non scende mai a zero.
+   */
+  restFlow(): number | undefined {
+    return this.t - this.movedAt >= REST_AFTER ? this.airFlow() : undefined;
+  }
+
   /** Portata istantanea che esce dalle alimentazioni [Nl/min, ANR]. */
   airFlow(): number {
     const out = new Float64Array(this.y.length);
@@ -285,7 +310,23 @@ export class Simulator {
 
   /** Sigle dei misuratori di portata della rete. */
   meters(): string[] {
-    return [...this.meterIndex.keys()];
+    return [...this.meterIndex.keys()].filter((k) => !k.startsWith(LEAK_PREFIX));
+  }
+
+  /**
+   * Portata persa dalla perdita `key` (sigla del componente «Perdita» o chiave della linea, vedi
+   * `lineLeakKey`) [Nl/min, ANR], sempre positiva; senza `key` la somma di tutte le perdite.
+   * `undefined` se `key` non è una perdita della rete.
+   */
+  leakFlow(key?: string): number | undefined {
+    if (key !== undefined) return this.meterFlow(LEAK_PREFIX + key);
+    return this.net.leaks.reduce((s, l) => s + (this.meterFlow(LEAK_PREFIX + l.key) ?? 0), 0);
+  }
+
+  /** Aria persa dalla perdita `key` dall'inizio [Nl, ANR]; senza `key` la somma di tutte le perdite. */
+  leakVolume(key?: string): number | undefined {
+    if (key !== undefined) return this.meterVolume(LEAK_PREFIX + key);
+    return this.net.leaks.reduce((s, l) => s + (this.meterVolume(LEAK_PREFIX + l.key) ?? 0), 0);
   }
 
   /** Aria passata dal misuratore di portata `id` dall'inizio [Nl, ANR], con segno come {@link meterFlow}. */
@@ -431,7 +472,7 @@ export class Simulator {
       inflow[o.a]! -= m * (o.boost ?? 1);
       inflow[o.b]! += m;
       const mi = this.meterOfOrifice[k]!;
-      if (mi >= 0) meter[mi] = m;
+      if (mi >= 0) meter[mi]! += this.absMeter[k] ? Math.abs(m) : m;
     }
     const V = this.bufV;
     for (let n = 0; n < V.length; n++) V[n] = net.baseVolume[n]!;
@@ -496,6 +537,7 @@ export class Simulator {
       if (this.locked(c, P, y[xi]!)) y[xi + 1] = 0;
       if (y[xi]! <= 0) { y[xi] = 0; if (y[xi + 1]! < 0) y[xi + 1] = 0; }
       else if (y[xi]! >= c.stroke) { y[xi] = c.stroke; if (y[xi + 1]! > 0) y[xi + 1] = 0; }
+      if (Math.abs(y[xi + 1]!) > STILL_SPEED) this.movedAt = this.t;
     });
     for (let i = 0; i < this.cylOffset; i++) y[i] = Math.max(y[i]!, 1e3);
     if (this.electric && ++this.stepCount % ELECTRIC_EVERY === 0) this.updateElectric();

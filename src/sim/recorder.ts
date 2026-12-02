@@ -29,6 +29,8 @@ export interface Sample {
   air: number;
   /** portata istantanea dalle alimentazioni [Nl/min] */
   flow: number;
+  /** portata persa dalle perdite del circuito [Nl/min] (assente: nessuna perdita) */
+  leak?: number;
 }
 
 /** campionamento [s] di tempo simulato */
@@ -92,7 +94,9 @@ export class Recorder {
     let last = this.samples[this.samples.length - 1];
     if (last && t < last.t) { this.clear(); last = undefined; } // ricominciata
     if (last && t - last.t < RECORD_EVERY - 1e-9) return;
-    const sample = { t, v: this.read.map((f) => f()), air: this.s.airUsed(), flow: this.s.airFlow() };
+    const leak = this.s.net.leaks.length ? this.s.leakFlow() : undefined;
+    const sample: Sample = { t, v: this.read.map((f) => f()), air: this.s.airUsed(), flow: this.s.airFlow(),
+                             ...(leak !== undefined ? { leak } : {}) };
     this.samples.push(sample);
     this.tracker.push(sample);
     const first = this.samples[0]!;

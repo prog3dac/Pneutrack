@@ -179,6 +179,13 @@ const TYPE_PARAMS: Record<string, string> = {
   "fixed_orifice.conductance":
     "Conduttanza sonica C (ISO 6358) dell'ugello, se è indicata a catalogo. Se è vuota la simulazione la ricava " +
     "dal diametro del foro.",
+  "leak.diameter":
+    "Diametro equivalente del foro da cui l'aria esce: il foro a spigolo vivo che perde la stessa aria. Con 6 bar " +
+    "a monte 0,5 mm perdono circa 13 Nl/min e 1 mm circa 54 (Q ≈ 54 × d² Nl/min, d in mm). Se la conduttanza C " +
+    "è vuota, la simulazione la ricava da qui con C ≈ 0,13 × d² dm³/(s·bar).",
+  "leak.conductance":
+    "Conduttanza sonica C (ISO 6358) della perdita, se è nota (per esempio misurata). Se è vuota la simulazione " +
+    "la ricava dal diametro equivalente.",
   "suction_cup.diameter":
     "Diametro della ventosa a contatto con il pezzo. La forza di presa è il vuoto per l'area: con Ø 20 mm e " +
     "0,7 bar di vuoto circa 22 N, da dividere per un fattore di sicurezza.",
@@ -388,7 +395,7 @@ export const FIELD_HELP: Record<string, string> = {
     "Indice di revisione del disegno (A, B, C… oppure 0, 1, 2…), da aggiornare a ogni modifica rilasciata.",
   "tube-size":
     "Misura del tubo in poliuretano, diametro esterno × interno in mm. «Non specificato» considera la linea senza " +
-    "volume e senza perdite; con un tubo la simulazione conta il volume da riempire e la perdita di carico. " +
+    "volume e senza perdita di carico; con un tubo la simulazione conta il volume da riempire e la perdita di carico. " +
     "«Personalizzato» permette di scrivere i diametri.",
   "tube-outer_diameter":
     "Diametro esterno del tubo, quello del raccordo a innesto (per esempio 6 mm). Serve al disegno e alla " +
@@ -399,6 +406,11 @@ export const FIELD_HELP: Record<string, string> = {
   "tube-length":
     "Lunghezza del tubo tra le due porte, in metri. Determina il volume d'aria da riempire a ogni ciclo e la " +
     "perdita di carico.",
+  "line-leak":
+    "Perdita d'aria dei raccordi della linea, come diametro equivalente del foro verso l'atmosfera (per esempio " +
+    "0,3 mm). In simulazione l'aria esce secondo la ISO 6358, metà per ciascun capo della linea: con 6 bar un foro di " +
+    "0,5 mm perde circa 13 Nl/min, uno di 1 mm circa 54. Vuoto: la linea è a tenuta. Per una perdita in un punto " +
+    "preciso usa il componente «Perdita».",
   "tube-scale":
     "Con più linee selezionate moltiplica la lunghezza di ogni tubo, ciascuna dalla sua: 120 % (o ×1,2) le allunga " +
     "di un quinto, 50 % le dimezza. Per dare a tutte la stessa lunghezza scrivila nel campo «Lunghezza».",
