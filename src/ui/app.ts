@@ -598,7 +598,6 @@ function render() {
     const junction = isJunctionType(comp.type);
     const jp = junction ? (livePressure(`${comp.id}.1`) ?? analysis.pressures[`${comp.id}.1`]?.bar ?? 0) : 0;
     const cls = ["component", junction ? "junction" : "", jp > 0.2 ? `pressurized ${pressureBand(jp)}` : "",
-      (sim?.s.leakFlow(comp.id) ?? 0) > LEAK_VISIBLE ? "leaking" : "",
       selectedIds().includes(comp.id) ? "selected" : "",
       sim && switchIds.has(comp.id) ? "switchable" : "",
       sim && tunablesOf(comp.id).length ? "tunable" : "", sim && tuneOpen === comp.id ? "tune-open" : "",
@@ -638,8 +637,8 @@ function render() {
       if (sim && hasIntegratedGauge(comp)) parts.push(fmtBar(sim.s.gauge(`${comp.id}.2`)));
       const q = sim?.s.meterFlow(comp.id);
       if (q !== undefined) parts.push(fmtFlow(q));
-      const lq = sim?.s.leakFlow(comp.id);
-      if (lq !== undefined) parts.push(`${fmtNum(lq, 1)} Nl/min`);
+      const vq = sim?.s.ventFlow(comp.id);
+      if (vq !== undefined) parts.push(`${fmtNum(vq, 1)} Nl/min`);
       if (sim && comp.type === "differential_gauge") {
         parts.push(`Δ ${fmtBar(sim.s.gauge(`${comp.id}.1`) - sim.s.gauge(`${comp.id}.2`))}`);
       }
@@ -930,8 +929,8 @@ const LEGEND_KEY = "pneutrack.legend.v1"; // "closed" se richiusa
 /** voce della legenda per le perdite: il triangolo dello scarico staccato dalla linea */
 const leakSwatch = `<li><svg width="28" height="14" aria-hidden="true"><line x1="1" y1="11" x2="27" y2="11" class="lg-none"/>` +
   `<g class="leak-mark"><polyline points="14,11 14,8"/><polygon points="14,8 10,2 18,2"/></g></svg><span>perdita d'aria</span></li>`;
-/** lo schema aperto ha perdite: componenti Perdita o linee con la perdita */
-const hasLeaks = () => doc.components.some((c) => c.type === "leak") || doc.connections.some((c) => leakOf(c));
+/** lo schema aperto ha linee con la perdita */
+const hasLeaks = () => doc.connections.some((c) => leakOf(c));
 
 /** Legenda in basso a destra: colori delle linee in base alla pressione e tipi di linea. */
 function renderLegend() {
@@ -3670,10 +3669,15 @@ function renderSimPanel() {
   measure("Portata attuale", "air:flow", "Aria che esce adesso dalle alimentazioni, in litri normali al minuto.");
   measure("Consumo a riposo", "air:rest", "Aria che esce dalle alimentazioni quando tutti i cilindri sono fermi da almeno mezzo secondo, in litri normali al minuto. A impianto a tenuta va a zero quando le linee sono piene; se resta sopra zero l'aria si perde (perdite, scarichi aperti, eiettori).");
   if (sim.s.net.leaks.length) {
-    measure("Perdite", "leak:", "Aria che esce adesso da tutte le perdite del circuito (componenti Perdita e linee con la perdita), l'aria persa dall'inizio e la sua parte dell'aria consumata.");
+    measure("Perdite", "leak:", "Aria che esce adesso dalle perdite delle linee, l'aria persa dall'inizio e la sua parte dell'aria consumata.");
     for (const l of sim.s.net.leaks) {
-      const name = l.kind === "component" ? `Perdita ${l.ref as string}` : `Perdita ${(l.ref as string[]).join(" — ")}`;
-      measure(name, `leak:${l.key}`, "Aria che esce adesso da questa perdita e aria persa dall'inizio della simulazione.");
+      measure(`Perdita ${l.ref.join(" — ")}`, `leak:${l.key}`, "Aria che esce adesso da questa perdita e aria persa dall'inizio della simulazione.");
+    }
+  }
+  if (sim.s.net.vents.length) {
+    measure("Scarichi in atmosfera", "vent:", "Aria che esce adesso dai silenziatori e dagli scarichi con la loro resistenza (quelli liberi non si misurano) e aria uscita dall'inizio.");
+    for (const v of sim.s.net.vents) {
+      measure(`${catalogEntry(anyById(v)?.type ?? "")?.label ?? "Scarico"} ${v}`, `vent:${v}`, "Aria che esce adesso da qui e aria uscita dall'inizio della simulazione.");
     }
   }
   if (sim.s.net.cylinders.length) {
@@ -3758,6 +3762,10 @@ function updateSimPanel() {
       const v = key === "total" ? s.airUsed() : s.airFlow();
       dd.textContent = key === "total" ? `${fmtNum(v, 2)} Nl` : `${fmtNum(Math.max(0, v), 1)} Nl/min`;
       dd.dataset.value = v.toFixed(4);
+    } else if (kind === "vent") {
+      const q = s.ventFlow(key || undefined) ?? 0;
+      dd.textContent = `${fmtNum(q, 1)} Nl/min · ${fmtNum(s.ventVolume(key || undefined) ?? 0, 2)} Nl usciti`;
+      dd.dataset.value = q.toFixed(3);
     } else if (kind === "leak") {
       const q = s.leakFlow(key || undefined) ?? 0, vol = s.leakVolume(key || undefined) ?? 0;
       const used = s.airUsed();

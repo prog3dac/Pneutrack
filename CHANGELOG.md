@@ -3,6 +3,14 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.46.0 · 2026-12-02
+
+- **Silenziatore con strozzatore regolabile** (al posto del componente *Perdita*) e **scarico con strozzatore regolabile**, nuovi: l'aria esce in atmosfera da uno strozzatore con il diametro a tutta apertura e l'apertura, che si regola con il cursore anche durante la simulazione. Messo su una linea in pressione il silenziatore con strozzatore simula una perdita.
+- **Silenziatore e scarico con la loro resistenza.** Il silenziatore accetta la portata nominale di catalogo (a 6 bar con scarico libero) o la conduttanza, lo scarico il diametro dell'uscita o la conduttanza: in simulazione frenano l'aria che esce, per esempio rallentando il cilindro se il silenziatore è piccolo. Senza dati restano scarichi liberi come prima.
+- In simulazione questi componenti mostrano i loro Nl/min accanto alla sigla e nelle *Misure* sotto *Scarichi in atmosfera*. Le *Perdite* contano ora solo le linee con la perdita.
+- **Simboli secondo gli archivi Rexroth r360**: silenziatore come il p4 (ISO 1219-1 2033V1, rettangolo con i denti), scarico come il p7 (triangolo con la base sulla linea), silenziatore con strozzatore come il p3 (cornice tratto-punto), scarico con strozzatore come il p1.
+- Gli schemi salvati prima si aprono senza perdite: la *Perdita* della 0.45.0 diventa un silenziatore con strozzatore con lo stesso diametro, aperto del tutto, e si simula uguale; silenziatori e scarichi hanno la porta nello stesso punto e cambia solo il disegno.
+
 ## 0.45.0 · 2026-12-02
 
 - **Perdite d'aria del circuito in simulazione.** Finora il circuito era sempre a tenuta. Ora una perdita si mette in due modi: con il nuovo componente *Perdita* (strozzatore che sfoga nello scarico, da collegare a una linea o a una porta) o con il campo *Perdita d'aria* nel pannello di una linea (raccordi che non tengono). Il dato è il diametro equivalente del foro: con 6 bar 0,5 mm perdono circa 13 Nl/min e 1 mm circa 54. L'aria esce secondo la ISO 6358, come negli ugelli.

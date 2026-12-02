@@ -45,55 +45,49 @@ describe("conduttanza di un foro", () => {
   });
 });
 
-describe("componente Perdita", () => {
-  it("a regime perde la portata sonica del suo foro e la pressione resta sotto l'alimentazione", () => {
+describe("componente Perdita della 0.45.0, ora silenziatore con strozzatore regolabile", () => {
+  it("si legge come silenziatore con strozzatore e perde la portata sonica del suo foro", () => {
     const s = sim(tank("1 mm"));
+    expect(s.net.vents).toEqual(["L1"]);
+    expect(s.net.leaks).toEqual([]);
     s.advance(3);
-    const q = s.leakFlow("L1")!;
-    // la perdita a valle del tubo: la pressione è di poco sotto i 6 bar, la portata vicina a quella sonica
+    const q = s.ventFlow("L1")!;
     expect(q).toBeGreaterThan(0.9 * choked(1, 6));
     expect(q).toBeLessThan(choked(1, 6) + 0.5);
-    expect(q).toBeGreaterThan(40);
     expect(s.gauge("SB.1")).toBeLessThan(6);
-    // tutta l'aria che esce dall'alimentazione a regime va nella perdita
     expect(s.airFlow()).toBeCloseTo(q, 0);
-    expect(s.leakFlow()).toBeCloseTo(q, 9);
+    expect(s.ventFlow()).toBeCloseTo(q, 9);
   });
 
-  it("la portata scala con l'area del foro", () => {
+  it("la portata scala con l'area del foro e l'aria uscita è l'integrale della portata", () => {
     const a = sim(tank("0.5 mm")), b = sim(tank("1 mm"));
     a.advance(3); b.advance(3);
-    expect(b.leakFlow("L1")! / a.leakFlow("L1")!).toBeCloseTo(4, 1);
+    expect(b.ventFlow("L1")! / a.ventFlow("L1")!).toBeCloseTo(4, 1);
+    const v0 = b.ventVolume("L1")!;
+    b.advance(1);
+    expect(b.ventVolume("L1")! - v0).toBeCloseTo(b.ventFlow("L1")! / 60, 1);
   });
 
-  it("l'aria persa è l'integrale della portata persa", () => {
-    const s = sim(tank("1 mm"));
-    s.advance(2);
-    const v0 = s.leakVolume("L1")!;
-    s.advance(1);
-    expect(s.leakVolume("L1")! - v0).toBeCloseTo(s.leakFlow("L1")! / 60, 1);
-  });
-
-  it("le perdite non sono misuratori di portata", () => {
+  it("gli scarichi non sono misuratori di portata né perdite", () => {
     const s = sim(tank("1 mm"));
     expect(s.meters()).toEqual([]);
     expect(s.meterFlow("L1")).toBeUndefined();
-    expect(s.leakFlow("SB")).toBeUndefined();
-    expect(s.net.leaks).toEqual([{ key: "L1", kind: "component", ref: "L1" }]);
+    expect(s.leakFlow("L1")).toBeUndefined();
+    expect(s.ventFlow("SB")).toBeUndefined();
   });
 
-  it("su una linea in vuoto l'aria entra: la perdita conta positiva", () => {
+  it("su una linea in vuoto l'aria entra: conta positiva", () => {
     const s = sim({
       components: [{ id: "PV", type: "vacuum_pump", params: { vacuum: "0.8 bar" } },
         { id: "L1", type: "leak", params: { diameter: "0.5 mm" } }],
       connections: [{ from: "PV.1", to: "L1.1" }],
     });
     s.advance(0.5);
-    expect(s.leakFlow("L1")!).toBeGreaterThan(1);
-    expect(s.leakVolume("L1")!).toBeGreaterThan(0);
+    expect(s.ventFlow("L1")!).toBeGreaterThan(1);
+    expect(s.ventVolume("L1")!).toBeGreaterThan(0);
   });
 
-  it("la porta della perdita va collegata", () => {
+  it("la porta va collegata", () => {
     const a = analyze({ format: "pneutrack", version: 1, name: "", layout: {},
       components: [{ id: "L1", type: "leak", params: { diameter: "1 mm" } }], connections: [] } as unknown as CircuitDoc);
     expect(a.issues.some((i) => i.code === "UNCONNECTED_PORT" && i.ports.includes("L1.1"))).toBe(true);

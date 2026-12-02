@@ -676,31 +676,53 @@ const sourceGeometry = (): Geometry => ({
   svg: path("M0,-10 L-9,6 L9,6 Z", "body") + line(0, -10, 0, -20),
 });
 
+/**
+ * Silenziatore (ISO 1219-1 2033V1), disegnato come il Rexroth r360 p4 con 1 modulo = 4 px: rettangolo
+ * con i tre denti alternati e la punta verso l'esterno. `y` è il lato alto del rettangolo.
+ */
+const silencerBody = (y: number) =>
+  rect(-8, y, 16, 32) + line(-8, y + 16, 0, y + 16) + line(8, y + 8, 0, y + 8) + line(8, y + 24, 0, y + 24) +
+  path(`M-4,${y + 32} L0,${y + 40} L4,${y + 32}`, "nofill");
+/**
+ * Strozzatore regolabile del silenziatore e dello scarico (Rexroth r360 p1 e p3, 1 modulo = 4 px): i due
+ * archi tra `y` e `y` + 24 e la freccia obliqua della regolazione.
+ */
+const ventThrottle = (y: number) => {
+  const arc = (s: number) =>
+    path(`M${-8.59 * s},${y + 24} C${-2.48 * s},${y + 17.19} ${-2.47 * s},${y + 6.85} ${-8.59 * s},${y}`, "nofill");
+  return arc(1) + arc(-1) + line(-10.32, y + 16.42, 17.68, y + 4.42) + arrowHead(-10.32, y + 16.42, 17.68, y + 4.42, 5);
+};
+
 const silencerGeometry = (): Geometry => ({
-  w: 22, h: 40, ports: { 1: { x: 0, y: -20, dir: up } },
-  svg: line(0, -20, 0, -6) + path("M0,-6 L9,6 L-9,6 Z", "nofill") + rect(-9, 6, 18, 6, "hatch"),
+  w: 22, h: 56, ports: { 1: { x: 0, y: -20, dir: up } },
+  svg: line(0, -20, 0, -12) + silencerBody(-12),
 });
 
-/** Scarico in atmosfera (ISO 1219): triangolo vuoto con la punta verso la linea. */
+/** Silenziatore con strozzatore regolabile (Rexroth r360 p3): un solo apparecchio, cornice tratto-punto. */
+const throttleSilencerGeometry = (): Geometry => ({
+  w: 70, h: 120, ports: { 1: { x: 0, y: -60, dir: up } },
+  svg: line(0, -60, 0, 4) + ventThrottle(-40) + silencerBody(4) + rect(-32, -44, 64, 96, "dashdot"),
+});
+
+/** Scarico con strozzatore regolabile (Rexroth r360 p1): lo strozzatore e il triangolo piccolo dello scarico. */
+const throttleExhaustGeometry = (): Geometry => ({
+  w: 40, h: 80, ports: { 1: { x: 0, y: -40, dir: up } },
+  svg: line(0, -40, 0, 24) + ventThrottle(-20) + path("M-4,24 L4,24 L0,30.93 Z", "nofill"),
+});
+
+/**
+ * Scarico in atmosfera (ISO 1219-1 2174V1), disegnato come il Rexroth r360 p7 con 1 modulo = 4 px: triangolo
+ * equilatero vuoto con la base sulla linea e la punta verso l'esterno.
+ */
 const exhaustGeometry = (): Geometry => ({
-  w: 22, h: 26, ports: { 1: { x: 0, y: -10, dir: up } },
-  svg: line(0, -10, 0, -2) + path("M0,-2 L9,10 L-9,10 Z", "nofill"),
+  w: 22, h: 40, ports: { 1: { x: 0, y: -10, dir: up } },
+  svg: line(0, -10, 0, 6) + path("M-8,6 L8,6 L0,19.86 Z", "nofill"),
 });
 
 /** Punto di connessione: il pallino pieno degli incroci collegati (ISO 1219). */
 const junctionGeometry = (): Geometry => ({
   w: 12, h: 12, ports: { 1: { x: 0, y: 0, dir: up } },
   svg: circle(0, 0, 4, "junction-dot"),
-});
-
-/**
- * Perdita del circuito: strozzatore fisso (ISO 1219-1, restrizione) che sfoga nello scarico in atmosfera
- * (triangolo vuoto): l'aria esce da un foro calibrato verso l'esterno.
- */
-const leakGeometry = (): Geometry => ({
-  w: 22, h: 40, ports: { 1: { x: 0, y: -20, dir: up } },
-  svg: line(0, -20, 0, 6) + path("M-7,-13 Q-1,-6 -7,1", "nofill") + path("M7,-13 Q1,-6 7,1", "nofill") +
-    path("M0,6 L9,18 L-9,18 Z", "nofill"),
 });
 
 const plugGeometry = (): Geometry => ({
@@ -1299,7 +1321,8 @@ export function geometry(comp: ComponentData, state?: SymbolState): Geometry {
     case "plug": return plugGeometry();
     case "junction": return junctionGeometry();
     case "exhaust": return exhaustGeometry();
-    case "leak": return leakGeometry();
+    case "throttle_silencer": return throttleSilencerGeometry();
+    case "throttle_exhaust": return throttleExhaustGeometry();
     case "pressure_regulator": return regulatorGeometry(comp.gauge_fitted === "yes", state);
     case "flow_control_valve": return flowControlGeometry();
     case "compressor": return compressorGeometry();

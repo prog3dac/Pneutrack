@@ -14,7 +14,7 @@ relative, numerazione delle porte, unità) in [README.md](README.md).
 
 ## Indice
 
-- **Alimentazione e trattamento aria**: [Alimentazione](#pressure-source), [Compressore](#compressor), [Serbatoio](#air-reservoir), [Filtro](#air-filter), [Lubrificatore](#lubricator), [Gruppo FRL](#frl-unit), [Riduttore di pressione](#pressure-regulator), [Filtro riduttore](#filter-regulator), [Essiccatore](#air-dryer), [Manometro](#pressure-gauge), [Silenziatore](#silencer), [Scarico](#exhaust), [Punto di connessione](#junction), [Tappo](#plug), [Perdita](#leak)
+- **Alimentazione e trattamento aria**: [Alimentazione](#pressure-source), [Compressore](#compressor), [Serbatoio](#air-reservoir), [Filtro](#air-filter), [Lubrificatore](#lubricator), [Gruppo FRL](#frl-unit), [Riduttore di pressione](#pressure-regulator), [Filtro riduttore](#filter-regulator), [Essiccatore](#air-dryer), [Manometro](#pressure-gauge), [Silenziatore](#silencer), [Scarico](#exhaust), [Silenziatore con strozzatore regolabile](#throttle-silencer), [Scarico con strozzatore regolabile](#throttle-exhaust), [Punto di connessione](#junction), [Tappo](#plug)
 - **Intercettazione e collegamenti**: [Rubinetto di intercettazione](#shutoff-valve), [Valvola di sezionamento con lucchetto](#lockout-valve), [Innesto rapido](#quick-coupling), [Rubinetto a tre vie](#three-way-cock), [Tubo flessibile](#flexible-hose), [Giunto rotante](#rotary-joint), [Basetta di distribuzione](#manifold), [Rimando ad altro foglio](#sheet-reference)
 - **Valvole distributrici**: [Valvola distributrice](#directional-valve)
 - **Valvole di blocco e logiche**: [Valvola di non ritorno](#check-valve), [Non ritorno pilotata](#pilot-check-valve), [Doppia non ritorno pilotata](#double-pilot-check), [Valvola selettrice (OR)](#shuttle-valve), [Valvola a due pressioni (AND)](#and-valve), [Valvola di scarico rapido](#quick-exhaust-valve)
@@ -212,25 +212,63 @@ Manometro: mostra la pressione della linea (in simulazione, il valore istantaneo
 
 ### Silenziatore · `silencer`
 
-Silenziatore / scarico in atmosfera.
+Silenziatore sullo scarico in atmosfera (ISO 1219-1 2033V1). Senza portata nominale né conduttanza è uno scarico libero; con uno dei due dati in simulazione è un passaggio ISO 6358 verso l'atmosfera, con la portata nominale presa come nei cataloghi dei silenziatori: a 6 bar con scarico libero (C = Qn / 7,013 bar).
 
 **Porte**: `1` scarico.
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
+| `flow` | Portata nominale Qn (6 bar, scarico libero) | portata (ANR) (Nl/min, Nl/s, Nm3/h, Nm3/s) | catalogo, facoltativo |  | — |
+| `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | libero |
+| `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.5 |
 
 <a id="exhaust"></a>
 
 ### Scarico · `exhaust`
 
-Scarico diretto in atmosfera, senza silenziatore (simbolo ISO 1219: triangolo).
+Scarico diretto in atmosfera, senza silenziatore (ISO 1219-1 2174V1). Senza diametro né conduttanza è uno scarico libero; con uno dei due dati in simulazione è un foro ISO 6358 verso l'atmosfera (C ≈ 0,13 × d² con d in mm).
 
 **Porte**: `1` scarico.
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
+| `diameter` | Diametro equivalente dell'uscita | lunghezza (m, cm, mm, in) | simulazione, facoltativo |  | libero |
+| `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | libero |
+| `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.5 |
+
+<a id="throttle-silencer"></a>
+
+### Silenziatore con strozzatore regolabile · `throttle_silencer`
+
+Silenziatore con strozzatore regolabile: l'aria esce in atmosfera da uno strozzatore con la vite di regolazione. In simulazione è un foro ISO 6358 con C = C a tutta apertura × apertura; se la conduttanza è vuota la ricava dal diametro (C ≈ 0,13 × d² con d in mm). Il silenziatore a valle si considera libero. Si collega a una linea, anche in pressione (per esempio per simulare una perdita), o a uno scarico.
+
+**Porte**: `1` utilizzo.
+
+| Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
+|---|---|---|---|---|---|
+| `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
+| `diameter` | Diametro a tutta apertura | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `1 mm` | obbligatorio |
+| `opening` | Apertura | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 100 % |
+| `conductance` | Conduttanza C a tutta apertura | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | dal diametro |
+| `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.5 |
+
+<a id="throttle-exhaust"></a>
+
+### Scarico con strozzatore regolabile · `throttle_exhaust`
+
+Scarico in atmosfera con strozzatore regolabile, senza silenziatore. In simulazione è un foro ISO 6358 con C = C a tutta apertura × apertura; se la conduttanza è vuota la ricava dal diametro (C ≈ 0,13 × d² con d in mm).
+
+**Porte**: `1` utilizzo.
+
+| Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
+|---|---|---|---|---|---|
+| `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
+| `diameter` | Diametro a tutta apertura | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `1 mm` | obbligatorio |
+| `opening` | Apertura | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 100 % |
+| `conductance` | Conduttanza C a tutta apertura | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | dal diametro |
+| `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.5 |
 
 <a id="junction"></a>
 
@@ -253,20 +291,6 @@ Tappo: chiude una porta che non si vuole usare.
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
-
-<a id="leak"></a>
-
-### Perdita · `leak`
-
-Perdita d'aria del circuito (raccordo che non tiene, tubo forato): un foro verso l'atmosfera con il suo diametro equivalente. In simulazione l'aria esce secondo la ISO 6358; se la conduttanza C è vuota, la simulazione la ricava dal diametro (C ≈ 0,13 × d² con d in mm). Si collega a una linea con un punto di connessione o direttamente alla porta di un componente.
-
-**Porte**: `1` utilizzo.
-
-| Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
-|---|---|---|---|---|---|
-| `diameter` | Diametro equivalente del foro | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `0.5 mm` | obbligatorio |
-| `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | dal diametro |
-| `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.5 |
 
 ## Intercettazione e collegamenti
 
