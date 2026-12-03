@@ -10,8 +10,8 @@ export default defineConfig({
   base: process.env.BASE ?? "/Pneutrack/",
   build: {
     outDir: "dist",
-    // editor e catalogo dei simboli
-    rollupOptions: { input: { main: "index.html", simboli: "simboli.html" } },
+    // editor, catalogo dei simboli ed editor dei simboli grafici
+    rollupOptions: { input: { main: "index.html", simboli: "simboli.html", editorSimboli: "editor-simboli.html" } },
   },
   // numero di versione dell'app, mostrato nell'intestazione
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },

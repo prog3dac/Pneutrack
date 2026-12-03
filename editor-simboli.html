@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pneutrack · Editor dei simboli grafici</title>
+  <link rel="manifest" href="%BASE_URL%manifest.webmanifest">
+  <meta name="theme-color" content="#2563eb">
+</head>
+<body class="symbol-editor">
+<header class="se-bar">
+  <h1>Editor dei simboli grafici</h1>
+  <button id="se-new" title="Svuota il disegno (si può annullare)">Nuovo</button>
+  <button id="se-open" title="Apri un simbolo salvato in JSON">Apri…</button>
+  <button id="se-save" title="Salva il simbolo in JSON, per riaprirlo qui">Salva JSON</button>
+  <button id="se-svg" title="Esporta il simbolo in SVG, in millimetri">Esporta SVG</button>
+  <span class="se-sep"></span>
+  <button id="se-undo" title="Annulla (Ctrl+Z)">Annulla</button>
+  <button id="se-redo" title="Ripeti (Ctrl+Y)">Ripeti</button>
+  <label class="se-snap">Passo griglia
+    <select id="se-snap"><option value="0.5" selected>0,5 M</option><option value="0.25">0,25 M</option><option value="1">1 M</option><option value="0.1">0,1 M</option></select>
+  </label>
+  <button id="se-fit" title="Inquadra tutto il disegno">Adatta</button>
+  <span id="se-msg" class="se-msg" role="status" hidden></span>
+  <a class="se-back" href="./">Torna all'editor</a>
+  <input id="se-file" type="file" accept=".json,application/json" hidden>
+</header>
+<nav id="se-tools" class="se-tools" aria-label="Strumenti di disegno"></nav>
+<main id="se-main" class="se-main">
+  <svg id="se-cv" class="se-cv" aria-label="Foglio di disegno del simbolo"></svg>
+  <input id="se-text" class="se-text" type="text" placeholder="Testo, Invio per confermare" aria-label="Testo da inserire" hidden>
+  <div id="se-status" class="se-status"></div>
+</main>
+<aside class="se-side">
+  <div id="se-tabs" class="se-tabs">
+    <button data-p="se-lib" class="on">Elementi ISO</button>
+    <button data-p="se-prop">Proprietà</button>
+    <button data-p="se-chk">Controlli</button>
+  </div>
+  <section id="se-lib" class="se-pane on">
+    <input id="se-q" type="search" placeholder="Cerca: numero, codice o nome" aria-label="Cerca un elemento">
+    <div id="se-list"></div>
+  </section>
+  <section id="se-prop" class="se-pane"></section>
+  <section id="se-chk" class="se-pane"></section>
+</aside>
+<script type="module" src="/src/symbol-editor-main.ts"></script>
+</body>
+</html>

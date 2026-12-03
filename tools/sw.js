@@ -30,10 +30,11 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    // le due pagine (editor e catalogo) anche con ?parametri o senza .html; i file per nome
+    // le pagine (editor, catalogo, editor dei simboli) anche con ?parametri o senza .html; i file per nome
     let hit;
     if (req.mode === "navigate" && /\/(index\.html)?$/.test(url.pathname)) hit = await cache.match("./");
     else if (req.mode === "navigate" && /\/simboli(\.html)?$/.test(url.pathname)) hit = await cache.match("simboli.html");
+    else if (req.mode === "navigate" && /\/editor-simboli(\.html)?$/.test(url.pathname)) hit = await cache.match("editor-simboli.html");
     else hit = await cache.match(req, { ignoreSearch: true });
     return hit ?? fetch(req);
   })());
