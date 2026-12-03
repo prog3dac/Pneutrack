@@ -375,7 +375,8 @@ export const FIELD_HELP: Record<string, string> = {
     "Nome del foglio, mostrato sulla scheda sotto l'area di lavoro e nel cartiglio accanto al numero del foglio " +
     "(per esempio «Pneumatico», «Comando elettrico»). Le schede si rinominano anche con un doppio clic.",
   "sheet-format":
-    "Formato del foglio di disegno, da A4 ad A0 (ISO 216), con cornice e cartiglio. «Nessuno» lascia l'area " +
+    "Formato del foglio di disegno, da A4 ad A0 (ISO 216) o A4x3 (allungato, 297 × 630 mm), con cornice e " +
+    "cartiglio. «Nessuno» lascia l'area " +
     "di lavoro libera, senza foglio. Il PDF esportato ha il formato scelto.",
   "sheet-orientation":
     "Orientamento del foglio: orizzontale (lato lungo in basso) o verticale.",

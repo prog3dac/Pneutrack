@@ -3,6 +3,11 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.39.0 · 2026-12-03
+
+- Nuovo formato di foglio **A4x3** (formato allungato, 297 × 630 mm: A4 triplicato sul lato lungo), accanto ad A4–A0 nell'elenco *Formato* del pannello Foglio. Ha cornice e cartiglio come gli altri, e il PDF esce della stessa misura. Il pulsante «Formato adatto al disegno» lo sceglie quando il disegno è lungo ma basso e non entra in A3 (A4x3 sta tra A3 e A2 per area).
+- I file salvati con i formati precedenti si aprono come prima; un file che usa A4x3 si apre solo da questa versione in poi.
+
 ## 0.38.0 · 2026-11-28
 
 - Tubi di più linee cambiati insieme. Si selezionano più linee con *Maiusc*+clic, con un riquadro trascinato sul vuoto che le attraversa (senza prendere componenti), con «Seleziona le linee con questo tubo» dal pannello di una linea, o con «Seleziona le linee tra questi componenti» da una selezione di componenti. Il pannello mostra misura, diametri e lunghezza comuni («valori diversi» dove non lo sono) e la lunghezza e il volume totali.
