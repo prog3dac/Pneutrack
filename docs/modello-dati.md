@@ -201,7 +201,7 @@ La chiave facoltativa `sheet` descrive il foglio di disegno (`src/model/sheet.ts
           "author": "A. Rossi", "number": "PN-001", "revision": "B"}
 ```
 
-`format` va da `A4` ad `A0` (ISO 216) più `A4x3` (allungato, 297 × 630 mm); `origin` è l'angolo in alto a sinistra in unità dello
+`format` va da `A4` ad `A0` (ISO 216) più i formati allungati `A4x3` (297 × 630 mm) e `A4x5` (297 × 1050 mm); la cornice sta a 10 mm dal bordo su tutti i lati; `origin` è l'angolo in alto a sinistra in unità dello
 schema, con 3 unità per millimetro di carta. Come `layout`, il foglio non conta per il modello.
 
 ## Più fogli

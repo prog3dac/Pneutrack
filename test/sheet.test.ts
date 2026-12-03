@@ -14,15 +14,29 @@ describe("fogli di disegno", () => {
     expect(sheetSizeMm({ format: "A4x3" })).toEqual([630, 297]);
     expect(sheetSizeMm({ format: "A4x3", orientation: "portrait" })).toEqual([297, 630]);
     expect(sheetRect({ format: "A4x3" })).toEqual({ x: 0, y: 0, w: 630 * UNITS_PER_MM, h: 297 * UNITS_PER_MM });
-    // area utile: 630 − 20 − 10 mm di larghezza, 297 − 10 − 10 − 32 mm di altezza (cornice e cartiglio come gli altri)
+    // area utile: 630 − 10 − 10 mm di larghezza, 297 − 10 − 10 − 32 mm di altezza (cornice a 10 mm, cartiglio come gli altri)
     const a = drawingArea({ format: "A4x3" });
-    expect([a.w / UNITS_PER_MM, a.h / UNITS_PER_MM]).toEqual([600, 245]);
+    expect([a.w / UNITS_PER_MM, a.h / UNITS_PER_MM]).toEqual([610, 245]);
+  });
+
+  it("formato allungato A4x5: 297 × 1050 mm", () => {
+    expect(sheetSizeMm({ format: "A4x5" })).toEqual([1050, 297]);
+    expect(sheetSizeMm({ format: "A4x5", orientation: "portrait" })).toEqual([297, 1050]);
+    const a = drawingArea({ format: "A4x5" });
+    expect([a.w / UNITS_PER_MM, a.h / UNITS_PER_MM]).toEqual([1030, 245]);
+  });
+
+  it("la cornice sta a 10 mm dal bordo su tutti i lati", () => {
+    for (const f of SHEET_FORMATS) {
+      const r = sheetRect({ format: f }), a = drawingArea({ format: f });
+      expect([a.x - r.x, a.y - r.y, r.x + r.w - (a.x + a.w)]).toEqual([10 * UNITS_PER_MM, 10 * UNITS_PER_MM, 10 * UNITS_PER_MM]);
+    }
   });
 
   it("l'elenco dei formati è per area crescente e A4x3 sta tra A3 e A2", () => {
     const areas = SHEET_FORMATS.map((f) => SHEET_SIZES[f][0] * SHEET_SIZES[f][1]);
     expect(areas).toEqual([...areas].sort((x, y) => x - y));
-    expect(SHEET_FORMATS).toEqual(["A4", "A3", "A4x3", "A2", "A1", "A0"]);
+    expect(SHEET_FORMATS).toEqual(["A4", "A3", "A4x3", "A2", "A4x5", "A1", "A0"]);
   });
 
   it("smallestFormat sceglie A4x3 per un disegno lungo ma basso", () => {
@@ -31,6 +45,8 @@ describe("fogli di disegno", () => {
     expect(smallestFormat(long)).toBe("A4x3");
     // più alto di 245 mm: non entra in A4x3, passa ad A2 (area utile 564 × 378 mm)
     expect(smallestFormat({ ...long, h: 300 * UNITS_PER_MM })).toBe("A2");
+    // 700 × 240 mm: non entra in A4x3 (610 mm) né in A2 (574 × 378 mm), entra in A4x5 (1030 × 245 mm)
+    expect(smallestFormat({ x: 0, y: 0, w: 700 * UNITS_PER_MM, h: 240 * UNITS_PER_MM })).toBe("A4x5");
     // in verticale l'area utile di A4x3 è 267 × 578 mm; A3 verticale arriva a 267 × 368 mm
     expect(smallestFormat({ x: 0, y: 0, w: 250 * UNITS_PER_MM, h: 500 * UNITS_PER_MM }, "portrait")).toBe("A4x3");
   });
@@ -54,6 +70,7 @@ describe("fogli di disegno", () => {
     expect(parseSheet({ format: "B5" })).toBeNull();
     expect(parseSheet({ format: "A4x3", orientation: "portrait" })).toEqual({ format: "A4x3", orientation: "portrait" });
     expect(parseSheet({ format: "a4x3" })).toBeNull();
+    expect(parseSheet({ format: "A4x5" })).toEqual({ format: "A4x5" });
     const doc = normalizeCircuit({ components: [], sheet: { format: "A1" } });
     expect(doc.sheet).toEqual({ format: "A1" });
     expect(normalizeCircuit({ components: [] }).sheet).toBeUndefined();

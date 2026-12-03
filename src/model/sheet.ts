@@ -1,11 +1,11 @@
 /**
- * Foglio di disegno: formato ISO 216 (A4–A0) o allungato A4x3, orientamento e dati del cartiglio.
+ * Foglio di disegno: formato ISO 216 (A4–A0) o allungati A4x3 e A4x5, orientamento e dati del cartiglio.
  *
  * Nel file: `"sheet": {"format": "A3", "orientation": "landscape", "origin": [x, y],
  * "author": "…", "number": "…", "revision": "…", "bom": true}`. Come `layout`, non conta per il modello.
  */
 
-export type SheetFormat = "A4" | "A3" | "A4x3" | "A2" | "A1" | "A0";
+export type SheetFormat = "A4" | "A3" | "A4x3" | "A2" | "A4x5" | "A1" | "A0";
 export type Orientation = "landscape" | "portrait";
 
 export interface SheetData {
@@ -21,19 +21,19 @@ export interface SheetData {
 }
 
 /**
- * Dimensioni in mm (lato corto × lato lungo): serie ISO 216 e formato allungato A4x3 (A4 triplicato sul lato
- * lungo, 297 × 630 mm, stessa larghezza di A4 verticale). L'ordine è per area crescente: `smallestFormat`
- * e l'elenco del pannello lo seguono (A4x3 sta tra A3 e A2).
+ * Dimensioni in mm (lato corto × lato lungo): serie ISO 216 e formati allungati A4x3 (297 × 630 mm) e A4x5
+ * (297 × 1050 mm): A4 moltiplicato sul lato lungo, stessa larghezza di A4 verticale. L'ordine è per area
+ * crescente: `smallestFormat` e l'elenco del pannello lo seguono (A4x3 tra A3 e A2, A4x5 tra A2 e A1).
  */
 export const SHEET_SIZES: Record<SheetFormat, [number, number]> = {
-  A4: [210, 297], A3: [297, 420], A4x3: [297, 630], A2: [420, 594], A1: [594, 841], A0: [841, 1189],
+  A4: [210, 297], A3: [297, 420], A4x3: [297, 630], A2: [420, 594], A4x5: [297, 1050], A1: [594, 841], A0: [841, 1189],
 };
 export const SHEET_FORMATS = Object.keys(SHEET_SIZES) as SheetFormat[];
 
 /** Unità dello schema per millimetro di carta (un simbolo di valvola 5/2 è largo circa 35 mm). */
 export const UNITS_PER_MM = 3;
-/** Margini della cornice (ISO 5457): 20 mm a sinistra per la rilegatura, 10 mm sugli altri lati. */
-export const FRAME = { left: 20, top: 10, right: 10, bottom: 10 };
+/** Margini della cornice (squadratura): 10 mm dal bordo del foglio, su tutti i lati e per tutti i formati. */
+export const FRAME = { left: 10, top: 10, right: 10, bottom: 10 };
 /** Cartiglio (ISO 7200): 180 mm × 32 mm nell'angolo in basso a destra. */
 export const TITLE_BLOCK = { w: 180, h: 32 };
 
