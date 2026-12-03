@@ -13,6 +13,7 @@ import { conductanceOf, cushionLength, hasPilotPort, isElectricType, restPositio
 import { boxPaths, STANDARD_BOXES, type BoxPosition } from "../model/valveBody";
 import { TUBE_CRITICAL_RATIO, tubeConductance, tubeVolume } from "../model/tubes";
 import { analyze, build, pneumaticPorts } from "../model/validation";
+import { orificeConductance } from "../solver/flow";
 import { BAR, P_ATM, SEAL_PRESSURE_FRICTION, VISCOUS_PER_PERIMETER } from "../solver/constants";
 import { compileElectric, type ElectricNetwork } from "./electric";
 
@@ -40,6 +41,13 @@ export interface Orifice {
   oneWay?: boolean;
   /** misuratore di portata: sigla del componente che legge la portata di questo orifizio (verso a → b) */
   meter?: string;
+  /**
+   * perdita del circuito verso l'atmosfera: la chiave della perdita (sigla del componente «Perdita» o
+   * `linea:A.1|B.2`). Più orifizi possono avere la stessa chiave: le loro portate si sommano.
+   */
+  leak?: string;
+  /** scarico in atmosfera con la sua resistenza: sigla del silenziatore o dello scarico */
+  vent?: string;
   /** apertura 0..1 in funzione delle pressioni assolute dei nodi (valvole logiche, di sicurezza...) */
   gate?: (P: ArrayLike<number>) => number;
   /**
@@ -151,7 +159,23 @@ export interface SimNetwork {
   electric: ElectricNetwork | null;
   /** regolazioni modificabili durante la simulazione */
   tunables: Tunable[];
+  /** perdite del circuito: le linee con la perdita */
+  leaks: LeakSpec[];
+  /** silenziatori e scarichi con la loro resistenza (sigle), di cui si misura l'aria che esce */
+  vents: string[];
 }
+
+/** Perdita del circuito: una linea che perde dai raccordi. */
+export interface LeakSpec {
+  /** chiave degli orifizi della perdita: `linea:A.1|B.2` */
+  key: string;
+  kind: "line";
+  /** le due porte, nell'ordine dello schema costruito */
+  ref: [string, string];
+}
+
+/** Chiave della perdita di una linea: le due porte in ordine, come `build` le mette nei collegamenti. */
+export const lineLeakKey = (a: string, b: string): string => `linea:${a < b ? a : b}|${a < b ? b : a}`;
 
 export type CompileResult =
   | { ok: true; network: SimNetwork; warnings: string[] }
@@ -161,6 +185,13 @@ export type CompileResult =
 const SINGLE_ACTING = new Set(["single_acting_cylinder", "bellows_cylinder", "diaphragm_cylinder", "pneumatic_muscle"]);
 
 const PRESSURE_STEP = 0.1 * BAR;
+/**
+ * pressione assoluta della prova di catalogo dei silenziatori [Pa]: 6 bar relativi a monte, scarico libero,
+ * flusso sonico. Da qui C = Qn / p₁
+ */
+const SILENCER_TEST_PRESSURE = P_ATM + 6 * BAR;
+/** rapporto critico delle perdite delle linee: foro a spigolo vivo, come gli ugelli */
+const LEAK_CRITICAL_RATIO = 0.5;
 /** campo dei cursori di pressione senza campo di regolazione né pressione max [Pa] */
 const DEFAULT_PRESSURE_SPAN = 10 * BAR;
 
@@ -252,6 +283,16 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
     orifices.push({ a, b, C: tubeConductance(t), bcrit: TUBE_CRITICAL_RATIO });
     tubeVolumes.push([a, tubeVolume(t) / 2], [b, tubeVolume(t) / 2]);
   });
+  // perdite delle linee: metà del foro su ciascun raccordo d'estremità, verso l'atmosfera
+  const leaks: LeakSpec[] = [];
+  const vents: string[] = [];
+  built.connections.forEach(([ra, rb], i) => {
+    const d = built.leaks[i];
+    if (!d) return;
+    const key = lineLeakKey(ra, rb), C = orificeConductance(d) / 2;
+    for (const r of [ra, rb]) orifices.push({ a: portNode[r]!, b: atmosphere(), C, bcrit: LEAK_CRITICAL_RATIO, leak: key });
+    leaks.push({ key, kind: "line", ref: [ra, rb] });
+  });
 
   const extraVolumes: [number, number][] = [];
   const gauge = (P: ArrayLike<number>, n: number) => P[n]! - P_ATM;
@@ -312,9 +353,27 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
         break;
       }
       case "silencer":
-      case "exhaust":
-        fixed.set(node(c, "1"), P_ATM);
+      case "exhaust": {
+        // senza dati: scarico libero (nodo all'atmosfera); con un dato: foro verso l'atmosfera
+        const C = c.params.conductance?.si
+          ?? (c.type === "silencer" && c.params.flow ? c.params.flow.si / SILENCER_TEST_PRESSURE : undefined)
+          ?? (c.type === "exhaust" && c.params.diameter ? orificeConductance(c.params.diameter.si) : undefined);
+        if (C === undefined) { fixed.set(node(c, "1"), P_ATM); break; }
+        orifices.push({ a: node(c, "1"), b: atmosphere(), C, bcrit: simParam(c, "critical_ratio").si, vent: c.id });
+        vents.push(c.id);
         break;
+      }
+      case "throttle_silencer":
+      case "throttle_exhaust": {
+        // strozzatore regolabile verso l'atmosfera; il silenziatore a valle si considera libero
+        const full = c.params.conductance?.si ?? orificeConductance(c.params.diameter!.si);
+        const o: Orifice = { a: node(c, "1"), b: atmosphere(), C: full * simParam(c, "opening").si,
+                             bcrit: simParam(c, "critical_ratio").si, vent: c.id };
+        orifices.push(o);
+        tuneOpening(c, "opening", "Apertura dello strozzatore", o, full);
+        vents.push(c.id);
+        break;
+      }
       case "plug":
       case "junction":
       case "pressure_gauge":
@@ -330,8 +389,19 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
       case "air_reservoir":
         extraVolumes.push([node(c, "1"), c.params.volume!.si]);
         break;
+      case "frl_unit": {
+        const st = { set: c.params.setpoint!.si }, o2 = node(c, "2");
+        const o = orifice("1", "2", { limit: P_ATM + st.set });
+        orifices.push(o);
+        // riduttore con scarico: l'eccesso a valle oltre la taratura sfoga in atmosfera dal corpo (senza attacco)
+        if (c.frl_relief === "yes") {
+          orifices.push({ ...orifice("2", "2"), b: atmosphere(), oneWay: true,
+                          gate: (P) => ramp(gauge(P, o2) - st.set - 0.1 * BAR, 0.1 * BAR) });
+        }
+        tuneSetpoint(c, o, "Pressione regolata", (v) => { st.set = v; });
+        break;
+      }
       case "pressure_regulator":
-      case "frl_unit":
       case "filter_regulator": {
         const o = orifice("1", "2", { limit: P_ATM + c.params.setpoint!.si });
         orifices.push(o);
@@ -390,8 +460,7 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
       }
       case "fixed_orifice": {
         // ugello a spigolo vivo: C ≈ 0,8 · 0,16 · d² dm³/(s·bar) con d in mm (ISO 6358, flusso sonico ideale)
-        const dmm = c.params.diameter!.si * 1000;
-        const C = c.params.conductance?.si ?? (0.128 * dmm * dmm * 1e-3) / BAR;
+        const C = c.params.conductance?.si ?? orificeConductance(c.params.diameter!.si);
         orifices.push({ a: node(c, "1"), b: node(c, "2"), C, bcrit: simParam(c, "critical_ratio").si });
         break;
       }
@@ -666,7 +735,7 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
     network: {
       nodeCount, fixed, baseVolume,
       orifices, valves, cylinders, portNode, temperature: 293.15,
-      electric, tunables,
+      electric, tunables, leaks, vents,
     },
   };
 }

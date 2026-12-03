@@ -68,6 +68,35 @@ export function parseTube(raw: unknown, where: string): Tube | null {
   return tube;
 }
 
+/**
+ * Perdita di una linea: diametro equivalente del foro verso l'atmosfera [m], o null se la linea è a tenuta
+ * (campo assente, vuoto o zero). Lancia {@link ParameterError} se il valore non è una lunghezza valida.
+ */
+export function parseLeak(raw: unknown, where: string): number | null {
+  if (raw == null || raw === "") return null;
+  let q: Quantity;
+  try {
+    q = Quantity.coerce(raw);
+  } catch (e) {
+    if (e instanceof UnitError) throw new ParameterError(`${where}: perdita non valida (${e.message})`);
+    throw e;
+  }
+  if (q.dimension !== "length") throw new ParameterError(`${where}: la perdita è un diametro equivalente, ricevuto ${q.dimension} (${q})`);
+  if (q.si < 0) throw new ParameterError(`${where}: la perdita non può essere negativa (${q})`);
+  return q.si > 0 ? q.si : null;
+}
+
+/**
+ * Perdita equivalente di due linee unite in una: i fori si sommano come aree (la conduttanza cresce con d²),
+ * quindi d = √(d₁² + d₂²). Testo in mm, o undefined se nessuna delle due perde.
+ */
+export function combineLeaks(a?: string, b?: string): string | undefined {
+  const d = [a, b].map((x) => { try { return parseLeak(x, "perdita") ?? 0; } catch { return 0; } });
+  const tot = Math.hypot(d[0]!, d[1]!);
+  if (!tot) return a || b || undefined;
+  return `${Math.round(tot * 1e6) / 1000} mm`;
+}
+
 /** Volume interno [m³]. */
 export const tubeVolume = (t: Tube): number => (Math.PI * t.inner * t.inner / 4) * t.length;
 

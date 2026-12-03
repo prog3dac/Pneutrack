@@ -10,14 +10,15 @@ import {
 } from "../model/sheets";
 import {
   aciOf, ANN_PRESETS, annBox, annFromPreset, annLabel, arrowHead, COLORS, contains, dashArray, DEFAULT_TEXT_SIZE,
-  DEFAULT_WEIGHT, detachFrom, dxfLinetype, fontUnits, inside as insideBox, leaderTip, LINE_TYPES, moveAnn, nextAnnId,
+  DEFAULT_WEIGHT, detachFrom, dxfLinetype, fontUnits, inside as insideBox, leaderTip, LINE_TYPES, moveAnn, nextAnnId, reorderAnns,
   normalizeAnnotations, offsetPolyline, rotateBox, rotatePt, strokeUnits, TEXT_SIZES, WEIGHTS,
   type AnnotationData, type Box, type Pt as APt, type Terminal,
 } from "../model/annotations";
 import { mirrorComponents, type Axis } from "../model/mirror";
 import { ALIGN_LABELS, alignComponents, type AlignMode } from "../model/align";
 import { applyPart, partByCode, partsFor } from "../model/parts";
-import { dissolveJunction, isJunctionType, JUNCTION, splitConnection, WIRE_JUNCTION } from "../model/junctions";
+import { dissolveJunction, isJunctionType, joinConnection, JUNCTION, JUNCTION_PORT, splitConnection, WIRE_JUNCTION } from "../model/junctions";
+import { touching, touchingPairs, type PlacedPort } from "../model/direct";
 import {
   CYLINDER_SERIES, seriesOf, STANDARD_BORES, STANDARD_RODS, STANDARD_STROKES, toMm,
 } from "../model/cylinders";
@@ -26,10 +27,11 @@ import {
   type Actuation, type ComponentData, type ParamSpec, type TypeDef,
   paramApplies, upgradeComponent,
 } from "../model/components";
-import { commonTubeField, editTube, parseScale, parseTube, sameTube, TUBE_SIZES, tubeConductance, tubeLabel, tubeVolume, type Tube, type TubeData, type TubeEdit } from "../model/tubes";
+import { commonTubeField, editTube, parseLeak, parseScale, parseTube, sameTube, TUBE_SIZES, tubeConductance, tubeLabel, tubeVolume, type Tube, type TubeData, type TubeEdit } from "../model/tubes";
 import { fmtG, Quantity, type Dimension } from "../model/units";
 import { analyze, type Analysis } from "../model/validation";
-import { compileSim, type Tunable, type TunableKind, type ValveSpec } from "../sim/network";
+import { orificeConductance } from "../solver/flow";
+import { compileSim, lineLeakKey, type Tunable, type TunableKind, type ValveSpec } from "../sim/network";
 import { Simulator } from "../sim/simulator";
 import { Recorder } from "../sim/recorder";
 import { strokes, summarize } from "../sim/measures";
@@ -49,12 +51,15 @@ import { FIELD_HELP, optionHelp, paramHelp } from "./help";
 import { geometry, rotate, thumbnail, type Dir, type SymbolState } from "./symbols";
 import { openValveDialog } from "./valveDialog";
 import { openCylinderDialog } from "./cylinderDialog";
+import { camCylinder, renameCam } from "../model/cams";
+import { applyLinkChanges, linkedCylinder, linkSummary, linkTargets } from "../model/cylinderLinks";
 import { CONFIGURABLE_CYLINDERS } from "../model/cylinderConfig";
 import { sanitizeValve, valveTemplate } from "../model/valveConfig";
 import { labelSpot } from "./labels";
+import { contextMenuItems, placeMenu, type LineEnd, type MenuAct, type MenuEntry, type MenuTarget } from "./contextMenu";
 import { initPwa } from "./pwa";
 import { designationPrefix, paletteCategories, paletteItems } from "./palette";
-import { EXIT, polylineCrossesBox, routePoints, simplifyPolyline, straightenBends, type PortPoint, type RouteEnd } from "../model/route";
+import { aimAt, EXIT, lineEnds, polylineCrossesBox, routePoints, sideExit, simplifyPolyline, straightenBends, type PortPoint, type RouteEnd } from "../model/route";
 
 const GRID = 10;
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -283,12 +288,7 @@ function nearestSegment(pts: Pt[], x: number, y: number) {
 
 const isJunction = (id: string) => isJunctionType(byId(id)?.type);
 
-/** Direzione d'uscita da un punto di connessione: verso il punto successivo della linea. */
-function aim(p: PortPoint, toward: Pt): PortPoint {
-  const dx = toward[0] - p.x, dy = toward[1] - p.y;
-  if (!dx && !dy) return p;
-  return { ...p, dir: Math.abs(dx) >= Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)] };
-}
+const aim = aimAt;
 
 /** Linee il cui percorso attraversa il rettangolo. */
 function linesCrossing(box: { x: number; y: number; w: number; h: number }): number[] {
@@ -299,16 +299,12 @@ function linesCrossing(box: { x: number; y: number; w: number; h: number }): num
   });
   return out;
 }
-/** Capi di una linea; sui punti di connessione la linea esce verso la piega più vicina. */
+/** Capi di una linea; sui punti di connessione la linea esce verso la piega più vicina, sulle porte può uscire di lato. */
 function connEnds(c: ConnectionData): { a: PortPoint; b: PortPoint } | null {
   const [ca, pa] = splitRef(c.from), [cb, pb] = splitRef(c.to);
-  let a = portWorld(ca, pa), b = portWorld(cb, pb);
+  const a = portWorld(ca, pa), b = portWorld(cb, pb);
   if (!a || !b) return null;
-  const bends = c.points ?? [];
-  const pa0 = a, pb0 = b;
-  if (isJunction(ca)) a = aim(a, bends[0] ?? (isJunction(cb) ? [pb0.x, pb0.y] : [pb0.x + pb0.dir[0] * EXIT, pb0.y + pb0.dir[1] * EXIT]));
-  if (isJunction(cb)) b = aim(b, bends[bends.length - 1] ?? (isJunction(ca) ? [pa0.x, pa0.y] : [pa0.x + pa0.dir[0] * EXIT, pa0.y + pa0.dir[1] * EXIT]));
-  return { a, b };
+  return lineEnds(a, b, c.points ?? [], { junction: isJunction(ca), side: !!c.sideFrom }, { junction: isJunction(cb), side: !!c.sideTo });
 }
 
 /**
@@ -349,6 +345,71 @@ function straightenLines(ids?: Iterable<string>, maxJog = GRID): number {
 function tubeOf(c: ConnectionData): Tube | null {
   try { return parseTube(c.tube, "linea"); } catch { return null; }
 }
+/** Perdita della linea: diametro equivalente [m], o null se a tenuta o non valida. */
+function leakOf(c: ConnectionData): number | null {
+  try { return parseLeak(c.leak, "linea"); } catch { return null; }
+}
+/** sopra questa portata [Nl/min] una perdita si vede «soffiare» sullo schema */
+const LEAK_VISIBLE = 0.5;
+/**
+ * Segno della perdita a metà linea: il triangolo dello scarico in atmosfera, staccato dalla linea, con la
+ * punta verso di essa. In simulazione, quando la perdita soffia, il segno pulsa.
+ */
+function leakMark(path: [number, number][], d: number, flow: number | undefined): SVGElement {
+  const segs = path.slice(1).map((p, i) => [path[i]!, p] as const);
+  const len = (a: readonly number[], b: readonly number[]) => Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!);
+  let half = segs.reduce((t, [a, b]) => t + len(a, b), 0) / 2;
+  let [a, b] = segs[0] ?? [[0, 0], [0, 1]];
+  for (const sg of segs) { const l = len(sg[0], sg[1]); if (half <= l) { [a, b] = sg; break; } half -= l; }
+  const l = len(a, b) || 1, tx = (b[0]! - a[0]!) / l, ty = (b[1]! - a[1]!) / l;
+  const mx = a[0]! + tx * half, my = a[1]! + ty * half;
+  // lato: sopra le linee orizzontali, a destra di quelle verticali
+  const nx = ty === 0 ? 0 : 1, ny = ty === 0 ? -1 : 0;
+  const at = (s: number, t: number) => `${mx + nx * s + tx * t},${my + ny * s + ty * t}`;
+  const on = flow !== undefined && flow > LEAK_VISIBLE;
+  const g = el("g", { class: `leak-mark${on ? " leaking" : ""}` });
+  g.append(el("polyline", { points: `${at(0, 0)} ${at(5, 0)}` }));
+  g.append(el("polygon", { points: `${at(5, 0)} ${at(13, 5)} ${at(13, -5)}` }));
+  g.append(svgTitle(`Perdita Ø${fmtNum(d * 1000, 2)} mm` + (flow !== undefined ? ` · ${fmtNum(flow, 1)} Nl/min` : "")));
+  return g;
+}
+/** Le porte di tutti i componenti del foglio, nella loro posizione sullo schema. */
+function placedPorts(): PlacedPort[] {
+  const out: PlacedPort[] = [];
+  for (const comp of doc.components) {
+    let kinds: Map<string, string> | null = null;
+    try { kinds = new Map(buildComponent(comp).ports.map((p) => [p.name, p.kind])); } catch { /* componente non valido */ }
+    const junction = isJunctionType(comp.type);
+    for (const name of Object.keys(geometry(comp).ports)) {
+      const pw = portWorld(comp.id, name);
+      if (pw) out.push({ ref: `${comp.id}.${name}`, x: pw.x, y: pw.y, dir: pw.dir, electric: kinds?.get(name) === "electric", junction });
+    }
+  }
+  return out;
+}
+
+/**
+ * Collega direttamente le porte messe a contatto dopo aver spostato, ruotato, specchiato o
+ * inserito i componenti `ids`: un collegamento ideale senza linea. Da chiamare dentro la
+ * modifica (un solo passo di annulla); restituisce le coppie collegate.
+ */
+function joinTouching(ids: Iterable<string>): [string, string][] {
+  const pairs = touchingPairs(placedPorts(), doc.connections, ids);
+  for (const [from, to] of pairs) doc.connections.push({ from, to });
+  return pairs;
+}
+function toastJoined(pairs: [string, string][]) {
+  if (!pairs.length) return;
+  toast(pairs.length === 1 ? `Collegamento diretto: ${pairs[0]![0]} — ${pairs[0]![1]} (Ctrl+Z per annullare)`
+    : `${pairs.length} collegamenti diretti: ${pairs.map((p) => p.join(" — ")).join(", ")}`);
+}
+/** Il collegamento unisce due porte a contatto: si disegna senza linea. */
+function isDirectConn(c: ConnectionData): boolean {
+  const [ca, pa] = splitRef(c.from), [cb, pb] = splitRef(c.to);
+  const a = portWorld(ca, pa), b = portWorld(cb, pb);
+  return !!a && !!b && !isJunction(ca) && !isJunction(cb) && touching(a, b);
+}
+
 /** ultimo tubo scelto: lo ricevono le nuove linee */
 let lastTube: TubeData | null = null;
 
@@ -477,17 +538,30 @@ function render() {
     const cls = ["line", pressurized ? `pressurized ${pressureBand(bar)}` : "", pilot ? "pilot" : "", exhaust ? "exhaust" : "", wire ? "wire" : "", liveWire ? "live" : "",
                  selLines.has(index) ? "selected" : ""]
       .filter(Boolean).join(" ");
+    const selected = selLines.has(index);
+    if (isDirectConn(c)) {
+      // collegamento diretto: porte a contatto, nessuna linea; si seleziona con un tratto trasversale
+      const g = el("g", { class: `${cls} direct`, "data-connection": index });
+      const [nx, ny] = [a.dir[1], -a.dir[0]];
+      g.append(el("polyline", { points: ptsAttr([[a.x - nx * 14, a.y - ny * 14], [a.x + nx * 14, a.y + ny * 14]]), class: "hit" }));
+      g.append(svgTitle(`${c.from} — ${c.to} · collegamento diretto` + (live !== null ? ` · ${fmtBar(live)}` : pr ? ` · ${pr.text}` : "")));
+      // sopra i simboli (sotto le porte), se no il tratto resterebbe coperto dai componenti
+      linesTop.append(g);
+      return;
+    }
     const { pts: path, bendAt } = routePoints(a, b, c.points);
     const pts = ptsAttr(path);
     const tube = tubeOf(c);
-    const selected = selLines.has(index);
     const g = el("g", { class: cls, "data-connection": index });
     g.append(el("polyline", { points: pts, class: "hit" }));
     const stroke = el("polyline", { points: pts, class: "stroke" });
     // lo spessore segue il diametro esterno del tubo
     if (tube) stroke.style.strokeWidth = String(1.3 + 0.2 * (tube.outer ?? tube.inner * 1.4) * 1000);
     g.append(stroke);
+    const leak = leakOf(c);
+    if (leak) g.append(leakMark(path, leak, sim?.s.leakFlow(lineLeakKey(c.from, c.to))));
     g.append(svgTitle(`${c.from} — ${c.to}` + (tube ? ` · ${tubeLabel(tube)}` : "") +
+      (leak ? ` · perdita Ø${fmtNum(leak * 1000, 2)} mm` : "") +
       (live !== null ? ` · ${fmtBar(live)}` : pr ? ` · ${pr.text}` : "")));
     (selected ? linesTop : lines).append(g);
     // misura del tubo: sulla linea selezionata o, se richiesto, su tutte
@@ -563,6 +637,8 @@ function render() {
       if (sim && hasIntegratedGauge(comp)) parts.push(fmtBar(sim.s.gauge(`${comp.id}.2`)));
       const q = sim?.s.meterFlow(comp.id);
       if (q !== undefined) parts.push(fmtFlow(q));
+      const vq = sim?.s.ventFlow(comp.id);
+      if (vq !== undefined) parts.push(`${fmtNum(vq, 1)} Nl/min`);
       if (sim && comp.type === "differential_gauge") {
         parts.push(`Δ ${fmtBar(sim.s.gauge(`${comp.id}.1`) - sim.s.gauge(`${comp.id}.2`))}`);
       }
@@ -850,6 +926,12 @@ const PRESSURE_BANDS: { upTo: number; cls: string; label: string }[] = [
 const pressureBand = (bar: number) => PRESSURE_BANDS.find((b) => bar <= b.upTo)!.cls;
 const LEGEND_KEY = "pneutrack.legend.v1"; // "closed" se richiusa
 
+/** voce della legenda per le perdite: il triangolo dello scarico staccato dalla linea */
+const leakSwatch = `<li><svg width="28" height="14" aria-hidden="true"><line x1="1" y1="11" x2="27" y2="11" class="lg-none"/>` +
+  `<g class="leak-mark"><polyline points="14,11 14,8"/><polygon points="14,8 10,2 18,2"/></g></svg><span>perdita d'aria</span></li>`;
+/** lo schema aperto ha linee con la perdita */
+const hasLeaks = () => doc.connections.some((c) => leakOf(c));
+
 /** Legenda in basso a destra: colori delle linee in base alla pressione e tipi di linea. */
 function renderLegend() {
   const box = $("#legend");
@@ -861,7 +943,7 @@ function renderLegend() {
   box.innerHTML = `<details${closed ? "" : " open"}><summary>Legenda linee</summary>
     <p class="legend-note">${sim ? "Pressione istantanea" : "Pressione massima raggiungibile"}</p>
     <ul>${swatch("lg-none", "senza pressione")}${PRESSURE_BANDS.map((b) => swatch(`lg ${b.cls}`, b.label)).join("")}
-    ${swatch("lg-exhaust", "scarico")}${swatch("lg-pilot", "pilotaggio")}${swatch("lg-wire", "filo elettrico")}${sim?.s.electric ? swatch("lg-live", "filo sotto tensione") : ""}${swatch("lg-selected", "linea selezionata")}</ul></details>`;
+    ${swatch("lg-exhaust", "scarico")}${swatch("lg-pilot", "pilotaggio")}${swatch("lg-wire", "filo elettrico")}${sim?.s.electric ? swatch("lg-live", "filo sotto tensione") : ""}${hasLeaks() ? leakSwatch : ""}${swatch("lg-selected", "linea selezionata")}</ul></details>`;
   box.querySelector("details")!.addEventListener("toggle", (e) => {
     try { localStorage.setItem(LEGEND_KEY, (e.target as HTMLDetailsElement).open ? "open" : "closed"); } catch { /* */ }
   });
@@ -1407,29 +1489,59 @@ function elsewhere(id: string) {
 }
 
 function camField(comp: ComponentData, side: "14" | "12") {
-  const key = `cam_${side}` as const;
-  const sel = document.createElement("select");
-  sel.name = key;
-  const choices: [string, string][] = [["", "a mano (clic in simulazione)"]];
   const main = (comp[`actuation_${side}`] ?? "mechanical") as Actuation;
   const what = ACTUATION_SHORT[isMechanical(main) ? main : (comp[`aux_${side}`] ?? "mechanical") as Actuation];
-  for (const c of allComponents().filter((x) => x.type.endsWith("_cylinder"))) {
-    choices.push([`${c.id}+`, `${c.id} tutto fuori (${c.id}+)${elsewhere(c.id)}`], [`${c.id}-`, `${c.id} tutto dentro (${c.id}-)${elsewhere(c.id)}`]);
+  return camLinkField(comp, `${comp.id}.${side}`, `${what[0]!.toUpperCase()}${what.slice(1)} ${side} azionato da`,
+    FIELD_HELP.cam!, "a mano (clic in simulazione)");
+}
+
+/**
+ * Collegamento a un cilindro nelle opzioni di un elemento azionato (valvola a rullo, finecorsa, sensore): si
+ * legge qui e si modifica nella scheda Sensori e finecorsa del cilindro.
+ */
+function camLinkField(comp: ComponentData, key: string, label: string, hint: string, none: string) {
+  const target = linkTargets([comp]).find((t) => t.key === key);
+  const box = document.createElement("div");
+  box.className = "cam-link";
+  const summary = document.createElement("div");
+  summary.className = "summary";
+  const cylId = target?.cam ? camCylinder(target.cam) : undefined;
+  const cyl = cylId ? anyById(cylId) : undefined;
+  const missing = !!cylId && (!cyl || !isCylinder(cyl.type));
+  if (target && cylId && !missing) {
+    let stroke: number | undefined;
+    try { stroke = cyl!.params?.stroke ? Quantity.parse(cyl!.params.stroke).si : undefined; } catch { stroke = undefined; }
+    summary.textContent = linkSummary(target, stroke) + elsewhere(cylId);
+    box.append(summary, button(`Modifica nel cilindro ${cylId}…`, () => configureCylinder(cylId, { tab: "links" }),
+      "Apre la scheda Sensori e finecorsa del cilindro", "", "link"));
+  } else {
+    summary.textContent = missing ? `${target!.cam}: il cilindro ${cylId} non c'è nello schema` : none;
+    box.append(summary);
+    if (missing) {
+      box.append(button("Scollega", () => mutate(() => applyLinkChanges(anyById, [{ key, cam: null }])), "", "", "link"));
+    }
+    const cyls = allComponents().filter((x) => x.type.endsWith("_cylinder"));
+    if (cyls.length) {
+      const sel = document.createElement("select");
+      sel.name = `link-${key}`;
+      sel.setAttribute("aria-label", "Collega a un cilindro");
+      const first = document.createElement("option");
+      first.value = ""; first.textContent = "Collega a un cilindro…";
+      sel.append(first);
+      for (const c of cyls) {
+        const o = document.createElement("option");
+        o.value = c.id; o.textContent = `${c.id}${c.label ? ` (${c.label})` : ""}${elsewhere(c.id)}`;
+        sel.append(o);
+      }
+      sel.addEventListener("change", () => {
+        if (sel.value) configureCylinder(sel.value, { tab: "links", addKey: key });
+        sel.value = "";
+      });
+      box.append(sel);
+    }
   }
-  const current = comp[key] ?? "";
-  if (current && !choices.some(([v]) => v === current)) choices.push([current, `${current} (cilindro mancante)`]);
-  for (const [value, label] of choices) {
-    const o = document.createElement("option");
-    o.value = value; o.textContent = label;
-    sel.append(o);
-  }
-  sel.value = current;
-  sel.addEventListener("change", () => mutate(() => {
-    const c = byId(comp.id)!;
-    if (sel.value) c[key] = sel.value; else delete c[key];
-  }));
-  const f = field(`${what[0]!.toUpperCase()}${what.slice(1)} ${side} azionato da`, sel, FIELD_HELP.cam);
-  if (issuesFor(comp.id).some((i) => i.code === "INVALID_CAM")) f.classList.add("invalid");
+  const f = fieldBox(label, box, hint);
+  if (missing || issuesFor(comp.id).some((i) => i.code === "INVALID_CAM")) f.classList.add("invalid");
   return f;
 }
 
@@ -1486,25 +1598,40 @@ function cylinderConfigButton(comp: ComponentData) {
     p.textContent = `profilo di forza: ${comp.load_profile}`;
     box.append(p);
   }
+  const n = linkTargets(allComponents()).filter((t) => linkedCylinder(t) === comp.id).length;
+  const p = document.createElement("p");
+  p.className = "help";
+  p.textContent = n ? `aziona ${n} ${n === 1 ? "elemento" : "elementi"} (sensori e finecorsa)` : "non aziona sensori o finecorsa";
+  box.append(p);
   box.append(button("Configura cilindro…", () => configureCylinder(comp.id),
     "Tipo (semplice effetto in spinta o trazione, doppio effetto, stelo passante, senza stelo), molla, ammortizzo, misure e profilo di forza",
     "", "wide"));
   return box;
 }
 
-/** Apre il configuratore sul cilindro: anche il cambio di tipo è un solo passo annullabile. */
-function configureCylinder(id: string) {
-  const comp = byId(id);
+/**
+ * Apre il configuratore sul cilindro: anche il cambio di tipo e i collegamenti di sensori e finecorsa sono un
+ * solo passo annullabile. Un cilindro su un altro foglio si apre solo sulla scheda Sensori e finecorsa.
+ */
+function configureCylinder(id: string, open: { tab?: "cylinder" | "links"; addKey?: string } = {}) {
+  const comp = anyById(id);
   if (!comp || sim) return;
+  // il resto della finestra sa configurare solo i cilindri del configuratore, e solo sul foglio aperto
+  const here = !!byId(id) && CONFIGURABLE_CYLINDERS.has(comp.type);
   openCylinderDialog({
     comp: structuredClone(comp),
-    onApply: (data) => {
+    targets: linkTargets(allComponents()),
+    tab: open.tab, addKey: open.addKey, linksOnly: !here,
+    onApply: (data, links) => {
       mutate(() => {
-        const c = byId(id);
-        if (!c) return;
-        for (const k of Object.keys(c) as (keyof ComponentData)[]) delete c[k];
-        Object.assign(c, data);
-        pruneConnections(id);
+        if (here) {
+          const c = byId(id);
+          if (!c) return;
+          for (const k of Object.keys(c) as (keyof ComponentData)[]) delete c[k];
+          Object.assign(c, data);
+          pruneConnections(id);
+        }
+        applyLinkChanges(anyById, links);
       });
     },
   });
@@ -1526,7 +1653,7 @@ function newConfiguredValve() {
 }
 
 /** Menu di un riferimento per sigla (bobina → solenoide, contatto → relè, finecorsa → cilindro). */
-function refField(comp: ComponentData, key: "drives" | "relay" | "cam", label: string, hint: string,
+function refField(comp: ComponentData, key: "drives" | "relay", label: string, hint: string,
                   choices: [string, string][], codes: string[]) {
   const sel = document.createElement("select");
   sel.name = key;
@@ -1549,9 +1676,6 @@ function refField(comp: ComponentData, key: "drives" | "relay" | "cam", label: s
 }
 
 function electricRefFields(comp: ComponentData): HTMLElement[] {
-  const cams = (): [string, string][] => allComponents().filter((x) => x.type.endsWith("_cylinder"))
-    .flatMap((c) => [[`${c.id}+`, `${c.id} tutto fuori (${c.id}+)${elsewhere(c.id)}`],
-                     [`${c.id}-`, `${c.id} tutto dentro (${c.id}-)${elsewhere(c.id)}`]] as [string, string][]);
   switch (comp.type) {
     case "valve_solenoid": {
       const sides: [string, string][] = allComponents().filter((x) => x.type === "directional_valve").flatMap((v) =>
@@ -1567,10 +1691,9 @@ function electricRefFields(comp: ComponentData): HTMLElement[] {
       return [refField(comp, "relay", "Azionato da", FIELD_HELP.relay!, relays, ["INVALID_REFERENCE", "UNLINKED_REFERENCE"])];
     }
     case "limit_switch":
-      return [refField(comp, "cam", "Azionato da", FIELD_HELP["switch-cam"]!, cams(),
-        ["INVALID_CAM", "UNLINKED_REFERENCE"])];
+      return [camLinkField(comp, comp.id, "Azionato da", FIELD_HELP["switch-cam"]!, "nessun cilindro (si aziona a mano in simulazione)")];
     case "proximity_sensor":
-      return [refField(comp, "cam", "Cilindro rilevato", FIELD_HELP["sensor-cam"]!, cams(), ["INVALID_CAM", "UNLINKED_REFERENCE"])];
+      return [camLinkField(comp, comp.id, "Cilindro rilevato", FIELD_HELP["sensor-cam"]!, "nessun cilindro")];
     default:
       return [];
   }
@@ -2032,15 +2155,37 @@ function renderProperties() {
   } else if (selection?.kind === "connection" && doc.connections[selection.index]) {
     const c = doc.connections[selection.index]!;
     const wire = isWire(c);
-    title.textContent = wire ? "Filo elettrico" : "Collegamento";
+    const direct = isDirectConn(c);
+    title.textContent = direct ? "Collegamento diretto" : wire ? "Filo elettrico" : "Collegamento";
     const p = document.createElement("p");
     const pr = analysis.pressures[c.from];
-    p.innerHTML = `<code></code> — <code></code>` + (wire ? "" : `<br>Pressione massima: <b>${pr ? pr.text : "0 bar"}</b>`);
+    p.innerHTML = `<code></code> — <code></code>` + (wire ? "" : `<br>Pressione massima: <b>${pr ? pr.text : "0 bar"}</b>`) +
+      (direct ? `<br>Porte a contatto, senza linea: nessun tubo né volume. Allontanando i componenti il collegamento resta e diventa una linea; <i>Canc</i> lo toglie.` : "");
     const codes = p.querySelectorAll("code");
     codes[0]!.textContent = c.from;
     codes[1]!.textContent = c.to;
     panel.append(p);
-    if (!wire) renderTubeFields(panel, selection.index);
+    if (direct) return;
+    if (!wire) { renderTubeFields(panel, selection.index); renderLeakField(panel, selection.index); }
+    const ends = connEnds(c);
+    if (ends) {
+      // asse dei tratti iniziale e finale: sulla retta della porta o di lato (tasto X)
+      const sideRow = document.createElement("div");
+      sideRow.className = "actions side-exits";
+      const axisOf = (q: PortPoint) => (q.dir[0] === 0 ? "↕ verticale" : "↔ orizzontale");
+      for (const [end, label, q, ref] of [["from", "Partenza", ends.a, c.from], ["to", "Arrivo", ends.b, c.to]] as const) {
+        const b = button(`${label}: ${axisOf(q)}`, () => {
+          const index = (selection as { index: number }).index;
+          mutate(() => toggleSide(doc.connections[index]!, end));
+        }, isJunction(splitRef(ref)[0]) ? "Sul punto di connessione la linea esce già nella sua direzione"
+          : `Tratto ${end === "from" ? "iniziale" : "finale"} sulla retta della porta o di lato (X sul capo più vicino al puntatore)`,
+          `side-${end}`);
+        b.disabled = isJunction(splitRef(ref)[0]);
+        b.setAttribute("aria-pressed", String(!!(end === "from" ? c.sideFrom : c.sideTo)));
+        sideRow.append(b);
+      }
+      panel.append(sideRow);
+    }
     const actions = document.createElement("div");
     actions.className = "actions";
     if (!wire) {
@@ -2095,6 +2240,7 @@ function renderProperties() {
     const help = document.createElement("p");
     help.className = "help";
     help.textContent = "Trascina la linea per aggiungere una piega, trascina i punti per spostarle, doppio clic su un punto per toglierlo. " +
+      "X cambia il tratto iniziale o finale più vicino al puntatore: sulla retta della porta o di lato. " +
       "Per diramare la linea trascina sopra di essa un'altra linea: nasce un punto di connessione.";
     panel.append(help);
   } else {
@@ -2102,9 +2248,11 @@ function renderProperties() {
     const help = document.createElement("div");
     help.className = "help";
     help.innerHTML = `<p>Trascina un componente dalla palette sul foglio, oppure fai clic per inserirlo al centro.</p>
-      <p>Per collegare due porte trascina da una porta all'altra. Per diramare una linea trascina una nuova linea sopra di essa: nasce un punto di connessione a cui collegarne altre.</p>
+      <p>Per collegare due porte trascina da una porta all'altra. Per diramare una linea trascina una nuova linea sopra di essa: nasce un punto di connessione a cui collegarne altre.
+        Mentre tracci, <b>X</b> fa uscire la linea di lato dalla porta di partenza (o, sopra la porta d'arrivo, entrare di lato).</p>
       <p>Con <b>Simula</b> lo schema si anima: azioni pulsanti e solenoidi facendo clic sui comandi delle valvole.</p>
-      <ul><li><kbd>R</kbd> ruota · <kbd>H</kbd> / <kbd>V</kbd> specchia ↔ / ↕</li><li><kbd>Canc</kbd> elimina</li>
+      <ul><li>Tasto destro: i comandi dell'oggetto sotto il puntatore (anche <kbd>Maiusc</kbd>+<kbd>F10</kbd>)</li>
+        <li><kbd>R</kbd> ruota · <kbd>H</kbd> / <kbd>V</kbd> specchia ↔ / ↕</li><li><kbd>Canc</kbd> elimina</li>
       <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> annulla / ripeti</li>
       <li><kbd>Ctrl</kbd>+<kbd>D</kbd> duplica</li><li><kbd>Ctrl</kbd>+<kbd>S</kbd> salva il progetto</li>
       <li><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>X</kbd> / <kbd>V</kbd> copia, taglia, incolla (sotto il puntatore)</li>
@@ -2184,6 +2332,10 @@ function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: Com
   }
   if (comp.type === "directional_valve") panel.append(valveConfigButton(comp));
   if (CONFIGURABLE_CYLINDERS.has(comp.type)) panel.append(cylinderConfigButton(comp));
+  else if (comp.type.endsWith("_cylinder")) {
+    panel.append(button("Sensori e finecorsa…", () => configureCylinder(comp.id, { tab: "links" }),
+      "Elementi dello schema azionati da questo cilindro e quota a cui intervengono", "", "wide"));
+  }
 
   for (const f of electricRefFields(comp)) panel.append(f);
 
@@ -2205,10 +2357,15 @@ function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: Com
       const ref = `${comp.id}.${name}`;
       const li = document.createElement("li");
       const pr = analysis.pressures[ref];
-      const n = doc.connections.filter((c) => c.from === ref || c.to === ref).length;
-      li.innerHTML = `<b></b><span>${n ? `${n} collegament${n > 1 ? "i" : "o"}` : "libera"}</span>` +
+      const mine = doc.connections.filter((c) => c.from === ref || c.to === ref);
+      const n = mine.length;
+      const direct = mine.filter(isDirectConn).map((c) => (c.from === ref ? c.to : c.from));
+      const what = direct.length && direct.length === n ? `diretta su ${direct.join(", ")}`
+        : n ? `${n} collegament${n > 1 ? "i" : "o"}${direct.length ? ` (diretta su ${direct.join(", ")})` : ""}` : "libera";
+      li.innerHTML = `<b></b><span></span>` +
         `<span class="pressure">${pr ? pr.text : "0 bar"}</span>`;
       li.querySelector("b")!.textContent = name;
+      li.querySelector("span")!.textContent = what;
       ul.append(li);
     }
     panel.append(ul);
@@ -2467,6 +2624,35 @@ function renderTubeFields(panel: HTMLElement, index: number) {
     panel.append(all);
   }
 }
+/** Perdita d'aria dei raccordi di una linea: diametro equivalente del foro, vuoto se a tenuta. */
+function renderLeakField(panel: HTMLElement, index: number) {
+  const c = doc.connections[index]!;
+  heading(panel, "Perdita d'aria");
+  const inp = document.createElement("input");
+  inp.name = "line-leak";
+  inp.value = c.leak ?? "";
+  inp.placeholder = "nessuna (a tenuta), es. 0.3 mm";
+  inp.spellcheck = false;
+  inp.addEventListener("change", () => mutate(() => {
+    const conn = doc.connections[index]!, v = inp.value.trim();
+    if (v) conn.leak = /^[-+]?[\d.,]+$/.test(v) ? `${v.replace(",", ".")} mm` : v;
+    else delete conn.leak;
+  }));
+  const f = field("Ø equivalente del foro", inp, FIELD_HELP["line-leak"]);
+  if (analysis.issues.some((i) => i.code === "INVALID_LEAK" && i.ports.includes(c.from) && i.ports.includes(c.to))) {
+    f.classList.add("invalid");
+  }
+  panel.append(f);
+  const d = leakOf(c);
+  if (d) {
+    const info = document.createElement("p");
+    info.className = "tube-info leak-info";
+    const C = orificeConductance(d);
+    info.textContent = `Conduttanza ≈ ${fmtNum(C / 1e-8, 3)} dm³/(s·bar) · a 6 bar perde ≈ ${fmtNum(C * 7.013e5 * 6e4, 1)} Nl/min`;
+    panel.append(info);
+  }
+}
+
 /** Più linee insieme: misura, diametri e lunghezza dei tubi cambiano su tutte. */
 function renderLinesPanel(panel: HTMLElement, title: HTMLElement, indices: number[]) {
   const pneu = indices.filter((i) => !isWire(doc.connections[i]!));
@@ -2683,10 +2869,13 @@ function addComponent(type: string, at: { x: number; y: number }, presetIndex = 
   const preset = meta.presets?.[presetIndex];
   const comp: ComponentData = { id: nextId(type), type, params: { ...meta.defaults, ...preset?.params } };
   for (const o of meta.options ?? []) comp[o.name] = preset?.options?.[o.name] ?? o.default;
+  let joined: [string, string][] = [];
   mutate(() => {
     doc.components.push(comp);
     doc.layout[comp.id] = { x: snap(at.x), y: snap(at.y), rot: 0 };
+    joined = joinTouching([comp.id]);
   });
+  toastJoined(joined);
   select({ kind: "component", id: comp.id });
   return comp;
 }
@@ -2720,12 +2909,13 @@ function renameComponent(oldId: string, newId: string) {
     doc.connections = doc.connections.map((c) => ({ ...c, from: fix(c.from), to: fix(c.to) }));
     // i finecorsa seguono il cilindro rinominato, anche sugli altri fogli
     for (const c of allComponents()) {
+      const follow = (id: string) => (id === oldId ? newId : id);
       for (const key of ["cam_14", "cam_12"] as const) {
         const cam = c[key];
-        if (cam && cam.slice(0, -1) === oldId) c[key] = newId + cam.slice(-1);
+        if (cam) c[key] = renameCam(cam, follow);
       }
       // riferimenti per sigla del circuito elettrico
-      if (c.cam && c.cam.slice(0, -1) === oldId) c.cam = newId + c.cam.slice(-1);
+      if (c.cam) c.cam = renameCam(c.cam, follow);
       if (c.relay === oldId) c.relay = newId;
       if (c.drives && splitRef(c.drives)[0] === oldId) c.drives = `${newId}.${splitRef(c.drives)[1]}`;
     }
@@ -2743,7 +2933,7 @@ function pruneConnections(compId: string) {
   }));
 }
 
-function connect(a: string, b: string) {
+function connect(a: string, b: string, side: { sideFrom?: boolean; sideTo?: boolean } = {}) {
   if (a === b || sim) return;
   if (isElectricRef(a) !== isElectricRef(b)) { toast(MIXED_MSG); return; }
   if (doc.connections.some((c) => (c.from === a && c.to === b) || (c.from === b && c.to === a))) {
@@ -2751,7 +2941,9 @@ function connect(a: string, b: string) {
     return;
   }
   const tube = lastTube && !isElectricRef(a) ? lastTube : null;
-  mutate(() => doc.connections.push(tube ? { from: a, to: b, tube: { ...tube } } : { from: a, to: b }));
+  const sides = { ...(side.sideFrom && !isJunction(splitRef(a)[0]) ? { sideFrom: true as const } : {}),
+                  ...(side.sideTo && !isJunction(splitRef(b)[0]) ? { sideTo: true as const } : {}) };
+  mutate(() => doc.connections.push(tube ? { from: a, to: b, tube: { ...tube }, ...sides } : { from: a, to: b, ...sides }));
   select({ kind: "connection", index: doc.connections.length - 1, quiet: true });
 }
 
@@ -2791,14 +2983,18 @@ function alignSelection(mode: AlignMode) {
     const g = geometry(byId(id)!), rot = layoutOf(id).rot || 0;
     return rot % 2 ? { hw: g.h / 2, hh: g.w / 2 } : { hw: g.w / 2, hh: g.h / 2 };
   };
-  mutate(() => { alignComponents(doc, ids, mode, size, GRID); straightenLines(ids); });
+  let joined: [string, string][] = [];
+  mutate(() => { alignComponents(doc, ids, mode, size, GRID); straightenLines(ids); joined = joinTouching(ids); });
+  toastJoined(joined);
 }
 
 /** Specchia la selezione: un componente sul posto, più componenti attorno al centro del gruppo. */
 function mirrorSelection(axis: Axis) {
   const ids = selectedIds();
   if (!ids.length || sim) return;
-  mutate(() => { mirrorComponents(doc, ids, axis); straightenLines(ids); });
+  let joined: [string, string][] = [];
+  mutate(() => { mirrorComponents(doc, ids, axis); straightenLines(ids); joined = joinTouching(ids); });
+  toastJoined(joined);
 }
 
 function rotateSelection() {
@@ -2810,7 +3006,9 @@ function rotateSelection() {
   }
   if (sel?.kind !== "component") return;
   // ruotando cambiano i lati delle porte: il testo torna nella posizione automatica
-  mutate(() => { const l = layoutOf(sel.id); l.rot = ((l.rot || 0) + 1) % 4; delete l.label; });
+  let joined: [string, string][] = [];
+  mutate(() => { const l = layoutOf(sel.id); l.rot = ((l.rot || 0) + 1) % 4; delete l.label; joined = joinTouching([sel.id]); });
+  toastJoined(joined);
 }
 
 /** Sigla libera per un tipo, saltando anche quelle già scelte in questa operazione. */
@@ -2864,6 +3062,7 @@ function insertClip(clip: Clip, at: { x: number; y: number }) {
   let added: string[] = [];
   const addedAnns: string[] = [];
   let newBlock: string | undefined;
+  let joined: [string, string][] = [];
   mutate(() => {
     if (clip.fragment) {
       added = insertFragment(doc, clip.fragment, at, freeId);
@@ -2883,7 +3082,9 @@ function insertClip(clip: Clip, at: { x: number; y: number }) {
       (doc.annotations ??= []).push(a);
       addedAnns.push(a.id);
     }
+    joined = joinTouching(added);
   });
+  toastJoined(joined);
   if (newBlock && !addedAnns.length) select({ kind: "block", id: newBlock });
   else select(selectionOf(added, addedAnns));
 }
@@ -3045,10 +3246,13 @@ function removeValveFromLibrary(index: number) {
 function insertValve(data: Partial<ComponentData>, at: { x: number; y: number }) {
   if (sim) return;
   const comp: ComponentData = { ...structuredClone(data), id: nextId("directional_valve"), type: "directional_valve" };
+  let joined: [string, string][] = [];
   mutate(() => {
     doc.components.push(comp);
     doc.layout[comp.id] = { x: snap(at.x), y: snap(at.y), rot: 0 };
+    joined = joinTouching([comp.id]);
   });
+  toastJoined(joined);
   select({ kind: "component", id: comp.id });
 }
 
@@ -3463,6 +3667,19 @@ function renderSimPanel() {
   }
   measure("Aria consumata", "air:total", "Aria uscita dalle alimentazioni dall'inizio della simulazione, in litri normali (ANR, ISO 8778: 20 °C e 1 bar assoluto). Comprende il riempimento iniziale delle linee.");
   measure("Portata attuale", "air:flow", "Aria che esce adesso dalle alimentazioni, in litri normali al minuto.");
+  measure("Consumo a riposo", "air:rest", "Aria che esce dalle alimentazioni quando tutti i cilindri sono fermi da almeno mezzo secondo, in litri normali al minuto. A impianto a tenuta va a zero quando le linee sono piene; se resta sopra zero l'aria si perde (perdite, scarichi aperti, eiettori).");
+  if (sim.s.net.leaks.length) {
+    measure("Perdite", "leak:", "Aria che esce adesso dalle perdite delle linee, l'aria persa dall'inizio e la sua parte dell'aria consumata.");
+    for (const l of sim.s.net.leaks) {
+      measure(`Perdita ${l.ref.join(" — ")}`, `leak:${l.key}`, "Aria che esce adesso da questa perdita e aria persa dall'inizio della simulazione.");
+    }
+  }
+  if (sim.s.net.vents.length) {
+    measure("Scarichi in atmosfera", "vent:", "Aria che esce adesso dai silenziatori e dagli scarichi con la loro resistenza (quelli liberi non si misurano) e aria uscita dall'inizio.");
+    for (const v of sim.s.net.vents) {
+      measure(`${catalogEntry(anyById(v)?.type ?? "")?.label ?? "Scarico"} ${v}`, `vent:${v}`, "Aria che esce adesso da qui e aria uscita dall'inizio della simulazione.");
+    }
+  }
   if (sim.s.net.cylinders.length) {
     measure("Cicli completati", "cycle:count", "Un ciclo va dalla partenza del primo cilindro dalla posizione di riposo (quella all'avvio) al ritorno di tutti i cilindri a riposo.");
     measure("Ultimo ciclo", "cycle:last", "Durata e aria consumata dell'ultimo ciclo completo. Il consumo parte dall'ultimo istante a portata ferma prima della partenza.");
@@ -3537,10 +3754,24 @@ function updateSimPanel() {
       const bar = s.gauge(key);
       dd.textContent = fmtBar(bar);
       dd.dataset.value = bar.toFixed(3);
+    } else if (kind === "air" && key === "rest") {
+      const v = s.restFlow();
+      dd.textContent = v === undefined ? "— (cilindri in movimento)" : `${fmtNum(Math.max(0, v), 1)} Nl/min`;
+      dd.dataset.value = v === undefined ? "" : v.toFixed(4);
     } else if (kind === "air") {
       const v = key === "total" ? s.airUsed() : s.airFlow();
       dd.textContent = key === "total" ? `${fmtNum(v, 2)} Nl` : `${fmtNum(Math.max(0, v), 1)} Nl/min`;
       dd.dataset.value = v.toFixed(4);
+    } else if (kind === "vent") {
+      const q = s.ventFlow(key || undefined) ?? 0;
+      dd.textContent = `${fmtNum(q, 1)} Nl/min · ${fmtNum(s.ventVolume(key || undefined) ?? 0, 2)} Nl usciti`;
+      dd.dataset.value = q.toFixed(3);
+    } else if (kind === "leak") {
+      const q = s.leakFlow(key || undefined) ?? 0, vol = s.leakVolume(key || undefined) ?? 0;
+      const used = s.airUsed();
+      const share = !key && used > 0.01 ? ` (${fmtNum(Math.min(100, (100 * vol) / used), 0)} % del consumo)` : "";
+      dd.textContent = `${fmtNum(q, 1)} Nl/min · ${fmtNum(vol, 2)} Nl persi${share}`;
+      dd.dataset.value = q.toFixed(3);
     } else if (kind === "cycle") {
       const sum = summarize(sim!.recorder.tracker.cycles);
       dd.dataset.value = String(sum.count);
@@ -4085,7 +4316,9 @@ let refTargets = new Map<string, ReferenceTarget[]>();
 // --- interazioni sul foglio ----------------------------------------------------------
 
 type Drag =
-  | { mode: "wire"; from: string; start: PortPoint }
+  /** nuova linea da una porta; `sideFrom`/`sideTo` uscita di lato dei due capi (tasto X), `last` ultimo puntatore */
+  | { mode: "wire"; from: string; start: PortPoint; sideFrom?: boolean; sideTo?: boolean;
+      last?: { clientX: number; clientY: number } }
   | { mode: "move"; id: string; dx: number; dy: number; before: string; moved: boolean }
   /** sigla e descrizione di un componente, trascinate rispetto al simbolo */
   | { mode: "label"; id: string; dx: number; dy: number; before: string; moved: boolean }
@@ -4243,7 +4476,9 @@ svg.addEventListener("pointerdown", (e) => {
   } else if (!sim && line && e.button === 0) {
     const index = Number(line.dataset.connection);
     if (selection?.kind !== "connection" || selection.index !== index || selection.quiet) select({ kind: "connection", index });
-    drag = { mode: "bend", index, bend: -1, sx: e.clientX, sy: e.clientY, before: snapshot(), moved: false };
+    // un collegamento diretto non ha tratti da piegare
+    drag = doc.connections[index] && isDirectConn(doc.connections[index]!) ? null
+      : { mode: "bend", index, bend: -1, sx: e.clientX, sy: e.clientY, before: snapshot(), moved: false };
   } else {
     drag = { mode: "pan", sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, moved: false };
   }
@@ -4317,16 +4552,71 @@ svg.addEventListener("pointermove", (e) => {
       render();
     }
   } else if (drag.mode === "wire") {
-    const temp = $("#temp-wire");
-    const start = isJunction(splitRef(drag.from)[0]) ? aim(drag.start, [w.x, w.y]) : drag.start;
-    temp.setAttribute("points", route(start, { x: w.x, y: w.y }));
-    temp.style.display = "";
-    const over = portUnder(e);
-    document.querySelectorAll(".port.target, .line.target").forEach((p) => p.classList.remove("target"));
-    if (over && over !== drag.from) document.querySelector(`[data-port="${CSS.escape(over)}"]`)?.classList.add("target");
-    else if (!over) lineUnder(e, drag.from)?.el.classList.add("target");
+    drag.last = { clientX: e.clientX, clientY: e.clientY };
+    wirePreview(drag);
   }
 });
+
+/** Anteprima della linea che si sta tracciando: fino al puntatore, o già instradata sulla porta d'arrivo. */
+function wirePreview(d: Extract<Drag, { mode: "wire" }>) {
+  if (!d.last) return;
+  const w = toWorld(d.last);
+  const temp = $("#temp-wire");
+  const over = portUnder(d.last);
+  const [fc] = splitRef(d.from);
+  const target = over && over !== d.from ? portWorld(...splitRef(over)) : null;
+  if (target) {
+    const ends = lineEnds(d.start, target, [], { junction: isJunction(fc), side: d.sideFrom },
+                          { junction: isJunction(splitRef(over!)[0]), side: d.sideTo });
+    temp.setAttribute("points", route(ends.a, ends.b));
+  } else {
+    const start = isJunction(fc) ? aim(d.start, [w.x, w.y]) : d.sideFrom ? sideExit(d.start, [w.x, w.y]) : d.start;
+    temp.setAttribute("points", route(start, { x: w.x, y: w.y }));
+  }
+  temp.style.display = "";
+  document.querySelectorAll(".port.target, .line.target").forEach((p) => p.classList.remove("target"));
+  if (over && over !== d.from) document.querySelector(`[data-port="${CSS.escape(over)}"]`)?.classList.add("target");
+  else if (!over) lineUnder(d.last, d.from)?.el.classList.add("target");
+}
+
+/**
+ * Tasto X: cambia l'asse del tratto iniziale o finale di una linea (sulla retta della porta ↔ di lato).
+ * Mentre si traccia: il capo d'arrivo se il puntatore è su una porta, altrimenti quello di partenza.
+ * Con una linea selezionata: il capo più vicino al puntatore.
+ */
+function toggleSideKey(): boolean {
+  if (drag?.mode === "wire") {
+    const over = drag.last ? portUnder(drag.last) : null;
+    if (over && over !== drag.from) {
+      if (isJunction(splitRef(over)[0])) return true;
+      drag.sideTo = !drag.sideTo;
+    } else {
+      if (isJunction(splitRef(drag.from)[0])) return true;
+      drag.sideFrom = !drag.sideFrom;
+    }
+    wirePreview(drag);
+    return true;
+  }
+  if (sim || selection?.kind !== "connection") return false;
+  const index = selection.index;
+  const c = doc.connections[index];
+  if (!c || isDirectConn(c)) return false;
+  const ends = connEnds(c);
+  if (!ends) return false;
+  const canFrom = !isJunction(splitRef(c.from)[0]), canTo = !isJunction(splitRef(c.to)[0]);
+  if (!canFrom && !canTo) { toast("I capi sui punti di connessione escono già nella direzione della linea"); return true; }
+  const p = pointerWorld;
+  const dist = (q: PortPoint) => (p ? Math.hypot(q.x - p.x, q.y - p.y) : 0);
+  const end: "from" | "to" = !canTo ? "from" : !canFrom ? "to" : dist(ends.a) <= dist(ends.b) ? "from" : "to";
+  mutate(() => toggleSide(doc.connections[index]!, end));
+  return true;
+}
+
+/** Cambia l'uscita di un capo della linea; le pieghe scelte dall'utente restano dove sono. */
+function toggleSide(c: ConnectionData, end: "from" | "to") {
+  const k = end === "from" ? "sideFrom" : "sideTo";
+  if (c[k]) delete c[k]; else c[k] = true;
+}
 
 svg.addEventListener("pointerleave", () => { if (!drag) pointerWorld = null; });
 
@@ -4335,7 +4625,7 @@ svg.addEventListener("pointerup", (e) => {
   const d = drag;
   drag = null;
   if (d.mode === "group") {
-    if (d.moved) { straightenLines(d.ids); commit(d.before); }
+    if (d.moved) { straightenLines(d.ids); const joined = joinTouching(d.ids); commit(d.before); toastJoined(joined); }
     else if (d.clicked) select({ kind: "component", id: d.clicked });
     return;
   }
@@ -4362,10 +4652,19 @@ svg.addEventListener("pointerup", (e) => {
     return;
   }
   if (d.mode === "move" || d.mode === "bend" || d.mode === "label") {
-    if (d.moved && d.mode === "move") straightenLines([d.id]);
+    let joined: [string, string][] = [];
+    let split = false;
+    if (d.moved && d.mode === "move") {
+      split = joinJunctionToLine(d.id);
+      straightenLines([d.id]);
+      joined = joinTouching([d.id]);
+    }
     if (d.moved && d.mode === "bend" && doc.connections[d.index]) straightenConnection(doc.connections[d.index]!);
-    if (d.moved) commit(d.before);
-    else if (d.mode === "bend" && d.bend >= 0) bendClicked(d.index, d.bend);
+    if (d.moved) {
+      commit(d.before);
+      if (split) toast("Punto di connessione inserito nella linea (Ctrl+Z per annullare)");
+      toastJoined(joined);
+    } else if (d.mode === "bend" && d.bend >= 0) bendClicked(d.index, d.bend);
   } else if (d.mode === "pan") {
     if (!d.moved) select(null);
   } else if (d.mode === "wire") {
@@ -4373,8 +4672,8 @@ svg.addEventListener("pointerup", (e) => {
     document.querySelectorAll(".port.target, .line.target").forEach((p) => p.classList.remove("target"));
     const over = portUnder(e);
     const onLine = over ? null : lineUnder(e, d.from);
-    if (over && over !== d.from) connect(d.from, over);
-    else if (onLine) connectToLine(d.from, onLine.index, toWorld(e));
+    if (over && over !== d.from) connect(d.from, over, { sideFrom: d.sideFrom, sideTo: d.sideTo });
+    else if (onLine) connectToLine(d.from, onLine.index, toWorld(e), d.sideFrom);
     else if (!over) {
       const [cid] = splitRef(d.from);
       if (selection?.kind !== "component" || selection.id !== cid) select({ kind: "component", id: cid });
@@ -4399,10 +4698,11 @@ function lineUnder(e: { clientX: number; clientY: number }, from?: string) {
 }
 
 /**
- * Spezza la linea `index` con un nuovo punto di connessione nel punto più vicino a `w`.
- * Va chiamata dentro mutate(); restituisce la porta del nuovo punto.
+ * Spezza la linea `index` con un nuovo punto di connessione nel punto più vicino a `w`
+ * (o con il punto `existing`, già nello schema, che vi si porta sopra).
+ * Va chiamata dentro mutate(); restituisce la porta del punto.
  */
-function splitLine(index: number, w: { x: number; y: number }): string | null {
+function splitLine(index: number, w: { x: number; y: number }, existing?: string): string | null {
   const c = doc.connections[index];
   const ends = c && connEnds(c);
   if (!c || !ends) return null;
@@ -4416,18 +4716,51 @@ function splitLine(index: number, w: { x: number; y: number }): string | null {
   let before = Math.abs(at[0] - x1) + Math.abs(at[1] - y1), total = 0;
   for (let i = 0; i + 1 < pts.length; i++) { total += segLen(i); if (i < seg) before += segLen(i); }
   const bendsBefore = bendAt.filter((k) => k <= seg).length;
+  const frac = total ? before / total : 0.5;
+  if (existing) return joinConnection(doc, index, at, existing, bendsBefore, frac);
   const type = isWire(c) ? WIRE_JUNCTION : JUNCTION;
-  return splitConnection(doc, index, at, nextId(type), bendsBefore, total ? before / total : 0.5, type);
+  return splitConnection(doc, index, at, nextId(type), bendsBefore, frac, type);
+}
+
+/** distanza massima (unità del foglio) tra il punto rilasciato e la linea che lo incorpora */
+const JOIN_REACH = 6;
+
+/**
+ * Punto di connessione `id` rilasciato su una linea: la linea più vicina entro JOIN_REACH,
+ * dello stesso dominio e non già collegata al punto, si divide e lo incorpora.
+ * Va chiamata dentro mutate(); restituisce true se ha diviso una linea.
+ */
+function joinJunctionToLine(id: string): boolean {
+  const comp = byId(id);
+  if (!comp || !isJunctionType(comp.type)) return false;
+  const l = layoutOf(id);
+  const wire = comp.type === WIRE_JUNCTION;
+  const ref = `${id}.${JUNCTION_PORT}`;
+  let best = -1, bestD = JOIN_REACH;
+  doc.connections.forEach((c, i) => {
+    if (c.from === ref || c.to === ref || isWire(c) !== wire) return;
+    const ends = connEnds(c);
+    if (!ends) return;
+    const pts = routePoints(ends.a, ends.b, c.points).pts;
+    const seg = nearestSegment(pts, l.x, l.y);
+    const [x1, y1] = pts[seg]!, [x2, y2] = pts[seg + 1]!;
+    const dx = x2 - x1, dy = y2 - y1, len2 = dx * dx + dy * dy;
+    const t = len2 ? Math.max(0, Math.min(1, ((l.x - x1) * dx + (l.y - y1) * dy) / len2)) : 0;
+    const d = Math.hypot(l.x - (x1 + t * dx), l.y - (y1 + t * dy));
+    if (d <= bestD) { bestD = d; best = i; }
+  });
+  return best >= 0 && splitLine(best, { x: l.x, y: l.y }, id) !== null;
 }
 
 /** Collega la porta `from` a una linea esistente, con un punto di connessione dove la si lascia. */
-function connectToLine(from: string, index: number, w: { x: number; y: number }) {
+function connectToLine(from: string, index: number, w: { x: number; y: number }, sideFrom = false) {
   if (sim) return;
   const line = doc.connections[index];
   if (line && isElectricRef(from) !== isWire(line)) { toast(MIXED_MSG); return; }
   mutate(() => {
     const ref = splitLine(index, w);
-    if (ref) doc.connections.push(lastTube && !isElectricRef(from) ? { from, to: ref, tube: { ...lastTube } } : { from, to: ref });
+    const side = sideFrom && !isJunction(splitRef(from)[0]) ? { sideFrom: true as const } : {};
+    if (ref) doc.connections.push(lastTube && !isElectricRef(from) ? { from, to: ref, tube: { ...lastTube }, ...side } : { from, to: ref, ...side });
   });
   select({ kind: "connection", index: doc.connections.length - 1, quiet: true });
 }
@@ -4597,6 +4930,352 @@ svg.addEventListener("drop", (e) => {
   addComponent(type!, toWorld(e), Number(preset ?? -1));
 });
 
+// --- menu del tasto destro ------------------------------------------------------------
+// Clic destro su un oggetto: lo seleziona (o tiene la selezione se ci si è sopra) e apre i suoi comandi.
+// Le voci sono scelte in contextMenu.ts; qui chiamano le stesse funzioni di tastiera, barra e pannello.
+
+/** menu aperto: punto del clic sul foglio e linea cliccata (per il punto di connessione) */
+let ctxMenu: { at: { x: number; y: number }; line?: number } | null = null;
+
+function closeCtxMenu() {
+  if (!ctxMenu) return;
+  ctxMenu = null;
+  const m = $("#ctx-menu");
+  m.hidden = true;
+  m.replaceChildren();
+}
+
+/** Seleziona l'oggetto sotto il clic destro; restituisce la linea cliccata, se è una linea. */
+function ctxSelectUnder(t: Element): number | undefined {
+  const lineEl = t.closest<SVGElement>("[data-connection]");
+  const annEl = t.closest<SVGElement>("[data-ann], [data-ann-handle]");
+  const port = t.closest<SVGElement>("[data-port]");
+  const compEl = t.closest<SVGElement>("[data-component], [data-label-for]");
+  const blockEl = t.closest<SVGElement>("[data-block]");
+  const compId = compEl ? (compEl.dataset.component ?? compEl.dataset.labelFor ?? "")
+    : port ? splitRef(port.dataset.port!)[0] : "";
+  if (sim) {
+    if (compId && byId(compId)) select({ kind: "component", id: compId });
+    return undefined;
+  }
+  if (annEl) {
+    const id = annEl.dataset.ann ?? (selection?.kind === "annotation" ? selection.id : "");
+    if (id && !selectedAnns().includes(id)) select({ kind: "annotation", id });
+  } else if (compId && byId(compId)) {
+    if (!selectedIds().includes(compId)) {
+      const block = blockOf(doc, compId);
+      select(block && block.components.length > 1 ? { kind: "block", id: block.id } : { kind: "component", id: compId });
+    }
+  } else if (lineEl) {
+    const index = Number(lineEl.dataset.connection);
+    if (!selectedLines().includes(index)) select({ kind: "connection", index });
+    return index;
+  } else if (blockEl) {
+    const id = blockEl.dataset.block!;
+    if (selection?.kind !== "block" || selection.id !== id) select({ kind: "block", id });
+  } else {
+    select(null);
+  }
+  return undefined;
+}
+
+/** Componenti di `ids` con almeno una linea (o un collegamento diretto) collegata. */
+const hasLinks = (ids: string[]) => {
+  const set = new Set(ids);
+  return doc.connections.some((c) => set.has(splitRef(c.from)[0]) || set.has(splitRef(c.to)[0]));
+};
+
+/** Che cosa è selezionato, nei termini del menu. */
+function ctxTarget(): MenuTarget {
+  const sel = selection;
+  if (sim) {
+    const comp = sel?.kind === "component" ? byId(sel.id) : undefined;
+    return { kind: "sim", name: comp ? `${comp.id}${comp.label ? ` · ${comp.label}` : ""}` : null,
+             tunable: !!comp && tunablesOf(comp.id).length > 0 };
+  }
+  if (sel?.kind === "component" && byId(sel.id)) {
+    const comp = byId(sel.id)!;
+    const inBlock = blockOf(doc, comp.id);
+    return { kind: "component",
+      configure: comp.type === "directional_valve" ? "valve" : CONFIGURABLE_CYLINDERS.has(comp.type) ? "cylinder" : null,
+      sensors: comp.type.endsWith("_cylinder"), inBlock: !!inBlock && inBlock.components.length > 1, linked: hasLinks([comp.id]) };
+  }
+  if (sel?.kind === "connection" && doc.connections[sel.index]) {
+    const c = doc.connections[sel.index]!;
+    const ends = connEnds(c);
+    const end = (ref: string, q: PortPoint, side: boolean | undefined): LineEnd =>
+      ({ vertical: q.dir[0] === 0, side: !!side, locked: isJunction(splitRef(ref)[0]) });
+    return { kind: "connection", wire: isWire(c), direct: isDirectConn(c), bends: !!c.points?.length,
+      from: ends ? end(c.from, ends.a, c.sideFrom) : null, to: ends ? end(c.to, ends.b, c.sideTo) : null,
+      tube: !!c.tube, sameTube: doc.connections.filter((x) => !isWire(x) && sameTube(x.tube, c.tube)).length };
+  }
+  if (sel?.kind === "lines") {
+    const lines = selectedLines().map((i) => doc.connections[i]).filter((c): c is ConnectionData => !!c);
+    return { kind: "lines", count: lines.length, bends: lines.some((c) => !!c.points?.length) };
+  }
+  if (sel?.kind === "block" && doc.blocks?.some((b) => b.id === sel.id)) return { kind: "block", linked: hasLinks(selectedIds()) };
+  if (sel?.kind === "annotation" && annById(sel.id)) {
+    const a = annById(sel.id)!;
+    // l'ordine conta tra annotazioni dello stesso strato: i testi stanno sopra i simboli, le forme sotto
+    const layer = (doc.annotations ?? []).filter((x) => (x.kind === "text") === (a.kind === "text")).map((x) => x.id);
+    return { kind: "annotation", text: a.kind === "text", leader: a.kind === "text" && !!a.leader, locked: !!a.locked,
+             first: layer[0] === a.id, last: layer[layer.length - 1] === a.id };
+  }
+  if (sel?.kind === "multi") {
+    const inner = new Set(sel.ids);
+    const between = doc.connections.filter((c) => inner.has(splitRef(c.from)[0]) && inner.has(splitRef(c.to)[0])).length;
+    return { kind: "multi", components: sel.ids.length, annotations: sel.anns?.length ?? 0, linesBetween: between,
+             linked: hasLinks(sel.ids) };
+  }
+  return { kind: "empty", canPaste: !!storedClip(), canUndo: history.past.length > 0, canRedo: history.future.length > 0 };
+}
+
+/** Pulsanti di un elenco di voci (anche del sottomenu). */
+function ctxButtons(list: HTMLElement, items: MenuEntry[]) {
+  for (const e of items) {
+    if ("sep" in e) { list.append(document.createElement("hr")); continue; }
+    if ("heading" in e) {
+      const h = document.createElement("div");
+      h.className = "ctx-heading"; h.textContent = e.heading;
+      list.append(h);
+      continue;
+    }
+    const b = document.createElement("button");
+    b.type = "button";
+    const text = document.createElement("span");
+    if ("submenu" in e) {
+      text.textContent = e.submenu;
+      b.className = "ctx-open-sub";
+      b.setAttribute("role", "menuitem");
+      b.setAttribute("aria-haspopup", "menu");
+      b.setAttribute("aria-expanded", "false");
+      const arrow = document.createElement("span");
+      arrow.className = "ctx-arrow"; arrow.textContent = "▸";
+      b.append(text, arrow);
+      const sub = document.createElement("div");
+      sub.className = "ctx-sub menu-list floating";
+      sub.setAttribute("role", "menu");
+      sub.hidden = true;
+      ctxButtons(sub, e.items);
+      const wrap = document.createElement("div");
+      wrap.className = "ctx-group";
+      wrap.append(b, sub);
+      wrap.addEventListener("mouseenter", () => openCtxSub(b, false));
+      wrap.addEventListener("mouseleave", () => closeCtxSub(b));
+      b.addEventListener("click", () => openCtxSub(b, true));
+      list.append(wrap);
+      continue;
+    }
+    text.textContent = e.label;
+    b.dataset.ctx = e.act;
+    b.disabled = !!e.disabled;
+    if (e.title) b.title = e.title;
+    if (e.danger) b.classList.add("danger");
+    if (e.checked !== undefined) {
+      b.setAttribute("role", "menuitemcheckbox");
+      b.setAttribute("aria-checked", String(e.checked));
+      text.prepend(e.checked ? "✓ " : "");
+    } else b.setAttribute("role", "menuitem");
+    b.append(text);
+    if (e.key) { const k = document.createElement("kbd"); k.textContent = e.key; b.append(k); }
+    b.addEventListener("click", () => runCtx(e.act));
+    list.append(b);
+  }
+}
+
+function openCtxSub(opener: HTMLElement, focus: boolean) {
+  const sub = opener.nextElementSibling as HTMLElement;
+  sub.hidden = false;
+  opener.setAttribute("aria-expanded", "true");
+  // a destra della voce, o a sinistra se non ci sta; dentro l'area di lavoro in altezza
+  const stage = $("#stage").getBoundingClientRect(), r = opener.getBoundingClientRect();
+  const right = r.right + sub.offsetWidth + 8 <= stage.right;
+  sub.style.left = right ? `${opener.offsetWidth + 4}px` : `${-sub.offsetWidth - 4}px`;
+  const top = Math.min(0, stage.bottom - 8 - (r.top + sub.offsetHeight));
+  sub.style.top = `${top}px`;
+  if (focus) sub.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+}
+function closeCtxSub(opener: HTMLElement) {
+  (opener.nextElementSibling as HTMLElement).hidden = true;
+  opener.setAttribute("aria-expanded", "false");
+}
+
+/**
+ * Apre il menu nel punto `client` dello schermo per la selezione attuale; `at` è il punto sul foglio
+ * (incolla e punto di connessione), `line` la linea cliccata.
+ */
+function openCtxMenu(client: { x: number; y: number }, at: { x: number; y: number }, line?: number, keyboard = false) {
+  closeSheetMenu();
+  closePopups();
+  const items = contextMenuItems(ctxTarget());
+  const menu = $("#ctx-menu");
+  menu.replaceChildren();
+  ctxButtons(menu, items);
+  ctxMenu = { at, ...(line !== undefined ? { line } : {}) };
+  menu.hidden = false;
+  const stage = $("#stage").getBoundingClientRect();
+  const pos = placeMenu(client.x - stage.left, client.y - stage.top, menu.offsetWidth, menu.offsetHeight, stage.width, stage.height);
+  menu.style.left = `${pos.left}px`;
+  menu.style.top = `${pos.top}px`;
+  // da tastiera la prima voce prende il fuoco; col mouse il menu stesso (le frecce partono dalla prima)
+  if (keyboard) menu.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+  else menu.focus({ preventScroll: true });
+}
+
+/** Menu da tastiera (tasto Menu o Maiusc+F10): accanto alla selezione, o al centro della vista. */
+function openCtxMenuForSelection() {
+  const stage = $("#stage").getBoundingClientRect();
+  const ids = selectedIds().filter((id) => byId(id));
+  const anns = selectedAnns().map(annById).filter((a): a is AnnotationData => !!a);
+  const boxes = [...ids.map(compBox), ...anns.map(annBoxOf)];
+  let w: { x: number; y: number };
+  if (boxes.length) {
+    w = { x: Math.max(...boxes.map((r) => r.x + r.w)), y: Math.min(...boxes.map((r) => r.y)) };
+  } else if (selection?.kind === "connection" && doc.connections[selection.index]) {
+    const ends = connEnds(doc.connections[selection.index]!);
+    w = ends ? { x: (ends.a.x + ends.b.x) / 2, y: (ends.a.y + ends.b.y) / 2 } : viewCenter();
+  } else w = viewCenter();
+  const client = { x: stage.left + w.x * view.k + view.x, y: stage.top + w.y * view.k + view.y };
+  const line = selection?.kind === "connection" ? selection.index : undefined;
+  openCtxMenu(client, w, line, true);
+}
+
+function runCtx(act: MenuAct) {
+  const at = ctxMenu?.at ?? viewCenter();
+  const line = ctxMenu?.line ?? (selection?.kind === "connection" ? selection.index : undefined);
+  closeCtxMenu();
+  const sel = selection;
+  const compId = sel?.kind === "component" ? sel.id : "";
+  if (act.startsWith("align-")) { alignSelection(act.slice(6) as AlignMode); return; }
+  switch (act) {
+    case "props": if (compId) openPropsDialog({ kind: "component", id: compId }); break;
+    case "configure-valve": if (compId) configureValve(compId); break;
+    case "configure-cylinder": if (compId) configureCylinder(compId); break;
+    case "sensors": if (compId) configureCylinder(compId, { tab: "links" }); break;
+    case "select-block": { const b = compId ? blockOf(doc, compId) : undefined; if (b) select({ kind: "block", id: b.id }); break; }
+    case "rotate": rotateSelection(); break;
+    case "mirror-h": mirrorSelection("h"); break;
+    case "mirror-v": mirrorSelection("v"); break;
+    case "straighten-linked": {
+      let n = 0;
+      mutate(() => { n = straightenLines(selectedIds(), 2 * GRID); });
+      if (!n) toast("Le linee collegate sono già dritte.");
+      break;
+    }
+    case "cut": cutSelection(); break;
+    case "copy": copySelection(); break;
+    case "duplicate": duplicateSelection(); break;
+    case "delete": deleteSelection(); break;
+    case "split-here": {
+      if (line === undefined || !doc.connections[line]) break;
+      let id = "";
+      mutate(() => { id = splitLine(line, at)?.split(".")[0] ?? ""; });
+      if (id) select({ kind: "component", id });
+      break;
+    }
+    case "straighten-line": case "straighten-lines": {
+      const idx = act === "straighten-line" && line !== undefined ? [line] : selectedLines();
+      let n = 0;
+      mutate(() => { for (const i of idx) if (doc.connections[i] && straightenConnection(doc.connections[i]!, 2 * GRID)) n++; });
+      if (!n) toast(idx.length > 1 ? "Le linee sono già dritte." : "La linea è già dritta: per rifarla da capo usa «Togli le pieghe».");
+      break;
+    }
+    case "clear-bends": case "clear-bends-lines": {
+      const idx = act === "clear-bends" && line !== undefined ? [line] : selectedLines();
+      mutate(() => { for (const i of idx) delete doc.connections[i]?.points; });
+      break;
+    }
+    case "side-from": case "side-to":
+      if (line !== undefined && doc.connections[line]) mutate(() => toggleSide(doc.connections[line]!, act === "side-from" ? "from" : "to"));
+      break;
+    case "select-same-tube": {
+      const c = line !== undefined ? doc.connections[line] : undefined;
+      if (c) select(linesSelection(doc.connections.map((x, i) => [x, i] as const)
+        .filter(([x]) => !isWire(x) && sameTube(x.tube, c.tube)).map(([, i]) => i)));
+      break;
+    }
+    case "merge": mergeSelection(); break;
+    case "select-lines-between": {
+      const inner = new Set(selectedIds());
+      select(linesSelection(doc.connections.map((c, i) => [c, i] as const)
+        .filter(([c]) => inner.has(splitRef(c.from)[0]) && inner.has(splitRef(c.to)[0])).map(([, i]) => i)));
+      break;
+    }
+    case "split-block": splitSelection(); break;
+    case "save-block": if (sel?.kind === "block") saveBlockToLibrary(sel.id); break;
+    case "leader-add": case "leader-remove": case "lock": {
+      const id = sel?.kind === "annotation" ? sel.id : "";
+      mutate(() => {
+        const a = annById(id);
+        if (!a) return;
+        if (act === "lock") { if (a.locked) delete a.locked; else a.locked = true; }
+        else if (a.kind === "text") {
+          if (act === "leader-remove") delete a.leader;
+          else a.leader = { x: snap(a.x + 80), y: snap(a.y + 50), end: "arrow" };
+        }
+      });
+      break;
+    }
+    case "front": case "back":
+      mutate(() => { if (doc.annotations) reorderAnns(doc.annotations, selectedAnns(), act); });
+      break;
+    case "paste-here": {
+      const clip = storedClip();
+      if (!clip) toast("Niente da incollare: copia prima uno o più componenti");
+      else if (!sim) insertClip(clip, { x: snap(at.x), y: snap(at.y) });
+      break;
+    }
+    case "select-all": selectAll(); break;
+    case "fit": fitView(); break;
+    case "schema": openPropsDialog({ kind: "schema" }); break;
+    case "undo": undo(); break;
+    case "redo": redo(); break;
+    case "tune": if (compId) openTunePop(compId); break;
+  }
+}
+
+svg.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  if (e.button !== 2) return; // da tastiera: ci pensa il tasto Menu / Maiusc+F10 (keydown)
+  if (drag?.mode === "wire") return;
+  const line = ctxSelectUnder(target(e));
+  openCtxMenu({ x: e.clientX, y: e.clientY }, toWorld(e), line);
+});
+$("#ctx-menu").addEventListener("contextmenu", (e) => e.preventDefault());
+// frecce, Invio ed Esc nel menu; gli altri tasti non arrivano alle scorciatoie del foglio
+$("#ctx-menu").addEventListener("keydown", (e) => {
+  e.stopPropagation();
+  const cur = document.activeElement as HTMLElement | null;
+  const list = cur?.closest<HTMLElement>(".ctx-sub") ?? $("#ctx-menu");
+  const buttons = [...list.querySelectorAll<HTMLButtonElement>(":scope > button:not(:disabled), :scope > .ctx-group > button")];
+  const i = cur ? buttons.indexOf(cur as HTMLButtonElement) : -1;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const n = buttons.length;
+    if (n) buttons[(i + (e.key === "ArrowDown" ? 1 : n - 1) + (i < 0 && e.key === "ArrowUp" ? 1 : 0)) % n]!.focus();
+  } else if (e.key === "Home" || e.key === "End") {
+    e.preventDefault();
+    buttons[e.key === "Home" ? 0 : buttons.length - 1]?.focus();
+  } else if (e.key === "ArrowRight" && cur?.classList.contains("ctx-open-sub")) {
+    e.preventDefault();
+    openCtxSub(cur, true);
+  } else if ((e.key === "ArrowLeft" || e.key === "Escape") && list.classList.contains("ctx-sub")) {
+    e.preventDefault();
+    const opener = list.previousElementSibling as HTMLElement;
+    closeCtxSub(opener);
+    opener.focus();
+  } else if (e.key === "Escape" || e.key === "Tab") {
+    e.preventDefault();
+    closeCtxMenu();
+    svg.focus({ preventScroll: true });
+  }
+});
+// clic fuori, rotella, finestra ridimensionata o lasciata: il menu si chiude
+document.addEventListener("pointerdown", (e) => { if (ctxMenu && !target(e).closest("#ctx-menu")) closeCtxMenu(); }, true);
+document.addEventListener("wheel", (e) => { if (ctxMenu && !target(e).closest("#ctx-menu")) closeCtxMenu(); }, { capture: true, passive: true });
+window.addEventListener("resize", closeCtxMenu);
+window.addEventListener("blur", closeCtxMenu);
+
 // --- tastiera e barra strumenti ---------------------------------------------------------
 
 document.addEventListener("keydown", (e) => {
@@ -4604,12 +5283,19 @@ document.addEventListener("keydown", (e) => {
   const mod = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
   if (mod && key === "s") { e.preventDefault(); saveProject({ asNew: e.shiftKey }); return; }
+  if (key === "x" && !mod && !typing && drag?.mode === "wire") { e.preventDefault(); toggleSideKey(); return; }
   if (e.key === "Escape" && !$("#projects-dialog").hidden) { closeProjects(); return; }
   if (e.key === "Escape" && !$("#news-dialog").hidden) { closeNews(); return; }
   if (e.key === "Escape" && !$("#manual-dialog").hidden) { closeManual(); return; }
   if (e.key === "Escape" && !$("#bom-dialog").hidden) { closeBom(); return; }
   if (e.key === "Escape" && !$("#export-dialog").hidden) { closeExportScope(null); return; }
   if (e.key === "Escape" && sheetMenuFor >= 0) { closeSheetMenu(); return; }
+  if (e.key === "Escape" && ctxMenu) { closeCtxMenu(); return; }
+  if (!typing && (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) && $("#export-dialog").hidden && !propsDlg) {
+    e.preventDefault();
+    openCtxMenuForSelection();
+    return;
+  }
   if (e.key === "Escape" && (!$("#issues-panel").hidden || document.querySelector("details.menu[open]"))) { closePopups(); return; }
   if (typing) return;
   // PagSu / PagGiù: foglio precedente e successivo (anche in simulazione)
@@ -4633,6 +5319,7 @@ document.addEventListener("keydown", (e) => {
   else if (mod && key === "a") { e.preventDefault(); selectAll(); }
   else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelection(); }
   else if (key === "r" && !mod) rotateSelection();
+  else if (key === "x" && !mod && selection?.kind === "connection") { if (toggleSideKey()) e.preventDefault(); }
   else if (key === "h" && !mod) mirrorSelection("h");
   else if (key === "v" && !mod) mirrorSelection("v");
   else if (e.key === "Escape") select(null);
@@ -4659,13 +5346,16 @@ $("#components").addEventListener("focusin", (e) => {
 function nudgeSelection(dx: number, dy: number) {
   if (sim || (!dx && !dy)) return;
   const ids = new Set(selectedIds()), anns = selectedAnns();
+  let joined: [string, string][] = [];
   mutate(() => {
     for (const id of ids) { const l = layoutOf(id); l.x += dx; l.y += dy; }
     for (const c of doc.connections) {
       if (c.points && ids.has(splitRef(c.from)[0]) && ids.has(splitRef(c.to)[0])) c.points = c.points.map(([x, y]) => [x + dx, y + dy]);
     }
     for (const id of anns) { const a = annById(id); if (a && !a.locked) moveAnn(a, dx, dy); }
+    joined = joinTouching(ids);
   });
+  toastJoined(joined);
 }
 
 function selectAll() {

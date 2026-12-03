@@ -13,6 +13,12 @@ istanziare a mano.
 
 Una porta può avere più linee: equivale a un raccordo a T.
 
+Un **collegamento diretto** (porte di due componenti a contatto, senza linea) si salva come un collegamento
+normale `{from, to}`, senza tubo né pieghe: «diretto» è solo un fatto di disegno, ricavato dalla posizione
+delle porte (`src/model/direct.ts`). Per questo gli schemi delle versioni precedenti si aprono uguali, e uno
+schema con collegamenti diretti si apre anche nelle versioni precedenti (lì si vede un piccolo tratto di
+linea tra le due porte).
+
 ## Componenti
 
 Il catalogo (`DEFS` in `components.ts`) è diviso in categorie, come la palette dell'editor.

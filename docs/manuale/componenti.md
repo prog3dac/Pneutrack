@@ -14,7 +14,7 @@ relative, numerazione delle porte, unità) in [README.md](README.md).
 
 ## Indice
 
-- **Alimentazione e trattamento aria**: [Alimentazione](#pressure-source), [Compressore](#compressor), [Serbatoio](#air-reservoir), [Filtro](#air-filter), [Lubrificatore](#lubricator), [Gruppo FRL](#frl-unit), [Riduttore di pressione](#pressure-regulator), [Filtro riduttore](#filter-regulator), [Essiccatore](#air-dryer), [Manometro](#pressure-gauge), [Silenziatore](#silencer), [Scarico](#exhaust), [Punto di connessione](#junction), [Tappo](#plug)
+- **Alimentazione e trattamento aria**: [Alimentazione](#pressure-source), [Compressore](#compressor), [Serbatoio](#air-reservoir), [Filtro](#air-filter), [Lubrificatore](#lubricator), [Gruppo FRL](#frl-unit), [Riduttore di pressione](#pressure-regulator), [Filtro riduttore](#filter-regulator), [Essiccatore](#air-dryer), [Manometro](#pressure-gauge), [Silenziatore](#silencer), [Scarico](#exhaust), [Silenziatore con strozzatore regolabile](#throttle-silencer), [Scarico con strozzatore regolabile](#throttle-exhaust), [Punto di connessione](#junction), [Tappo](#plug)
 - **Intercettazione e collegamenti**: [Rubinetto di intercettazione](#shutoff-valve), [Valvola di sezionamento con lucchetto](#lockout-valve), [Innesto rapido](#quick-coupling), [Rubinetto a tre vie](#three-way-cock), [Tubo flessibile](#flexible-hose), [Giunto rotante](#rotary-joint), [Basetta di distribuzione](#manifold), [Rimando ad altro foglio](#sheet-reference)
 - **Valvole distributrici**: [Valvola distributrice](#directional-valve)
 - **Valvole di blocco e logiche**: [Valvola di non ritorno](#check-valve), [Non ritorno pilotata](#pilot-check-valve), [Doppia non ritorno pilotata](#double-pilot-check), [Valvola selettrice (OR)](#shuttle-valve), [Valvola a due pressioni (AND)](#and-valve), [Valvola di scarico rapido](#quick-exhaust-valve)
@@ -111,13 +111,15 @@ Lubrificatore: nebulizza olio nell'aria.
 
 ### Gruppo FRL · `frl_unit`
 
-Gruppo filtro, riduttore con manometro e lubrificatore: l'uscita 2 non supera la pressione regolata.
+Gruppo filtro, riduttore con manometro e lubrificatore: l'uscita 2 non supera la pressione regolata. Con il riduttore con scarico, se la pressione a valle supera la taratura l'eccesso esce in atmosfera.
 
 **Porte**: `1` alimentazione, `2` utilizzo.
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `frl_style` | Simbolo | `detailed` Dettagliato (filtro, riduttore, manometro, lubrificatore); `simplified` Semplificato | `detailed` |
+| `filter_drain` | Scarico condensa | `manual` Manuale; `auto` Automatico | `manual` |
+| `frl_relief` | Riduttore | `no` Senza scarico; `yes` Con scarico (sfogo in atmosfera) | `no` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -129,7 +131,7 @@ Gruppo filtro, riduttore con manometro e lubrificatore: l'uscita 2 non supera la
 | `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | 1.5 dm3/(s·bar) |
 | `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.35 |
 
-**Voci della palette**: Gruppo FRL; Gruppo FRL, simbolo semplificato.
+**Voci della palette**: Gruppo FRL, scarico condensa manuale; Gruppo FRL, scarico condensa automatico; Gruppo FRL, simbolo semplificato.
 
 <a id="pressure-regulator"></a>
 
@@ -210,25 +212,63 @@ Manometro: mostra la pressione della linea (in simulazione, il valore istantaneo
 
 ### Silenziatore · `silencer`
 
-Silenziatore / scarico in atmosfera.
+Silenziatore sullo scarico in atmosfera (ISO 1219-1 2033V1). Senza portata nominale né conduttanza è uno scarico libero; con uno dei due dati in simulazione è un passaggio ISO 6358 verso l'atmosfera, con la portata nominale presa come nei cataloghi dei silenziatori: a 6 bar con scarico libero (C = Qn / 7,013 bar).
 
 **Porte**: `1` scarico.
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
+| `flow` | Portata nominale Qn (6 bar, scarico libero) | portata (ANR) (Nl/min, Nl/s, Nm3/h, Nm3/s) | catalogo, facoltativo |  | — |
+| `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | libero |
+| `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.5 |
 
 <a id="exhaust"></a>
 
 ### Scarico · `exhaust`
 
-Scarico diretto in atmosfera, senza silenziatore (simbolo ISO 1219: triangolo).
+Scarico diretto in atmosfera, senza silenziatore (ISO 1219-1 2174V1). Senza diametro né conduttanza è uno scarico libero; con uno dei due dati in simulazione è un foro ISO 6358 verso l'atmosfera (C ≈ 0,13 × d² con d in mm).
 
 **Porte**: `1` scarico.
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
+| `diameter` | Diametro equivalente dell'uscita | lunghezza (m, cm, mm, in) | simulazione, facoltativo |  | libero |
+| `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | libero |
+| `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.5 |
+
+<a id="throttle-silencer"></a>
+
+### Silenziatore con strozzatore regolabile · `throttle_silencer`
+
+Silenziatore con strozzatore regolabile: l'aria esce in atmosfera da uno strozzatore con la vite di regolazione. In simulazione è un foro ISO 6358 con C = C a tutta apertura × apertura; se la conduttanza è vuota la ricava dal diametro (C ≈ 0,13 × d² con d in mm). Il silenziatore a valle si considera libero. Si collega a una linea, anche in pressione (per esempio per simulare una perdita), o a uno scarico.
+
+**Porte**: `1` utilizzo.
+
+| Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
+|---|---|---|---|---|---|
+| `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
+| `diameter` | Diametro a tutta apertura | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `1 mm` | obbligatorio |
+| `opening` | Apertura | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 100 % |
+| `conductance` | Conduttanza C a tutta apertura | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | dal diametro |
+| `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.5 |
+
+<a id="throttle-exhaust"></a>
+
+### Scarico con strozzatore regolabile · `throttle_exhaust`
+
+Scarico in atmosfera con strozzatore regolabile, senza silenziatore. In simulazione è un foro ISO 6358 con C = C a tutta apertura × apertura; se la conduttanza è vuota la ricava dal diametro (C ≈ 0,13 × d² con d in mm).
+
+**Porte**: `1` utilizzo.
+
+| Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
+|---|---|---|---|---|---|
+| `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
+| `diameter` | Diametro a tutta apertura | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `1 mm` | obbligatorio |
+| `opening` | Apertura | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 100 % |
+| `conductance` | Conduttanza C a tutta apertura | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | dal diametro |
+| `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.5 |
 
 <a id="junction"></a>
 
@@ -1228,7 +1268,7 @@ Nessun parametro.
 
 ### Finecorsa elettrico · `limit_switch`
 
-Microinterruttore a rullo azionato da un cilindro a fine corsa (cam: "C1+" stelo fuori, "C1-" dentro).
+Microinterruttore a rullo azionato da un cilindro (cam: "C1+" stelo tutto fuori, "C1-" tutto dentro, "C1@80 mm" camma a 80 mm dal fondello; con la leva unidirezionale "C1+@80 mm" scatta solo in uscita). Il collegamento si imposta nella scheda Sensori e finecorsa del cilindro.
 
 **Porte**: `13` morsetto elettrico, `14` morsetto elettrico.
 
@@ -1245,7 +1285,7 @@ Nessun parametro.
 
 ### Sensore di prossimità · `proximity_sensor`
 
-Sensore a tre fili, uscita PNP: BN al +, BU al 0V, BK è l'uscita, che va a tensione quando lo stelo è nella posizione indicata (cam: "C1+", oppure il parametro posizione).
+Sensore a tre fili, uscita PNP: BN al +, BU al 0V, BK è l'uscita, che va a tensione quando lo stelo è nella posizione indicata (cam: "C1+" o "C1-" a fine corsa, "C1@80 mm" a 80 mm dal fondello; negli schemi delle versioni precedenti anche il parametro posizione). Il collegamento si imposta nella scheda Sensori e finecorsa del cilindro.
 
 **Porte**: `BN` morsetto elettrico, `BU` morsetto elettrico, `BK` morsetto elettrico.
 
@@ -1255,7 +1295,7 @@ Sensore a tre fili, uscita PNP: BN al +, BU al 0V, BK è l'uscita, che va a tens
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
-| `position` | Posizione dal fondello | lunghezza (m, cm, mm, in) | catalogo, facoltativo |  | — |
+| `position` | Posizione dal fondello (versioni precedenti) | lunghezza (m, cm, mm, in) | catalogo, facoltativo |  | — |
 | `range` | Campo di rilevamento (±) | lunghezza (m, cm, mm, in) | simulazione, facoltativo |  | 3 mm |
 
 <a id="pressure-switch"></a>

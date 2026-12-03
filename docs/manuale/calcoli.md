@@ -13,6 +13,8 @@ C conduttanza sonica [m³/(s·Pa)], b rapporto critico, x corsa del cilindro [m]
 Lo schema diventa una **rete a parametri concentrati**:
 
 - **Nodi.** Le porte unite da collegamenti ideali formano un nodo: un volume con una sola pressione.
+  Un collegamento diretto (porte a contatto, senza linea) è un collegamento ideale: le due porte sono lo
+  stesso nodo, senza tubo e senza volume oltre a quello del nodo.
   Ogni nodo ha un volume proprio di **1 cm³** (raccordi). A questo si aggiungono il volume dei tubi
   (metà a ciascun capo), dei serbatoi, delle basette, delle ventose e delle camere dei cilindri.
 - **Nodi a pressione imposta.** Alimentazioni e compressori fissano la pressione del loro nodo; scarichi,
@@ -65,6 +67,58 @@ capi, più un volume:
 
 Il tubo flessibile disegnato come componente (`flexible_hose`) usa invece la sua `conductance` e, se ci
 sono diametro e lunghezza, aggiunge lo stesso volume.
+
+## 3a. Perdite del circuito e scarichi con resistenza
+
+Le perdite d'aria del circuito (raccordi che non tengono, tubi forati) si mettono con il campo **Perdita** di
+una linea, oppure con un **silenziatore con strozzatore regolabile** (`throttle_silencer`) collegato a una
+linea in pressione. Le perdite interne dei componenti (guarnizioni dei cilindri, trafilamenti delle valvole)
+non sono simulate.
+
+Modello scelto: ogni perdita è un **foro a spigolo vivo verso l'atmosfera**, cioè un orifizio ISO 6358 (§2)
+tra il nodo che perde e un nodo all'atmosfera. Il dato è il **diametro equivalente del foro** d:
+
+- conduttanza C = 0,128 · d² dm³/(s·bar) con d in mm (la stessa degli ugelli `fixed_orifice`: flusso sonico
+  ideale con coefficiente di efflusso 0,8; `orificeConductance` in `src/solver/flow.ts`);
+- rapporto critico b = 0,5.
+
+Con 6 bar relativi a monte il flusso è sonico: un foro di 1 mm perde circa 54 Nl/min, uno di 0,5 mm circa
+13 Nl/min. La portata cresce con l'area del foro (d²) e con la pressione assoluta a monte.
+
+**Perdita di una linea.** Il campo `leak` del collegamento (es. `"leak": "0.3 mm"`) vale per i raccordi
+della linea: il foro si divide a metà sui due capi (C/2 su ciascun nodo d'estremità). Con una linea ideale
+i due capi sono lo stesso nodo e la perdita è tutta lì. Un valore vuoto o zero vuol dire linea a tenuta,
+come gli schemi salvati prima della 0.45.0, che quindi si simulano come prima. Dividendo una linea con un
+punto di connessione la perdita resta sul primo tratto; unendo due linee i fori si sommano come aree,
+d = √(d₁² + d₂²). Un filo elettrico non può avere una perdita (`INVALID_LEAK`).
+
+Sotto vuoto l'aria entra dal foro invece di uscire: la portata della perdita si conta sempre positiva.
+
+**Silenziatori e scarichi.** Senza dati (come negli schemi salvati prima della 0.46.0) silenziatore
+(`silencer`) e scarico (`exhaust`) sono uno **scarico libero**: il loro nodo è all'atmosfera, senza
+resistenza. Con un dato diventano un orifizio ISO 6358 dalla porta 1 all'atmosfera, con b = `critical_ratio`
+(predefinito 0,5):
+
+- `silencer`: C = `conductance`, oppure dalla portata nominale `flow` presa come nei cataloghi dei
+  silenziatori, a 6 bar relativi con scarico libero e quindi in flusso sonico: **C = Qn / p₁** con
+  p₁ = 7,013 bar ass. (`SILENCER_TEST_PRESSURE`, `src/sim/network.ts`). Non si usa la formula delle valvole
+  (§2.2), che vale per la prova 6 → 5 bar.
+- `exhaust`: C = `conductance`, oppure dal diametro equivalente dell'uscita `diameter`, C = 0,128 · d².
+
+Un silenziatore o uno scarico con la sua resistenza può stare anche su una linea in pressione: la
+validazione non lo segnala come alimentazione scaricata (`SUPPLY_VENTED`), perché l'aria esce da un
+passaggio e non da un corto.
+
+**Strozzatore regolabile.** Il silenziatore con strozzatore regolabile (`throttle_silencer`, simbolo come il
+Rexroth r360 p3) e lo scarico con strozzatore regolabile (`throttle_exhaust`, come il p1) sono un orifizio
+dalla porta 1 all'atmosfera con **C = C_max · `opening`**, dove C_max = `conductance` oppure 0,128 · d² dal
+diametro a tutta apertura `diameter`. L'apertura si regola anche durante la simulazione. Nel silenziatore con
+strozzatore conta solo lo strozzatore: il silenziatore a valle si considera libero, perché di solito il suo
+passaggio è molto più largo.
+
+Il componente **Perdita** (`leak`) della 0.45.0 si legge come `throttle_silencer` con gli stessi parametri
+(diametro, conduttanza, b) e apertura 100 %: la simulazione non cambia (`LEGACY_TYPES`,
+`src/model/components.ts`).
 
 ## 4. Cilindri e attuatori lineari
 
@@ -164,6 +218,12 @@ apre fino a quando l'arrivo è morbido e senza ritorni.
   `src/solver/constants.ts`).
   **Leva ribaltabile** (`roller_oneway`): azionata negli ultimi 5 mm, solo mentre lo stelo va verso quel
   fine corsa a più di 1 mm/s.
+  **Quota intermedia** (`C1@80 mm`): una camma sullo stelo preme il rullo o il tastatore mentre |x − quota|
+  ≤ 2 mm (`ROLLER_ZONE`), in entrambi i versi. La leva ribaltabile scatta nello stesso tratto solo nel verso
+  indicato (`C1+@…` in uscita, `C1-@…` in rientro, a più di 1 mm/s); senza verso in entrambi. Il modello è
+  lo stesso per i finecorsa elettrici (`src/model/cams.ts`). A 2,5 m/s lo stelo percorre i 4 mm della camma
+  in 1,6 ms: la parte pneumatica la vede sempre (passo 20 µs), il circuito elettrico, che si aggiorna ogni
+  millisecondo, almeno una volta.
 - **Comando manuale ausiliario e secondo comando** (`aux_14`, `aux_12`): si azionano con un clic; un rullo
   come secondo comando può essere premuto da un cilindro.
 
@@ -177,8 +237,10 @@ apre fino a quando l'arrivo è morbido e senza ritorni.
 | `air_reservoir` | volume `volume` aggiunto al nodo; le porte 1 e 2 sono sullo stesso nodo |
 | `air_filter`, `lubricator`, `air_dryer` | orifizio 1 → 2 (con C e b del componente) |
 | `pressure_regulator`, `frl_unit`, `filter_regulator` | orifizio 1 → 2 che si chiude quando la pressione a valle raggiunge `setpoint`: portata × min(1, max(0, (p_set − p₂)/0,1 bar)), solo da 1 a 2 |
+| `frl_unit` con `frl_relief` = `yes` | come il riduttore, più uno sfogo dalla porta 2 all'atmosfera (senza attacco) che apre quando la pressione a valle supera la taratura di 0,1 bar, del tutto a 0,2 bar, con la stessa conduttanza del gruppo; senza l'opzione (anche negli schemi salvati prima della 0.41.0) non c'è sfogo |
 | `pressure_gauge` | nessun effetto: legge la pressione del nodo |
-| `silencer`, `exhaust` | nodo all'atmosfera |
+| `silencer`, `exhaust` | senza dati: nodo all'atmosfera (scarico libero); con `flow`, `diameter` o `conductance`: orifizio verso l'atmosfera (§3a) |
+| `throttle_silencer`, `throttle_exhaust` | orifizio dalla porta 1 all'atmosfera, C = C_max · `opening`, C_max = `conductance` oppure 0,128 · d² dal `diameter` [mm] (§3a) |
 | `plug`, `junction` | nessun effetto (la porta tappata o il punto di unione fanno parte del nodo) |
 
 ### Intercettazione e collegamenti
@@ -262,8 +324,8 @@ cortocircuito e tutto resta senza tensione. Il circuito si aggiorna ogni **1 ms*
 | `relay_coil` | il relè attrae (e rilascia) dopo `pickup_time` (predefinito 10 ms) |
 | `timer_relay` | ritardato all'eccitazione (`on_delay`) o alla diseccitazione (`off_delay`) di `delay` |
 | `valve_solenoid` | comanda subito il solenoide della valvola indicata |
-| `limit_switch` | azionato negli ultimi 2 mm di corsa del cilindro; a leva ribaltabile negli ultimi 5 mm e solo andando verso il fine corsa |
-| `proximity_sensor` | chiuso quando |x − `position`| ≤ `range` (predefinito 3 mm); senza `position`, al fine corsa indicato |
+| `limit_switch` | azionato negli ultimi 2 mm di corsa del cilindro; a leva ribaltabile negli ultimi 5 mm e solo andando verso il fine corsa; a una quota intermedia (`C1@80 mm`) entro ±2 mm, la leva ribaltabile solo nel verso indicato |
+| `proximity_sensor` | chiuso quando |x − quota| ≤ `range` (predefinito 3 mm); la quota è quella del riferimento (`C1@80 mm`), o il parametro `position` degli schemi delle versioni precedenti, o il fine corsa indicato (`C1+`, `C1-`) |
 | `pressure_switch` | interviene quando la pressione relativa della porta 1 raggiunge `setpoint`, rilascia sotto `setpoint` − `hysteresis` (predefinita 0,5 bar); il vacuostato lavora sul grado di vuoto |
 | `pushbutton`, `relay_contact`, `signal_lamp`, `electric_supply`, `wire_reference` | contatti, carichi, sorgente e rimandi della rete logica |
 
@@ -288,10 +350,20 @@ Dettagli e esempi in [../elettropneumatica.md](../elettropneumatica.md).
 
 - **Consumo d'aria**: massa uscita dalle alimentazioni (quella che vi rientra si sottrae) divisa per
   ρ_ANR, in litri normali; la portata istantanea in Nl/min.
+- **Perdite**: la massa che esce da ogni perdita (§3a) si integra come quella dei misuratori di portata (vedi
+  sotto), in valore assoluto; la portata persa è in Nl/min e l'aria persa in Nl dall'inizio. La loro
+  percentuale si calcola sull'aria consumata.
+- **Scarichi in atmosfera**: l'aria che esce da silenziatori, scarichi e strozzatori di scarico con la loro
+  resistenza (§3a) si integra come quella delle perdite, in valore assoluto: portata in Nl/min (anche
+  accanto alla sigla) e aria uscita in Nl dall'inizio. Gli scarichi liberi non si misurano.
+- **Consumo a riposo**: la portata dalle alimentazioni quando tutti i cilindri sono fermi da almeno 0,5 s;
+  con le perdite non scende mai a zero.
 - **Tempi di corsa**: da quando lo stelo lascia un fine corsa a quando arriva all'altro, con una tolleranza
   dell'1 % della corsa.
 - **Cicli**: dalla partenza del primo cilindro dalla posizione di riposo al ritorno di tutti a riposo; il
-  consumo del ciclo parte quando la portata scende sotto 1 Nl/min.
+  consumo del ciclo parte quando la portata scende sotto 1 Nl/min, contando la portata dalle alimentazioni
+  meno quella delle perdite (che non si fermano mai). L'aria del ciclo comprende anche quella persa
+  durante il ciclo.
 - **Misuratore di portata** (`flow_meter`): la simulazione integra la massa ṁ che passa nel suo orifizio
   1 → 2 come uno stato in più di RK4; la portata mostrata è la massa passata nell'ultimo passo divisa per
   Δt e per ρ_ANR, in Nl/min, positiva da 1 verso 2 e negativa nel verso opposto. Si usa la media pesata dei
@@ -316,6 +388,7 @@ Dettagli e esempi in [../elettropneumatica.md](../elettropneumatica.md).
 | ammortizzo: C libera, C vite a tutta apertura (Ø32, crescono con D²), apertura minima | 5 e 0,3 dm³/(s·bar), 1 % | `src/sim/network.ts` |
 | ammortizzo: tratto conico | 0,2 × lunghezza, tra 1 e 5 mm | `cushionTaper`, `src/sim/network.ts` |
 | tubi: λ, b | 0,03; 0,4 | `src/model/tubes.ts` |
+| perdite: C del foro, b | 0,128 · d² dm³/(s·bar) con d in mm; 0,5 | `orificeConductance`, `src/solver/flow.ts`; `LEAK_CRITICAL_RATIO`, `src/sim/network.ts` |
 | passo di integrazione | 20 µs | `DT`, `src/sim/simulator.ts` |
 | aggiornamento del circuito elettrico | 1 ms | `ELECTRIC_EVERY`, `src/sim/simulator.ts` |
 | finecorsa: rullo, leva ribaltabile, velocità minima della leva | 2 mm; 5 mm; 1 mm/s | `ROLLER_ZONE`, `ONEWAY_ZONE`, `ONEWAY_MIN_SPEED`, `src/solver/constants.ts` |

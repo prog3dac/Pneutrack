@@ -10,6 +10,7 @@
  * | INVALID_COMPONENT     | error   | tipo sconosciuto o parametri non validi              |
  * | INVALID_CONNECTION    | error   | collegamento verso porta inesistente o duplicato     |
  * | INVALID_TUBE          | error   | dimensioni del tubo mancanti o non valide            |
+ * | INVALID_LEAK          | error   | perdita della linea non valida                       |
  * | NO_SOURCE             | warning | nessuna sorgente di pressione                        |
  * | UNCONNECTED_PORT      | error   | porta scollegata che non può restare aperta          |
  * | SOURCE_CONFLICT       | error   | sorgenti a pressioni diverse sulla stessa rete       |
@@ -36,10 +37,11 @@
 import { REFERENCE_TYPES } from "./sheets";
 import { CircuitError, nets, parseRef, refCmp, refStr, type CircuitDoc } from "./circuit";
 import {
-  buildComponent, hasPilotPort, internalPaths, isActuator, isCylinder, isElectric, isElectricType, ParameterError,
+  buildComponent, hasPilotPort, hasVentResistance, internalPaths, isActuator, isCylinder, isElectric, isElectricType, ParameterError,
   sourcePressures, type Component, type PortSpec,
 } from "./components";
-import { parseTube, type Tube } from "./tubes";
+import { fmtMm, formatCam, type Cam } from "./cams";
+import { parseLeak, parseTube, type Tube } from "./tubes";
 import { barFromPa, UnitError, type Quantity } from "./units";
 
 export type Severity = "error" | "warning";
@@ -75,6 +77,8 @@ export interface Built {
   connections: [string, string][];
   /** tubo di ogni collegamento accettato (null: collegamento ideale o tubo non valido) */
   tubes: (Tube | null)[];
+  /** perdita di ogni collegamento accettato: diametro equivalente [m], null se a tenuta */
+  leaks: (number | null)[];
   issues: Issue[];
 }
 
@@ -100,6 +104,7 @@ export function build(data: Pick<CircuitDoc, "components" | "connections">): Bui
 
   const connections: [string, string][] = [];
   const tubes: (Tube | null)[] = [];
+  const leaks: (number | null)[] = [];
   const seen = new Set<string>();
   for (const raw of data.connections ?? []) {
     let a, b;
@@ -138,8 +143,22 @@ export function build(data: Pick<CircuitDoc, "components" | "connections">): Bui
       issues.push(issue("error", "INVALID_TUBE", `il filo ${refStr(x)} — ${refStr(y)} non può avere un tubo`,
                         null, [refStr(x), refStr(y)]));
       tubes.push(null);
+      leaks.push(null);
       continue;
     }
+    let leak: number | null = null;
+    try {
+      leak = parseLeak(raw.leak, `linea ${refStr(x)} — ${refStr(y)}`);
+      if (leak && isWire[0]) {
+        issues.push(issue("error", "INVALID_LEAK", `il filo ${refStr(x)} — ${refStr(y)} non può avere una perdita d'aria`,
+                          null, [refStr(x), refStr(y)]));
+        leak = null;
+      }
+    } catch (e) {
+      if (!(e instanceof ParameterError)) throw e;
+      issues.push(issue("error", "INVALID_LEAK", e.message, null, [refStr(x), refStr(y)]));
+    }
+    leaks.push(leak);
     try {
       tube = parseTube(raw.tube, `linea ${refStr(x)} — ${refStr(y)}`);
     } catch (e) {
@@ -169,9 +188,10 @@ export function build(data: Pick<CircuitDoc, "components" | "connections">): Bui
     for (const c of group.slice(1)) {
       connections.push([`${group[0]!.id}.1`, `${c.id}.1`]);
       tubes.push(null);
+      leaks.push(null);
     }
   }
-  return { components, connections, tubes, issues };
+  return { components, connections, tubes, leaks, issues };
 }
 
 const portsWhere = (components: Map<string, Component>, electric: boolean): string[] =>
@@ -254,7 +274,8 @@ export function analyze(data: Pick<CircuitDoc, "components" | "connections">): A
       issues.push(issue("error", "SOURCE_CONFLICT", `sorgenti a pressioni diverse sulla stessa linea: ${desc}`,
                         null, imposed.map(([r]) => r)));
     }
-    const exhausts = net.filter((r) => portSpec(r).kind === "exhaust");
+    // un silenziatore o uno scarico con la sua resistenza sfiata attraverso un passaggio: non è un corto
+    const exhausts = net.filter((r) => portSpec(r).kind === "exhaust" && !hasVentResistance(comps.get(parseRef(r)[0])!));
     if (exhausts.length) {
       issues.push(issue("error", "SUPPLY_VENTED",
         `l'alimentazione è collegata direttamente allo scarico ${exhausts.join(", ")}`,
@@ -299,7 +320,10 @@ export function analyze(data: Pick<CircuitDoc, "components" | "connections">): A
       const cyl = comps.get(cam.cylinder);
       if (!cyl || !isCylinder(cyl.type)) {
         issues.push(issue("error", "INVALID_CAM",
-          `${c.id}: il finecorsa ${cam.cylinder}${cam.end} non corrisponde a nessun cilindro dello schema`, c.id));
+          `${c.id}: il finecorsa ${formatCam(cam)} non corrisponde a nessun cilindro dello schema`, c.id));
+      } else {
+        const beyond = camBeyondStroke(c.id, cam, cyl);
+        if (beyond) issues.push(beyond);
       }
     }
     if (c.type === "sequence_valve" || (c.type === "pressure_switch" && c.switch_kind !== "vacuum")) {
@@ -383,18 +407,17 @@ function electricIssues(built: Built, connected: Set<string>): Issue[] {
         const cyl = comps.get(c.cam.cylinder);
         if (!cyl || !isCylinder(cyl.type)) {
           out.push(issue("error", "INVALID_CAM",
-            `${c.id}: ${c.cam.cylinder}${c.cam.end} non corrisponde a nessun cilindro dello schema`, c.id));
+            `${c.id}: ${formatCam(c.cam)} non corrisponde a nessun cilindro dello schema`, c.id));
+        } else {
+          // il sensore degli schemi precedenti: quota nel parametro posizione
+          const legacy = c.type === "proximity_sensor" && c.cam.at === undefined && c.params.position
+            ? { cylinder: c.cam.cylinder, at: c.params.position.si } : c.cam;
+          const beyond = camBeyondStroke(c.id, legacy, cyl);
+          if (beyond) out.push(beyond);
         }
       }
       if (c.type === "proximity_sensor" && c.params.position && !c.cam) {
         out.push(issue("error", "INVALID_CAM", `${c.id}: con la posizione va indicato anche il cilindro (cam)`, c.id));
-      }
-      if (c.type === "proximity_sensor" && c.params.position && c.cam) {
-        const cyl = comps.get(c.cam.cylinder);
-        const stroke = cyl && isCylinder(cyl.type) ? cyl.params.stroke : undefined;
-        if (stroke && c.params.position.si > stroke.si * (1 + 1e-9)) {
-          out.push(issue("error", "INVALID_CAM", `${c.id}: la posizione ${c.params.position} è oltre la corsa di ${cyl!.id} (${stroke})`, c.id));
-        }
       }
     }
     if (c.type === "relay_contact" || c.type === "pushbutton" || c.type === "limit_switch") {
@@ -434,4 +457,11 @@ function electricIssues(built: Built, connected: Set<string>): Issue[] {
     }
   }
   return out;
+}
+
+/** Errore se la quota del finecorsa è oltre la corsa del cilindro. */
+function camBeyondStroke(id: string, cam: Cam, cyl: Component): Issue | null {
+  const stroke = cyl.params.stroke;
+  if (cam.at === undefined || !stroke || cam.at <= stroke.si * (1 + 1e-9)) return null;
+  return issue("error", "INVALID_CAM", `${id}: la quota ${fmtMm(cam.at)} è oltre la corsa di ${cyl.id} (${stroke})`, id);
 }

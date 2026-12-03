@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.39.0**.
+Aggiornato alla versione **0.47.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -23,10 +23,72 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    con il tubo (diametro interno e lunghezza) ha un suo volume e una perdita di carico. I tubi di più linee
    si cambiano insieme: *Maiusc*+clic sulle linee, oppure un riquadro trascinato sul vuoto che le attraversa
    senza prendere componenti (vedi «Tubi» al §3).
+   **Collegamento diretto.** Due componenti si collegano anche senza linea, come una valvola montata sul
+   cilindro, uno strozzatore avvitato nella porta o un silenziatore sullo scarico: si sposta un componente
+   finché una sua porta tocca quella dell'altro (stesso punto, rivolte una verso l'altra) e l'editor le
+   collega da solo, con un messaggio; *Ctrl+Z* annulla. Vale trascinando, con le frecce, ruotando,
+   specchiando, allineando o inserendo un componente. In simulazione è un collegamento ideale: le due
+   porte sono lo stesso nodo, senza tubo né volume in più (vedi [calcoli.md](calcoli.md), §1).
+   Allontanando i componenti il collegamento resta e torna a vedersi come una linea; per staccarlo si
+   seleziona (clic accanto al punto di contatto, sul lato) e si preme *Canc*.
+   **Punti di connessione.** Un punto di connessione (`junction`) divide una linea in due tratti alla stessa
+   pressione. Nasce trascinando una linea sopra un'altra, dal pannello o dal menu della linea, o lasciando
+   il *Punto di connessione* della palette sopra una linea. Anche un punto già sul foglio, trascinato
+   sopra una linea, la divide e la incorpora al rilascio (le linee già sue restano; *Ctrl+Z* annulla).
+   Non succede se la linea è già collegata al punto, è dell'altro tipo (aria o filo) o doppierebbe un
+   collegamento esistente. Dal punto parte una nuova linea trascinando dall'anello attorno al pallino;
+   il centro sposta il punto. Il tubo si divide in proporzione alla lunghezza disegnata.
+   **Tratti iniziale e finale.** Di base una linea esce dalla porta sulla retta del tratto del simbolo
+   (verticale per una porta in alto o in basso, orizzontale per una porta di lato). Ogni capo può anche
+   uscire *di lato*, perpendicolare alla porta, verso la prima piega o l'altro capo: mentre si traccia la
+   linea *X* cambia il capo di partenza (o, con il puntatore sopra la porta d'arrivo, quello d'arrivo); con
+   la linea selezionata *X* cambia il capo più vicino al puntatore, e il pannello ha i comandi
+   *Partenza ↕/↔* e *Arrivo ↕/↔*. La scelta è relativa alla porta, quindi resta giusta ruotando o
+   specchiando il componente. Sui punti di connessione la linea esce già nella sua direzione. Nel file è
+   `"sideFrom": true` / `"sideTo": true` sul collegamento; senza, la linea è disegnata come nelle versioni
+   precedenti. Non cambia la simulazione.
+   **Menu del tasto destro.** Il clic destro su un oggetto lo seleziona (se fa già parte della selezione,
+   la selezione resta) e apre i suoi comandi accanto al puntatore; si apre anche da tastiera con il tasto
+   *Menu* o *Maiusc+F10* sulla selezione, e si usa con frecce, *Invio* ed *Esc*. Il menu contiene solo
+   comandi: sigle, parametri, tubi e stili restano nel pannello e nella finestra dei dati.
+   - *Componente*: dati del componente, *Configura valvola…* / *Configura cilindro…* / *Sensori e
+     finecorsa…* dove esistono, ruota, specchia, *Raddrizza le linee collegate*, taglia, copia, duplica,
+     *Seleziona il blocco* (se ne fa parte), elimina.
+   - *Linea*: *Aggiungi punto di connessione qui* (nel punto del clic, agganciato alla griglia, mentre il
+     pulsante del pannello lo mette a metà del tratto più lungo), raddrizza, togli le pieghe,
+     *Partenza* e *Arrivo* sulla retta della porta o di lato (la voce dice dove andrà il tratto), seleziona
+     le linee con lo stesso tubo, elimina. Più linee selezionate: raddrizza o togli le pieghe di tutte.
+   - *Più oggetti*: unisci in un blocco, seleziona le linee tra loro, *Allinea ▸* (sottomenu), specchia,
+     raddrizza le linee collegate, appunti, elimina. *Blocco*: dividi, salva nella libreria, specchia,
+     appunti, elimina.
+   - *Annotazione*: richiamo e ruota (testi), *Blocca posizione*, *Porta in primo piano* / *Porta sullo
+     sfondo* (cambia l'ordine tra le annotazioni dello stesso strato: i testi restano sopra i simboli, le
+     forme sotto), appunti, elimina.
+   - *Foglio vuoto*: *Incolla qui* (nel punto del clic), seleziona tutto, adatta la vista, dati dello
+     schema e del foglio, annulla, ripeti.
+   - In *simulazione* lo schema non si modifica: il menu offre solo *Regola…* per i componenti con
+     regolazioni e *Adatta la vista*.
+
+   Ogni comando è lo stesso della tastiera, della barra sopra la selezione o del pannello, con lo stesso
+   passo di *Ctrl+Z*. Il menu non cambia il formato del file.
 2. **Dati.** Doppio clic sul simbolo (o *Invio*) apre la finestra del componente: a destra i parametri,
    divisi in *dati di catalogo* e *parametri di simulazione*. Un campo vuoto usa il valore predefinito
    indicato in [componenti.md](componenti.md). Il valore si scrive con l'unità (`6 bar`, `32 mm`,
    `400 Nl/min`); un'unità sbagliata (per esempio un alesaggio in bar) segna il campo in rosso.
+   **Sensori e finecorsa.** Nella finestra del cilindro (*Configura cilindro…*) la scheda *Sensori e
+   finecorsa* elenca in una tabella gli elementi dello schema che il cilindro aziona: finecorsa elettrici,
+   sensori di prossimità, valvole con comando meccanico (rullo, tastatore, leva unidirezionale, lato per
+   lato) e strozzatori a rullo. Per ogni elemento si sceglie la quota (fine corsa in rientro, fine corsa in
+   uscita o una quota in mm dal fondello, con la percentuale della corsa), il verso per la leva
+   unidirezionale a una quota intermedia e, per i sensori, il campo di rilevamento (±). Sopra la tabella un
+   righello mostra le quote sulla corsa; una quota oltre la corsa si segna in rosso. *+ Aggiungi elemento*
+   propone prima gli elementi liberi, poi quelli già su un altro cilindro (che passano a questo: un elemento
+   è azionato da un solo cilindro). *Applica* riporta tutto negli elementi in un solo passo di annulla.
+   Nelle opzioni dell'elemento il collegamento si legge («C1 a 80 mm dal fondello (40 %)») e si modifica con
+   *Modifica nel cilindro C1…*; un elemento non collegato ha *Collega a un cilindro…*, che apre la scheda
+   del cilindro scelto con la riga già aggiunta. I cilindri fuori dal configuratore (con bloccaggio, a
+   soffietto, a membrana) hanno il pulsante *Sensori e finecorsa…*, che apre solo questa scheda; lo stesso
+   vale per un cilindro che sta su un altro foglio.
 3. **Validazione.** Mentre si disegna, lo schema viene controllato. Gli **errori** (porta di lavoro non
    collegata, sorgenti a pressioni diverse sulla stessa linea, alimentazione che scarica direttamente,
    pressione oltre la `max_pressure` di un componente, finecorsa che indica un cilindro inesistente,
@@ -37,6 +99,18 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    velocità, tempi di corsa, consumo d'aria e la portata dei misuratori di portata (Nl/min accanto alla
    sigla e tra i *Valori*, negativa quando l'aria va da 2 verso 1), e si cambiano le regolazioni (riduttori, strozzatori, viti
    di ammortizzo, ritardi) mentre il circuito gira.
+
+   **Perdite d'aria e scarichi.** Il circuito si considera a tenuta finché non si mettono le perdite: il campo
+   *Perdita d'aria* nel pannello di una linea (raccordi che non tengono) o un *Silenziatore con strozzatore
+   regolabile* collegato a una linea in pressione. Si danno come diametro equivalente del foro. In
+   simulazione la perdita di una linea pulsa in arancione sullo schema (il segno a metà linea non va nel
+   PDF) e tra le *Misure* compaiono le *Perdite* (portata, aria persa e quota dell'aria consumata) e il
+   *Consumo a riposo*: la portata dalle alimentazioni con i cilindri fermi, che a impianto a tenuta va a
+   zero. Silenziatore e scarico sono liberi finché non si dà loro una portata nominale, un diametro o una
+   conduttanza; i due componenti con lo strozzatore regolabile hanno l'apertura che si cambia con il
+   cursore. Quelli con un dato mostrano i loro Nl/min accanto alla sigla e nelle *Misure* sotto *Scarichi
+   in atmosfera*. Le perdite interne dei componenti (guarnizioni, valvole) non sono simulate. Il modello è
+   in [calcoli.md](calcoli.md), §3a.
 
 ## 2. Convenzioni
 
@@ -69,6 +143,11 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
 Le caselle di una valvola si chiamano come il lato che le comanda: casella **14** (quella vicino al comando
 14), casella **12**, e casella **0** (centrale) nelle valvole a tre posizioni.
 
+Le porte di pilotaggio 12 e 14 (anche con alimentazione esterna) stanno dove si trova il comando con la
+valvola a riposo, così nel disegno la linea arriva dritta sul comando, fuori dal corpo. In simulazione il
+corpo scorre sotto le porte e una linea unisce la porta al comando che si è spostato; quando il comando si
+sposta verso la porta, la linea può finire sul corpo (è solo il disegno: la simulazione non cambia).
+
 ### Segni e versi
 
 - La corsa x di un cilindro va da 0 (stelo tutto dentro) alla corsa `stroke` (stelo tutto fuori);
@@ -77,7 +156,10 @@ Le caselle di una valvola si chiamano come il lato che le comanda: casella **14*
 - L'**angolo di montaggio** `mounting_angle` è 0° in orizzontale, +90° con lo stelo che esce verso l'alto
   (il peso si oppone all'uscita), −90° verso il basso.
 - Il fine corsa in uscita di un cilindro si scrive `C1+`, quello in rientro `C1-` (per esempio nei rulli
-  `cam_14` e nei finecorsa elettrici).
+  `cam_14` e nei finecorsa elettrici). Una quota intermedia, misurata dal fondello, si scrive `C1@80 mm`
+  (un numero senza unità vale mm); per una leva unidirezionale il verso va prima della chiocciola:
+  `C1+@80 mm` scatta solo in uscita, `C1-@80 mm` solo in rientro. Le quote `C1+`/`C1-` seguono la corsa
+  quando cambia, le quote in mm restano dove sono.
 
 ### Unità ammesse
 
@@ -164,6 +246,18 @@ niente. Le regole della modifica in blocco:
 Le linee ideali restano ideali finché non si sceglie una misura; i fili elettrici selezionati insieme non
 cambiano. Il pannello riporta la lunghezza e il volume totali dei tubi selezionati. Ogni modifica è un solo
 passo di *Ctrl+Z*.
+
+### Perdite d'aria
+
+Il dato di una perdita è il **diametro equivalente del foro** (per esempio `0.3 mm`): il foro a spigolo vivo
+che lascerebbe uscire la stessa aria. Se si conosce la portata persa misurata a 6 bar (prova con il
+misuratore o tabelle di manutenzione), il diametro si ricava da Q ≈ 54 · d² Nl/min con d in mm: 1 Nl/min
+vale circa 0,14 mm, 10 Nl/min circa 0,43 mm, 50 Nl/min circa 0,96 mm. Il pannello della linea mostra la
+portata persa a 6 bar per il diametro scritto.
+
+Lo stesso vale per il diametro a tutta apertura degli strozzatori di scarico. Per il silenziatore si usa la
+portata nominale del catalogo, che i costruttori danno a 6 bar con lo scarico libero: si scrive così com'è
+(per esempio `300 l/min`) e la simulazione ne ricava C = Qn / 7,013 bar (vedi [calcoli.md](calcoli.md), §3a).
 
 ### Riduttori, valvole di pressione, pressostati
 

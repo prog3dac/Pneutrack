@@ -6,7 +6,7 @@ import type { ComponentData, TypeDef } from "../model/components";
 
 /** Prefisso della sigla di ogni tipo: il primo componente inserito si chiama prefisso + 1 (V1, C1…). */
 export const DESIGNATION_PREFIX: Record<string, string> = {
-  pressure_source: "P", pressure_regulator: "R", silencer: "SL", exhaust: "S", plug: "T", junction: "N",
+  pressure_source: "P", pressure_regulator: "R", silencer: "SL", exhaust: "S", throttle_silencer: "SL", throttle_exhaust: "S", plug: "T", junction: "N",
   directional_valve: "V", flow_control_valve: "F", single_acting_cylinder: "C",
   double_acting_cylinder: "C", double_rod_cylinder: "C", rotary_actuator: "RA",
   air_reservoir: "SB", air_filter: "FI", lubricator: "LU", frl_unit: "FRL", pressure_gauge: "M",

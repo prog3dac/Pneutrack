@@ -20,8 +20,20 @@ export interface ConnectionData {
   id?: string;
   /** dimensioni del tubo; senza, il collegamento è ideale */
   tube?: TubeData;
+  /**
+   * perdita d'aria della linea (raccordi che non tengono): diametro equivalente del foro verso l'atmosfera,
+   * es. "0.3 mm". Senza, la linea è a tenuta. Vedi `parseLeak` in tubes.ts.
+   */
+  leak?: string;
   /** punti di piega della linea [x, y], usati solo dall'editor */
   points?: [number, number][];
+  /**
+   * la linea esce di lato dalla porta `from` / entra di lato nella porta `to`: il primo (ultimo) tratto è
+   * perpendicolare alla direzione della porta invece che sulla sua retta. Relativo alla porta, quindi resta
+   * giusto ruotando o specchiando il componente; senza, la linea prosegue il tratto del simbolo. Solo editor.
+   */
+  sideFrom?: true;
+  sideTo?: true;
 }
 
 export interface Placement {

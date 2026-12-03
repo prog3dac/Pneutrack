@@ -6,8 +6,12 @@ import type { Channel, Sample } from "./recorder";
 
 /** tolleranza di fine corsa predefinita sulla frazione 0..1 */
 const END_TOL = 0.01;
-/** sotto questa portata [Nl/min] l'impianto è fermo: il consumo di un ciclo parte da lì */
+/**
+ * sotto questa portata [Nl/min] l'impianto è fermo: il consumo di un ciclo parte da lì. Conta la portata
+ * dalle alimentazioni meno quella delle perdite, che non si fermano mai
+ */
 const QUIET_FLOW = 1;
+const quiet = (s: Sample) => s.flow - (s.leak ?? 0) <= QUIET_FLOW;
 
 export interface Stroke {
   /** sigla del cilindro */
@@ -96,9 +100,9 @@ export class CycleTracker {
         if (this.open) {
           // dopo l'arrivo le camere finiscono di riempirsi: aria del ciclo appena chiuso
           this.open.air = s.air - this.openAir;
-          if (s.flow <= QUIET_FLOW) this.open = null;
+          if (quiet(s)) this.open = null;
         }
-        if (s.flow <= QUIET_FLOW) this.quietAir = s.air;
+        if (quiet(s)) this.quietAir = s.air;
       } else {
         // riparte prima che la portata si fermi: il ciclo nuovo comincia dove finisce il vecchio
         const air = this.open ? this.openAir + this.open.air : this.quietAir;

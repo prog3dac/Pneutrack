@@ -23,6 +23,49 @@ export const EXIT = GRID;
 const snap = (v: number) => Math.round(v / GRID) * GRID;
 
 /**
+ * Uscita di lato da una porta: direzione perpendicolare a quella della porta, verso il punto `toward`
+ * (la prima piega o l'altro capo). Se il punto sta sulla retta della porta si gira a destra della porta.
+ */
+export function sideExit(p: PortPoint, toward: Pt): PortPoint {
+  const [dx, dy] = p.dir;
+  // asse perpendicolare: (−dy, dx)
+  const px = -dy, py = dx;
+  const along = (toward[0] - p.x) * px + (toward[1] - p.y) * py;
+  const s = along < 0 ? -1 : 1;
+  // `+ 0` toglie lo zero negativo, così i confronti con 0 e le stampe restano puliti
+  return { ...p, dir: [s * px + 0, s * py + 0] };
+}
+
+/** Come si attacca ciascun capo di una linea. */
+export interface EndKind {
+  /** punto di connessione: la linea esce verso il punto successivo, in qualunque direzione */
+  junction?: boolean;
+  /** la linea esce di lato dalla porta (vedi {@link sideExit}) */
+  side?: boolean;
+}
+
+const stub = (p: PortPoint): Pt => [p.x + p.dir[0] * EXIT, p.y + p.dir[1] * EXIT];
+
+/**
+ * Capi di una linea con la direzione d'uscita effettiva: sulla porta di un componente la linea prosegue il
+ * tratto del simbolo (o esce di lato, se chiesto); sui punti di connessione esce verso la piega più vicina.
+ */
+export function lineEnds(a: PortPoint, b: PortPoint, bends: Pt[] = [], ka: EndKind = {}, kb: EndKind = {}): { a: PortPoint; b: PortPoint } {
+  const towardB: Pt = bends[0] ?? (kb.junction || kb.side ? [b.x, b.y] : stub(b));
+  const towardA: Pt = bends[bends.length - 1] ?? (ka.junction || ka.side ? [a.x, a.y] : stub(a));
+  const ea = ka.junction ? aimAt(a, towardB) : ka.side ? sideExit(a, towardB) : a;
+  const eb = kb.junction ? aimAt(b, towardA) : kb.side ? sideExit(b, towardA) : b;
+  return { a: ea, b: eb };
+}
+
+/** Direzione d'uscita da un punto di connessione: verso il punto successivo della linea. */
+export function aimAt(p: PortPoint, toward: Pt): PortPoint {
+  const dx = toward[0] - p.x, dy = toward[1] - p.y;
+  if (!dx && !dy) return p;
+  return { ...p, dir: Math.abs(dx) >= Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)] };
+}
+
+/**
  * Percorso ortogonale di una linea: tratto d'uscita dalla porta, poi i punti di piega
  * scelti dall'utente (se ci sono), poi il tratto d'ingresso nell'altra porta.
  * `bendAt[k]` è l'indice in `pts` del k-esimo punto di piega.

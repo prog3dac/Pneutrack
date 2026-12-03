@@ -5,6 +5,7 @@
 // Le porte coincidono con quelle del modello (numerazione ISO 5599).
 // `state` (facoltativo) è lo stato di simulazione: posizione della valvola, corsa del cilindro.
 import { isElectric, isMechanical, isPilot, restPosition, type Actuation, type ComponentData } from "../model/components";
+import { camLabel } from "../model/cams";
 import { boxIndex, valveBoxes, waysOf, type Ways } from "../model/valveBody";
 import { Quantity } from "../model/units";
 import type { Position } from "../sim/network";
@@ -327,8 +328,8 @@ function valveGeometry(comp: ComponentData, state?: SymbolState): Geometry {
   const mech = (a: string | undefined) => !!a && isMechanical(a as Actuation);
   // con il rullo come secondo comando la sigla va sopra il secondo comando
   const camY = (main: string, aux?: string) => (mech(main) ? -16 : mech(aux) ? AUX_Y - 12 : -16);
-  if (comp.cam_14 && (mech(a14) || mech(comp.aux_14))) moving += text(x0 - 15, camY(a14, comp.aux_14), comp.cam_14, "cam-label");
-  if (comp.cam_12 && (mech(a12) || mech(comp.aux_12))) moving += text(-x0 + 15, camY(a12, comp.aux_12), comp.cam_12, "cam-label");
+  if (comp.cam_14 && (mech(a14) || mech(comp.aux_14))) moving += text(x0 - 15, camY(a14, comp.aux_14), camLabel(comp.cam_14), "cam-label");
+  if (comp.cam_12 && (mech(a12) || mech(comp.aux_12))) moving += text(-x0 + 15, camY(a12, comp.aux_12), camLabel(comp.cam_12), "cam-label");
   // bobine del circuito elettrico che eccitano i solenoidi
   if (state?.coil14) moving += text(x0 - 15, -16, state.coil14, "cam-label coil-label");
   if (state?.coil12) moving += text(-x0 + 15, -16, state.coil12, "cam-label coil-label");
@@ -345,26 +346,36 @@ function valveGeometry(comp: ComponentData, state?: SymbolState): Geometry {
     fixedPart += line(x, S / 2, x, S / 2 + STUB);
     ports[name] = { x, y: S / 2 + STUB, dir: down };
   }
-  // i pilotaggi restano fissi: una linea li collega al comando che si sposta
+  // i pilotaggi restano fissi dove sta il comando con la valvola a riposo (nel disegno la linea arriva
+  // dritta sul comando, fuori dal corpo); in simulazione una linea li collega al comando che si sposta
+  const restShift = (1 - boxIndex(restPosition(comp), n)) * B;
+  const pilotLink = (px: number, tip: number, y: number, cls: string) =>
+    (px !== tip ? line(Math.min(px, tip), y, Math.max(px, tip), y, cls) : "");
   if (isPilot(a14 as Actuation)) {
-    ports["14"] = { x: x0 - 20, y: ACT_Y, dir: left };
-    if (shift > 0) fixedPart += line(x0 - 20, ACT_Y, x0 - 20 + shift, ACT_Y, "dash");
+    // la valvola a riposo è spostata solo verso il lato 12: il comando 14 a riposo si allontana dalla porta
+    const px = x0 - 20;
+    ports["14"] = { x: px, y: ACT_Y, dir: left };
+    if (shift > 0) fixedPart += pilotLink(px, x0 - 20 + shift, ACT_Y, "dash");
   }
   if (isPilot(a12 as Actuation)) {
-    ports["12"] = { x: -x0 + 20, y: ACT_Y, dir: right };
-    if (shift < 0) fixedPart += line(-x0 + 20 + shift, ACT_Y, -x0 + 20, ACT_Y, "dash");
+    const px = -x0 + 20 + restShift;
+    ports["12"] = { x: px, y: ACT_Y, dir: right };
+    if (shift < restShift) fixedPart += pilotLink(px, -x0 + 20 + shift, ACT_Y, "dash");
   }
-  // alimentazione esterna della valvola pilota: porta sotto il comando
+  // alimentazione esterna della valvola pilota: porta sotto il comando a riposo
   if (a14 === "solenoid_pilot_ext" || a14 === "air_return_ext") {
-    ports["14"] = { x: x0 - 10, y: 30, dir: down };
-    if (shift) fixedPart += line(x0 - 10, 30, x0 - 10 + shift, 30, a14 === "air_return_ext" ? "" : "dash");
+    const px = x0 - 10 + restShift;
+    ports["14"] = { x: px, y: 30, dir: down };
+    fixedPart += pilotLink(px, x0 - 10 + shift, 30, a14 === "air_return_ext" ? "" : "dash");
   }
   if (a12 === "solenoid_pilot_ext" || a12 === "air_return_ext") {
-    ports["12"] = { x: -x0 + 10, y: 30, dir: down };
-    if (shift) fixedPart += line(-x0 + 10 + shift, 30, -x0 + 10, 30, a12 === "air_return_ext" ? "" : "dash");
+    const px = -x0 + 10 + restShift;
+    ports["12"] = { x: px, y: 30, dir: down };
+    fixedPart += pilotLink(px, -x0 + 10 + shift, 30, a12 === "air_return_ext" ? "" : "dash");
   }
   const svg = `<g transform="translate(${shift},0)" class="valve-body">${moving}</g>${fixedPart}`;
-  return { w: W + 44 + (hasOverride ? 24 : 0), h: S + 2 * STUB, ports, svg };
+  // ingombro centrato: con la valvola a riposo spostata (ritorno sul lato 14) il disegno sporge di una casella
+  return { w: W + 44 + (hasOverride ? 24 : 0) + 2 * Math.abs(restShift), h: S + 2 * STUB, ports, svg };
 }
 
 
@@ -459,17 +470,46 @@ const frlSimplifiedGeometry = (): Geometry => ({
     line(-6, -8, -6, 4, "dash") + arrow(9, 10, 9, -10),
 });
 
-function frlGeometry(state?: SymbolState): Geometry {
-  // linea di flusso a y = 0, porte a ±60: sui nodi della griglia
-  const box = `<rect x="-46" y="-22" width="92" height="40" class="nofill dashdot"/>`;
-  const filter = diamond(-28, 0, 10) + line(-28, -10, -28, 5, "dash") + line(-32, 5, -24, 5);
-  const reg = rect(-9, -10, 18, 20, "box") + arrow(0, 8, 0, -8) + zigzag(9, 4, 16, 4, 4, 3) + adjustArrow(9, 10, 16, -2);
-  const gauge = dial(0, -17, 5, state?.gauge);
-  const lub = diamond(28, 0, 10) + line(28, -10, 28, -4);
-  const flow = line(-60, 0, -38, 0) + line(-18, 0, -9, 0) + line(9, 0, 18, 0) + line(38, 0, 60, 0);
+/**
+ * Gruppo FRL, simbolo dettagliato, ricalcato sui DXF Festo 00991549 (scarico manuale) e 00991509 (scarico
+ * automatico): coordinate del disegno originale in mm, scala 2 e origine sulla linea di flusso (X = 30, Y = 14), così
+ * le porte restano a ±60 come nelle versioni precedenti. Cornice a tratto e punto del gruppo (ISO 1219-1 5.10);
+ * filtro con cartuccia tratteggiata e separatore (scarico automatico: la V dentro il separatore); riduttore con
+ * molla regolabile e pilotaggio dall'uscita; manometro sull'uscita con il punto di giunzione; lubrificatore.
+ * Con lo scarico (relieving) la freccia del riduttore ha due punte e c'è il triangolo dello sfogo sul corpo.
+ */
+function frlGeometry(opts: { drain?: string; relief?: string }, state?: SymbolState): Geometry {
+  const auto = opts.drain === "auto", relief = opts.relief === "yes";
+  const fx = (X: number) => +((X - 30) * 2).toFixed(2);
+  const fy = (Y: number) => +((14 - Y) * 2).toFixed(2);
+  const L = (x1: number, y1: number, x2: number, y2: number, cls = "") => line(fx(x1), fy(y1), fx(x2), fy(y2), cls);
+  const P = (pts: number[][], close = false, cls = "nofill") =>
+    path(`M${pts.map(([x, y]) => `${fx(x!)},${fy(y!)}`).join(" L")}${close ? " Z" : ""}`, cls);
+  const head = (pts: number[][]) => P(pts, true, "fill");
+  const rhombus = (X: number) => P([[X, 19.657], [X - 5.657, 14], [X, 8.343], [X + 5.657, 14]], true, "body");
+  // nel 00991509 il riduttore è spostato di 1 mm verso valle
+  const d = auto ? 1 : 0;
+  const frame = `<rect x="${fx(4)}" y="${fy(32)}" width="${fx(56) - fx(4)}" height="${fy(4) - fy(32)}" class="nofill dashdot"/>`;
+  const flow = L(0, 14, 8.343, 14) + L(19.657, 14, 23 + d, 14) + L(31 + d, 14, 40.343, 14) + L(51.657, 14, 60, 14);
+  let filter = rhombus(14) + L(14, 8.343, 14, 0);
+  filter += auto
+    ? L(14, 11.843, 14, 19.657, "dash") + L(10.5, 11.843, 17.5, 11.843) + P([[12.621, 11.843], [14, 10.464], [15.379, 11.843]])
+    : L(14, 10.343, 14, 19.657, "dash") + L(12, 10.343, 16, 10.343);
+  const R = (pts: number[][]) => pts.map(([x, y]) => [x! + d, y!]);
+  let reg = P(R([[23, 12], [31, 12], [31, 20], [23, 20]]), true, "box") + L(23 + d, 14, 31 + d, 14) +
+    head(R([[31, 14], [29.6, 14.275], [29.6, 13.725]])) +
+    P(R([[25, 20], [27, 20.417], [23, 21.25], [27, 22.083], [23, 22.917], [27, 23.75], [23, 24.583], [25, 25]])) +
+    `<g class="adjust">${L(20.557 + d, 21.27, 29.443 + d, 23.73) + head(R([[29.443, 23.73], [28.167, 23.091], [28.02, 23.621]]))}</g>` +
+    P(R([[25, 12], [25, 8], [33, 8], [33, 12], [31, 14]]));
+  if (relief) reg += head(R([[23, 14], [24.4, 14.275], [24.4, 13.725]])) + P(R([[23, 19], [21, 18], [23, 17]]));
+  const gauge = circle(fx(36), fy(14), 1.2, "fill") + L(36, 14, 36, 20) + (state?.gauge === undefined
+    ? circle(fx(36), fy(24), 8, "body") + L(37.768, 22.232, 34.232, 25.768) +
+      head([[34.232, 25.768], [35.417, 24.972], [35.028, 24.583]])
+    : dial(fx(36), fy(24), 8, state.gauge));
+  const lub = rhombus(46) + L(46, 16.343, 46, 19.657);
   return {
-    w: 124, h: 48, ports: { 1: { x: -60, y: 0, dir: left }, 2: { x: 60, y: 0, dir: right } },
-    svg: box + flow + filter + reg + gauge + lub,
+    w: 124, h: 76, ports: { 1: { x: -60, y: 0, dir: left }, 2: { x: 60, y: 0, dir: right } },
+    svg: frame + flow + filter + reg + gauge + lub,
   };
 }
 
@@ -483,10 +523,24 @@ const gaugeGeometry = (): Geometry => ({
 /**
  * Sfera e sede di un non ritorno (ISO 1219): la sfera è appoggiata dentro la sede a V.
  * dir = 1: passa dal basso verso l'alto (vertice della sede in basso); dir = -1: dall'alto verso il basso.
- * (x, y) è il centro della sfera; il vertice della sede è a y + 8·dir.
+ * (x, y) è il centro della sfera; il vertice della sede è a y + 8,33·dir, così la sfera è tangente ai due bracci.
  */
 const checkElement = (x: number, y: number, dir: 1 | -1 = 1) =>
-  path(`M${x - 10},${y - 5 * dir} L${x},${y + 8 * dir} L${x + 10},${y - 5 * dir}`, "nofill") + circle(x, y, 5, "body");
+  path(`M${x - 10},${y - 5 * dir} L${x},${y + 8.33 * dir} L${x + 10},${y - 5 * dir}`, "nofill") + circle(x, y, 5, "body");
+
+/**
+ * Molla di un non ritorno (ISO 1219-1, 2002V1 in X10700 e X10720): zig-zag a tratti quasi orizzontali, centrato
+ * sull'asse della linea e larghezza ±8, dalla sommità (yTop) fino a poco sopra la sfera (yBottom). La molla sta dal
+ * lato della sfera opposto alla sede e la spinge contro la sede.
+ */
+const checkSpring = (x: number, yTop: number, yBottom: number, n: number, half = 8) => {
+  let d = "";
+  for (let i = 0; i <= n; i++) {
+    const y = +(yTop + ((yBottom - yTop) * i) / n).toFixed(2);
+    d += `${i ? " L" : "M"}${x + (i % 2 ? half : -half)},${y}`;
+  }
+  return path(d, "nofill");
+};
 
 /**
  * Non ritorno (X10690); con la molla (X10700) la molla sta sull'asse della linea, sopra la sfera, e la preme
@@ -498,17 +552,23 @@ const checkGeometry = (spring = false): Geometry => ({
   svg: spring
     // X10700: la linea attraversa tutto il simbolo; la sfera poggia nella sede a V aperta verso l'alto e la
     // molla, a tratti quasi orizzontali attorno alla linea, la preme dall'alto
-    ? line(0, 30, 0, -30) + path("M-9,1.5 L0,10.5 L9,1.5", "nofill") + circle(0, 5, 4, "body") +
-      path("M-8,-19.6 L8,-16 L-8,-12.4 L8,-8.8 L-8,-5.2 L8,-1.6", "nofill")
+    ? line(0, 30, 0, -30) + path("M-9,1.5 L0,10.5 L9,1.5", "nofill") + circle(0, 4.84, 4, "body") +
+      checkSpring(0, -19.6, -1.6, 5)
     : line(0, 30, 0, 6) + checkElement(0, -2) + line(0, -7, 0, -30),
 });
 
 const pilotCheckGeometry = (): Geometry => ({
   w: 64, h: 60,
   ports: { 1: { x: 0, y: 30, dir: down }, 2: { x: 0, y: -30, dir: up }, 21: { x: 30, y: 0, dir: right } },
-  // ISO 1219-1 X10720: corpo (101V1), sede e sfera, molla (2002V1) sulla sfera, pilotaggio tratteggiato (422V1)
-  svg: rect(-14, -14, 28, 30, "box") + line(0, 30, 0, 6) + checkElement(0, -2) + zigzag(-3.5, -5.5, -11, -12, 4, 2.5) +
-    line(0, -7, 0, -30) + line(30, 0, 6, 0, "dash"),
+  // ISO 1219-1 X10720 (disegno come in ISO 1219-3, allegato A): corpo (101V1) attraversato dalla linea; dentro, la
+  // sfera nella sede a V aperta verso 2, tangente ai due bracci, e la molla (2002V1) sull'asse, sopra la sfera, come
+  // nel non ritorno con molla X10700. Il pilotaggio (422V1) sale in diagonale fino alla sfera, che solleva dalla
+  // sede, ed esce dal corpo tratteggiato verso la porta 21.
+  // Proporzioni del disegno di riferimento: casella stretta (larga 0,8 volte l'altezza) centrata sull'asse, così la
+  // linea sporge di 1,5M sopra e sotto; molla lunga nella parte alta, sfera in basso.
+  svg: rect(-12, -15, 24, 30, "box") + line(0, 30, 0, -30) +
+    path("M-8,1 L0,9 L8,1", "nofill") + circle(0, 4.05, 3.5, "body") + checkSpring(0, -13, -1, 5, 6) +
+    line(2.47, 6.52, 8.5, 12.55) + path("M8.5,12.55 H20 V0 H30", "nofill dash"),
 });
 
 function logicGeometry(kind: "or" | "and"): Geometry {
@@ -516,8 +576,8 @@ function logicGeometry(kind: "or" | "and"): Geometry {
   if (kind === "or") {
     // ISO 1219-1 X10740: due sedi (2162V1) e la sfera (2163V1); l'uscita si innesta sulla via interna con il punto
     // di connessione dentro il simbolo (501V2)
-    inner = line(-8.5, 0, 11, 0) + line(0, 0, 0, -9) + circle(0, 0, 2, "fill") +
-      path("M-11,-7 L-18,0 L-11,7", "nofill") + path("M11,-7 L18,0 L11,7", "nofill") + circle(-12.5, 0, 4, "body");
+    inner = line(-8.34, 0, 11, 0) + line(0, 0, 0, -9) + circle(0, 0, 2, "fill") +
+      path("M-11,-7 L-18,0 L-11,7", "nofill") + path("M11,-7 L18,0 L11,7", "nofill") + circle(-12.34, 0, 4, "body");
   } else {
     inner = line(-16, -7, -16, 7) + line(16, -7, 16, 7) + rect(-12, -4, 24, 8, "body") +
       line(-16, 0, -12, 0) + line(12, 0, 16, 0);
@@ -534,8 +594,8 @@ const quickExhaustGeometry = (): Geometry => ({
   ports: { 1: { x: -30, y: 0, dir: left }, 2: { x: 0, y: -30, dir: up }, 3: { x: 0, y: 30, dir: down } },
   svg: rect(-18, -12, 36, 24, "box") + line(-30, 0, -18, 0) + line(0, -12, 0, -30) + line(0, 12, 0, 30) +
     // ISO 1219-1 X10750: vie interne riunite nel punto di connessione (501V2)
-    line(-8.5, 0, 0, 0) + line(0, 0, 0, -12) + line(0, 0, 0, 5) + circle(0, 0, 2, "fill") +
-    path("M-11,-7 L-18,0 L-11,7", "nofill") + circle(-12.5, 0, 4, "body") + path("M-6,5 L0,12 L6,5", "nofill"),
+    line(-8.34, 0, 0, 0) + line(0, 0, 0, -12) + line(0, 0, 0, 5) + circle(0, 0, 2, "fill") +
+    path("M-11,-7 L-18,0 L-11,7", "nofill") + circle(-12.34, 0, 4, "body") + path("M-6,5 L0,12 L6,5", "nofill"),
 });
 
 // --- regolazione -------------------------------------------------------------------
@@ -616,15 +676,47 @@ const sourceGeometry = (): Geometry => ({
   svg: path("M0,-10 L-9,6 L9,6 Z", "body") + line(0, -10, 0, -20),
 });
 
+/**
+ * Silenziatore (ISO 1219-1 2033V1), disegnato come il Rexroth r360 p4 con 1 modulo = 4 px: rettangolo
+ * con i tre denti alternati e la punta verso l'esterno. `y` è il lato alto del rettangolo.
+ */
+const silencerBody = (y: number) =>
+  rect(-8, y, 16, 32) + line(-8, y + 16, 0, y + 16) + line(8, y + 8, 0, y + 8) + line(8, y + 24, 0, y + 24) +
+  path(`M-4,${y + 32} L0,${y + 40} L4,${y + 32}`, "nofill");
+/**
+ * Strozzatore regolabile del silenziatore e dello scarico (Rexroth r360 p1 e p3, 1 modulo = 4 px): i due
+ * archi tra `y` e `y` + 24 e la freccia obliqua della regolazione.
+ */
+const ventThrottle = (y: number) => {
+  const arc = (s: number) =>
+    path(`M${-8.59 * s},${y + 24} C${-2.48 * s},${y + 17.19} ${-2.47 * s},${y + 6.85} ${-8.59 * s},${y}`, "nofill");
+  return arc(1) + arc(-1) + line(-10.32, y + 16.42, 17.68, y + 4.42) + arrowHead(-10.32, y + 16.42, 17.68, y + 4.42, 5);
+};
+
 const silencerGeometry = (): Geometry => ({
-  w: 22, h: 40, ports: { 1: { x: 0, y: -20, dir: up } },
-  svg: line(0, -20, 0, -6) + path("M0,-6 L9,6 L-9,6 Z", "nofill") + rect(-9, 6, 18, 6, "hatch"),
+  w: 22, h: 56, ports: { 1: { x: 0, y: -20, dir: up } },
+  svg: line(0, -20, 0, -12) + silencerBody(-12),
 });
 
-/** Scarico in atmosfera (ISO 1219): triangolo vuoto con la punta verso la linea. */
+/** Silenziatore con strozzatore regolabile (Rexroth r360 p3): un solo apparecchio, cornice tratto-punto. */
+const throttleSilencerGeometry = (): Geometry => ({
+  w: 70, h: 120, ports: { 1: { x: 0, y: -60, dir: up } },
+  svg: line(0, -60, 0, 4) + ventThrottle(-40) + silencerBody(4) + rect(-32, -44, 64, 96, "dashdot"),
+});
+
+/** Scarico con strozzatore regolabile (Rexroth r360 p1): lo strozzatore e il triangolo piccolo dello scarico. */
+const throttleExhaustGeometry = (): Geometry => ({
+  w: 40, h: 80, ports: { 1: { x: 0, y: -40, dir: up } },
+  svg: line(0, -40, 0, 24) + ventThrottle(-20) + path("M-4,24 L4,24 L0,30.93 Z", "nofill"),
+});
+
+/**
+ * Scarico in atmosfera (ISO 1219-1 2174V1), disegnato come il Rexroth r360 p7 con 1 modulo = 4 px: triangolo
+ * equilatero vuoto con la base sulla linea e la punta verso l'esterno.
+ */
 const exhaustGeometry = (): Geometry => ({
-  w: 22, h: 26, ports: { 1: { x: 0, y: -10, dir: up } },
-  svg: line(0, -10, 0, -2) + path("M0,-2 L9,10 L-9,10 Z", "nofill"),
+  w: 22, h: 40, ports: { 1: { x: 0, y: -10, dir: up } },
+  svg: line(0, -10, 0, 6) + path("M-8,6 L8,6 L0,19.86 Z", "nofill"),
 });
 
 /** Punto di connessione: il pallino pieno degli incroci collegati (ISO 1219). */
@@ -853,7 +945,7 @@ function couplingGeometry(comp: ComponentData): Geometry {
     const t = s * tip;
     let svg = path(`M-6,${t + s * 7} L0,${t} L6,${t + s * 7}`, "nofill") + line(0, t, 0, s * face);
     if (withCheck) {
-      const ball = t + s * 4.5;
+      const ball = t + s * 4.61; // sfera tangente ai due lati della punta
       svg += line(0, 30 * s, 0, ball + s * 3) + circle(0, ball, 3, "body");
     } else {
       svg += line(0, 30 * s, 0, t);
@@ -903,7 +995,7 @@ function rollerThrottleGeometry(comp: ComponentData, state?: SymbolState): Geome
   const roller = `<g${state?.active14 ? ` class="active"` : ""} data-side="14">` +
     line(-9, 0, -20, 0) + circle(-25, 0, 5, "nofill") + "</g>";
   const svg = line(0, -30, 0, 30) + throttle + roller + zigzag(9, 0, 24, 0, 5, 4) +
-    (comp.cam_14 ? text(-25, -10, comp.cam_14, "cam-label") : "");
+    (comp.cam_14 ? text(-25, -10, camLabel(comp.cam_14), "cam-label") : "");
   return { w: 70, h: 60, ports: { 1: { x: 0, y: 30, dir: down }, 2: { x: 0, y: -30, dir: up } }, svg };
 }
 
@@ -1134,7 +1226,7 @@ function contactGeometry(comp: ComponentData, state?: SymbolState): Geometry {
   const kind = comp.contact ?? "no";
   const on = !!state?.actuated;
   const cls = on ? "blade active" : "blade";
-  const label = comp.type === "relay_contact" ? comp.relay : comp.type === "limit_switch" ? comp.cam : undefined;
+  const label = comp.type === "relay_contact" ? comp.relay : comp.type === "limit_switch" && comp.cam ? camLabel(comp.cam) : undefined;
   let svg = "", ports: Record<string, PortGeom>;
   if (kind === "co") {
     svg += line(-10, -E, -10, -12) + line(10, -E, 10, -12) + line(10, -12, 4, -12) + line(0, E, 0, 12);
@@ -1192,7 +1284,7 @@ function proximityGeometry(comp: ComponentData, state?: SymbolState): Geometry {
   const svg = line(0, -E, 0, -16) + line(0, 16, 0, E) + line(14, 0, 30, 0) +
     rect(-14, -16, 28, 32, `body coil${on}`) + diamond(0, 0, 9) + line(-4, 0, 4, 0) +
     (comp.sensor_kind === "reed" || !comp.sensor_kind ? "" : line(-4, 4, 4, 4)) +
-    sideText(-14, -20, comp.cam ?? "") ;
+    sideText(-14, -20, comp.cam ? camLabel(comp.cam) : "");
   return { w: 64, h: 2 * E, ports: { BN: eTop(), BU: eBottom(), BK: { x: 30, y: 0, dir: right } }, svg };
 }
 
@@ -1229,6 +1321,8 @@ export function geometry(comp: ComponentData, state?: SymbolState): Geometry {
     case "plug": return plugGeometry();
     case "junction": return junctionGeometry();
     case "exhaust": return exhaustGeometry();
+    case "throttle_silencer": return throttleSilencerGeometry();
+    case "throttle_exhaust": return throttleExhaustGeometry();
     case "pressure_regulator": return regulatorGeometry(comp.gauge_fitted === "yes", state);
     case "flow_control_valve": return flowControlGeometry();
     case "compressor": return compressorGeometry();
@@ -1275,7 +1369,8 @@ export function geometry(comp: ComponentData, state?: SymbolState): Geometry {
     case "air_reservoir": return reservoirGeometry();
     case "air_filter": return filterGeometry(comp.filter_kind);
     case "lubricator": return lubricatorGeometry(comp.lub_drain === "yes");
-    case "frl_unit": return comp.frl_style === "simplified" ? frlSimplifiedGeometry() : frlGeometry(state);
+    case "frl_unit": return comp.frl_style === "simplified" ? frlSimplifiedGeometry()
+      : frlGeometry({ drain: comp.filter_drain, relief: comp.frl_relief }, state);
     case "pressure_gauge": return gaugeGeometry();
     case "check_valve": return checkGeometry(comp.check_spring === "yes");
     case "pilot_check_valve": return pilotCheckGeometry();

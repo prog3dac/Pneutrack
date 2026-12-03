@@ -7,6 +7,7 @@
  * il comportamento in sim/compile.ts.
  */
 import { Quantity, UnitError, type Dimension } from "./units";
+import { parseCam, type Cam } from "./cams";
 import { parseBoxes, waysOf, WAY_PORTS, type BoxItem, type BoxPosition } from "./valveBody";
 
 /** "electric": morsetto di un componente elettrico; le sue linee sono fili, non tubi. */
@@ -57,7 +58,8 @@ export type OptionName =
   | "function" | "actuation_14" | "actuation_12" | "cushioning"
   | "contact" | "operation" | "timer_mode" | "switch_actuation" | "sensor_kind" | "lamp_color"
   | "override" | "magnet" | "gripper_kind" | "coupling" | "coupling_state"
-  | "check_spring" | "rotary_kind" | "motor_kind" | "filter_kind" | "frl_style" | "lub_drain" | "switch_kind"
+  | "check_spring" | "rotary_kind" | "motor_kind" | "filter_kind" | "frl_style" | "filter_drain" | "frl_relief" | "lub_drain"
+  | "switch_kind"
   | "indicator_kind" | "blowoff" | "gauge_fitted" | "single_kind" | "spring_return" | "rodless_kind";
 
 export interface OptionSpec {
@@ -78,7 +80,7 @@ export interface ComponentData {
   function?: string;
   actuation_14?: string;
   actuation_12?: string;
-  /** rullo azionato da un cilindro: "C1+" a fine corsa in uscita, "C1-" in rientro */
+  /** rullo azionato da un cilindro: "C1+" a fine corsa in uscita, "C1-" in rientro, "C1@80 mm" a una quota (vedi cams.ts) */
   cam_14?: string;
   cam_12?: string;
   /** corpo personalizzato: caselle da sinistra (14) a destra (12), "1>4 2>3 x5 | 1>2 4>5 x3" (vedi valveBody.ts) */
@@ -120,6 +122,10 @@ export interface ComponentData {
   filter_kind?: string;
   /** gruppo FRL: "detailed" o "simplified" */
   frl_style?: string;
+  /** gruppo FRL: scarico della condensa del filtro, "manual" o "auto" */
+  filter_drain?: string;
+  /** gruppo FRL: "yes" con il riduttore con scarico (sfoga in atmosfera l'eccesso a valle) */
+  frl_relief?: string;
   /** lubrificatore: "yes" con lo scarico */
   lub_drain?: string;
   /** pressostato: "mechanical", "electronic", "vacuum" (vacuostato) */
@@ -146,7 +152,7 @@ export interface ComponentData {
   drives?: string;
   /** contatto: il relè, temporizzatore o pressostato che lo aziona, "K1" */
   relay?: string;
-  /** finecorsa elettrico o sensore: "C1+" (stelo fuori) o "C1-" (stelo dentro) */
+  /** finecorsa elettrico o sensore: "C1+" (stelo fuori), "C1-" (stelo dentro) o "C1@80 mm" (quota dal fondello) */
   cam?: string;
 }
 
@@ -183,6 +189,8 @@ export interface Component {
   motor_kind?: "reversible" | "one_way";
   filter_kind?: string;
   frl_style?: "detailed" | "simplified";
+  filter_drain?: "manual" | "auto";
+  frl_relief?: "no" | "yes";
   lub_drain?: "no" | "yes";
   switch_kind?: "mechanical" | "electronic" | "vacuum";
   indicator_kind?: "optical" | "digital" | "acoustic";
@@ -213,11 +221,7 @@ export const CUSHIONING_CHOICES: [Cushioning, string][] = [
   ["rod", "Regolabile solo in uscita (testata)"],
 ];
 
-/** Finecorsa: il cilindro `cylinder` a fine corsa in uscita ("+") o in rientro ("-"). */
-export interface Cam {
-  cylinder: string;
-  end: "+" | "-";
-}
+export type { Cam } from "./cams";
 
 /** La pressione su `src` può arrivare su `dst`, al più `cap` (Pa). */
 export interface InternalPath {
@@ -391,16 +395,26 @@ const cushionParams: ParamSpec[] = [
     { group: "sim", simDefault: "30 %", percent: true }),
 ];
 
+/**
+ * Tipi rinominati: il nome vecchio si legge come il nuovo. La «Perdita» (`leak`) della 0.45.0 è diventata il
+ * silenziatore con strozzatore regolabile: stessi parametri (diametro, conduttanza, b), apertura al 100 %.
+ */
+export const LEGACY_TYPES: Record<string, string> = { leak: "throttle_silencer" };
+
 /** Parametro di prima della 0.36: una sola vite per i due ammortizzi. */
 const LEGACY_CUSHION_OPENING = "cushion_opening";
 
 /**
- * Porta un componente scritto con una versione precedente al formato attuale (sul posto): la vite unica
- * dell'ammortizzo `cushion_opening` diventa le due viti `cushion_opening_rod` e `cushion_opening_cap`,
- * con lo stesso valore. Restituisce true se ha cambiato qualcosa.
+ * Porta un componente scritto con una versione precedente al formato attuale (sul posto): i tipi rinominati
+ * ({@link LEGACY_TYPES}) prendono il nome nuovo, e la vite unica dell'ammortizzo `cushion_opening` diventa le
+ * due viti `cushion_opening_rod` e `cushion_opening_cap`, con lo stesso valore. Restituisce true se ha
+ * cambiato qualcosa.
  */
 export function upgradeComponent(raw: ComponentData): boolean {
+  const type = LEGACY_TYPES[raw.type];
+  if (type) raw.type = type;
   const params = raw.params;
+  if (type && (!params || !(LEGACY_CUSHION_OPENING in params))) return true;
   if (!params || !(LEGACY_CUSHION_OPENING in params)) return false;
   const v = params[LEGACY_CUSHION_OPENING]!;
   delete params[LEGACY_CUSHION_OPENING];
@@ -411,8 +425,13 @@ export function upgradeComponent(raw: ComponentData): boolean {
   return true;
 }
 
-/** Il parametro serve con l'ammortizzo scelto (le viti e la lunghezza solo dove c'è l'ammortizzo). */
-export function paramApplies(c: { cushioning?: string }, name: string): boolean {
+/**
+ * Il parametro serve con le scelte del componente: le viti e la lunghezza dell'ammortizzo solo dove c'è
+ * l'ammortizzo; la posizione del sensore solo negli schemi delle versioni precedenti (ora la quota sta nel
+ * riferimento al cilindro, «C1@80 mm», e si imposta nella scheda Sensori e finecorsa del cilindro).
+ */
+export function paramApplies(c: { type?: string; cushioning?: string; params?: Record<string, string> }, name: string): boolean {
+  if (c.type === "proximity_sensor" && name === "position") return !!c.params?.position;
   const cu = c.cushioning ?? "none";
   if (name === "cushion_length") return cu !== "none";
   if (name === "cushion_opening_rod") return cu === "rod" || cu === "both";
@@ -533,14 +552,24 @@ const DEFS: TypeDef[] = [
   },
   {
     type: "frl_unit", label: "Gruppo FRL", category: AIR,
-    doc: "Gruppo filtro, riduttore con manometro e lubrificatore: l'uscita 2 non supera la pressione regolata.",
+    doc: "Gruppo filtro, riduttore con manometro e lubrificatore: l'uscita 2 non supera la pressione regolata. " +
+      "Con il riduttore con scarico, se la pressione a valle supera la taratura l'eccesso esce in atmosfera.",
     params: [p("setpoint", "Pressione regolata", "pressure", { required: true }), SET_MIN, SET_MAX, MAX_P,
              FLOW, conductance("1.5 dm3/(s·bar)"), critical("0.35")],
-    options: [{ name: "frl_style", label: "Simbolo", default: "detailed", choices: [
-      ["detailed", "Dettagliato (filtro, riduttore, manometro, lubrificatore)"], ["simplified", "Semplificato"]] }],
+    options: [
+      { name: "frl_style", label: "Simbolo", default: "detailed", choices: [
+        ["detailed", "Dettagliato (filtro, riduttore, manometro, lubrificatore)"], ["simplified", "Semplificato"]] },
+      { name: "filter_drain", label: "Scarico condensa", default: "manual", choices: [
+        ["manual", "Manuale"], ["auto", "Automatico"]] },
+      { name: "frl_relief", label: "Riduttore", default: "no", choices: [
+        ["no", "Senza scarico"], ["yes", "Con scarico (sfogo in atmosfera)"]] },
+    ],
     defaults: { setpoint: "6 bar", max_pressure: "16 bar", ...REG_RANGE },
     presets: [
-      { label: "Gruppo FRL", options: { frl_style: "detailed" } },
+      { label: "Gruppo FRL, scarico condensa manuale",
+        options: { frl_style: "detailed", filter_drain: "manual", frl_relief: "yes" } },
+      { label: "Gruppo FRL, scarico condensa automatico",
+        options: { frl_style: "detailed", filter_drain: "auto", frl_relief: "yes" } },
       { label: "Gruppo FRL, simbolo semplificato", options: { frl_style: "simplified" } },
     ],
     ports: () => [port("1", "supply"), port("2", "work")],
@@ -591,15 +620,44 @@ const DEFS: TypeDef[] = [
   },
   {
     type: "silencer", label: "Silenziatore", category: AIR,
-    doc: "Silenziatore / scarico in atmosfera.",
-    params: [MAX_P], defaults: {},
+    doc: "Silenziatore sullo scarico in atmosfera (ISO 1219-1 2033V1). Senza portata nominale né conduttanza è " +
+      "uno scarico libero; con uno dei due dati in simulazione è un passaggio ISO 6358 verso l'atmosfera, con la " +
+      "portata nominale presa come nei cataloghi dei silenziatori: a 6 bar con scarico libero (C = Qn / 7,013 bar).",
+    params: [MAX_P, p("flow", "Portata nominale Qn (6 bar, scarico libero)", "flow"),
+             p("conductance", "Conduttanza C", "conductance", { group: "sim", simDefault: "libero" }), critical("0.5")],
+    defaults: {},
     ports: () => [port("1", "exhaust")],
   },
   {
     type: "exhaust", label: "Scarico", category: AIR,
-    doc: "Scarico diretto in atmosfera, senza silenziatore (simbolo ISO 1219: triangolo).",
-    params: [MAX_P], defaults: {},
+    doc: "Scarico diretto in atmosfera, senza silenziatore (ISO 1219-1 2174V1). Senza diametro né conduttanza è " +
+      "uno scarico libero; con uno dei due dati in simulazione è un foro ISO 6358 verso l'atmosfera " +
+      "(C ≈ 0,13 × d² con d in mm).",
+    params: [MAX_P, p("diameter", "Diametro equivalente dell'uscita", "length", { group: "sim", simDefault: "libero" }),
+             p("conductance", "Conduttanza C", "conductance", { group: "sim", simDefault: "libero" }), critical("0.5")],
+    defaults: {},
     ports: () => [port("1", "exhaust")],
+  },
+  {
+    type: "throttle_silencer", label: "Silenziatore con strozzatore regolabile", category: AIR,
+    doc: "Silenziatore con strozzatore regolabile: l'aria esce in atmosfera da uno strozzatore con la vite di " +
+      "regolazione. In simulazione è un foro ISO 6358 con C = C a tutta apertura × apertura; se la conduttanza è " +
+      "vuota la ricava dal diametro (C ≈ 0,13 × d² con d in mm). Il silenziatore a valle si considera libero. " +
+      "Si collega a una linea, anche in pressione (per esempio per simulare una perdita), o a uno scarico.",
+    params: [MAX_P, p("diameter", "Diametro a tutta apertura", "length", { required: true }), OPENING,
+             maxConductance("dal diametro"), critical("0.5")],
+    defaults: { diameter: "1 mm", max_pressure: "10 bar" },
+    ports: () => [port("1", "work")],
+  },
+  {
+    type: "throttle_exhaust", label: "Scarico con strozzatore regolabile", category: AIR,
+    doc: "Scarico in atmosfera con strozzatore regolabile, senza silenziatore. In simulazione è un foro ISO 6358 " +
+      "con C = C a tutta apertura × apertura; se la conduttanza è vuota la ricava dal diametro " +
+      "(C ≈ 0,13 × d² con d in mm).",
+    params: [MAX_P, p("diameter", "Diametro a tutta apertura", "length", { required: true }), OPENING,
+             maxConductance("dal diametro"), critical("0.5")],
+    defaults: { diameter: "1 mm", max_pressure: "10 bar" },
+    ports: () => [port("1", "work")],
   },
   {
     type: "junction", label: "Punto di connessione", category: AIR,
@@ -1280,7 +1338,9 @@ const DEFS: TypeDef[] = [
   },
   {
     type: "limit_switch", label: "Finecorsa elettrico", category: ELECTRIC, domain: "electric",
-    doc: "Microinterruttore a rullo azionato da un cilindro a fine corsa (cam: \"C1+\" stelo fuori, \"C1-\" dentro).",
+    doc: "Microinterruttore a rullo azionato da un cilindro (cam: \"C1+\" stelo tutto fuori, \"C1-\" tutto dentro, " +
+      "\"C1@80 mm\" camma a 80 mm dal fondello; con la leva unidirezionale \"C1+@80 mm\" scatta solo in uscita). " +
+      "Il collegamento si imposta nella scheda Sensori e finecorsa del cilindro.",
     params: [], defaults: {},
     options: [contactOption, { name: "switch_actuation", label: "Azionamento", default: "roller", choices: [
       ["roller", "Rullo"], ["roller_oneway", "Rullo unidirezionale (leva ribaltabile)"]] }],
@@ -1295,8 +1355,10 @@ const DEFS: TypeDef[] = [
   {
     type: "proximity_sensor", label: "Sensore di prossimità", category: ELECTRIC, domain: "electric",
     doc: "Sensore a tre fili, uscita PNP: BN al +, BU al 0V, BK è l'uscita, che va a tensione quando lo stelo è " +
-      "nella posizione indicata (cam: \"C1+\", oppure il parametro posizione).",
-    params: [p("position", "Posizione dal fondello", "length"),
+      "nella posizione indicata (cam: \"C1+\" o \"C1-\" a fine corsa, \"C1@80 mm\" a 80 mm dal fondello; negli schemi " +
+      "delle versioni precedenti anche il parametro posizione). Il collegamento si imposta nella scheda Sensori e " +
+      "finecorsa del cilindro.",
+    params: [p("position", "Posizione dal fondello (versioni precedenti)", "length"),
              p("range", "Campo di rilevamento (±)", "length", { group: "sim", simDefault: "3 mm" })],
     options: [{ name: "sensor_kind", label: "Tipo", default: "reed", choices: [
       ["reed", "Magnetico (reed)"], ["inductive", "Induttivo"], ["capacitive", "Capacitivo"], ["optical", "Ottico"]] }],
@@ -1354,7 +1416,7 @@ export { isCylinder };
 
 /** Valida e converte un componente letto dallo schema. Lancia {@link ParameterError}. */
 export function buildComponent(raw: ComponentData): Component {
-  const def = TYPES.get(raw?.type);
+  const def = TYPES.get(LEGACY_TYPES[raw?.type] ?? raw?.type);
   if (!def) throw new ParameterError(`tipo di componente sconosciuto: ${raw?.type == null ? "None" : `'${raw.type}'`}`);
   const id = raw.id;
   if (!id) throw new ParameterError("ogni componente deve avere un id");
@@ -1405,12 +1467,11 @@ export function buildComponent(raw: ComponentData): Component {
     for (const side of ["14", "12"] as const) {
       const raw_cam = raw[`cam_${side}`];
       if (raw_cam == null || raw_cam === "") continue;
-      const m = CAM_RE.exec(String(raw_cam));
-      if (!m) throw new ParameterError(`${id}: finecorsa '${raw_cam}' non valido (atteso per esempio 'C1+' o 'C1-')`);
+      const cam = camOf(id, raw_cam);
       if (!isMechanical(comp[`actuation_${side}`]) && !isMechanical(comp[`aux_${side}`])) {
         throw new ParameterError(`${id}: il finecorsa ${raw_cam} richiede un comando meccanico sul lato ${side}`);
       }
-      comp[`cam_${side}`] = { cylinder: m[1]!, end: m[2] as "+" | "-" };
+      comp[`cam_${side}`] = cam;
     }
     if (raw.initial != null && raw.initial !== "") {
       if (raw.initial !== "14" && raw.initial !== "12") {
@@ -1434,9 +1495,7 @@ export function buildComponent(raw: ComponentData): Component {
     // il rullo è sul lato 14
     const raw_cam = raw.cam_14;
     if (raw_cam != null && raw_cam !== "") {
-      const m = CAM_RE.exec(String(raw_cam));
-      if (!m) throw new ParameterError(`${id}: finecorsa '${raw_cam}' non valido (atteso per esempio 'C1+' o 'C1-')`);
-      comp.cam_14 = { cylinder: m[1]!, end: m[2] as "+" | "-" };
+      comp.cam_14 = camOf(id, raw_cam);
     }
     if (raw.cam_12) throw new ParameterError(`${id}: il rullo dello strozzatore è sul lato 14 (cam_14)`);
   }
@@ -1546,9 +1605,16 @@ export function profileForce(profile: [number, number][], x: number): number {
 
 const CHOICE_OPTIONS = ["contact", "operation", "timer_mode", "switch_actuation", "sensor_kind", "lamp_color",
   "override", "magnet", "gripper_kind", "coupling", "coupling_state", "check_spring", "rotary_kind", "motor_kind",
-  "filter_kind", "frl_style", "lub_drain", "switch_kind", "indicator_kind", "blowoff",
+  "filter_kind", "frl_style", "filter_drain", "frl_relief", "lub_drain", "switch_kind", "indicator_kind", "blowoff",
   "gauge_fitted", "single_kind", "spring_return", "rodless_kind"] as const;
-const CAM_RE = /^([A-Za-z0-9_-]+)([+-])$/;
+/** Riferimento del finecorsa letto dal file (vedi {@link parseCam}). */
+function camOf(id: string, raw: unknown): Cam {
+  const cam = parseCam(String(raw));
+  if (!cam) {
+    throw new ParameterError(`${id}: finecorsa '${raw}' non valido (atteso per esempio 'C1+', 'C1-' o 'C1@80 mm')`);
+  }
+  return cam;
+}
 
 /** Opzioni e riferimenti per sigla dei componenti elettrici (la loro esistenza la controlla la validazione). */
 function buildElectric(def: TypeDef, raw: ComponentData, comp: Component): void {
@@ -1577,9 +1643,7 @@ function buildElectric(def: TypeDef, raw: ComponentData, comp: Component): void 
       if (!m) throw new ParameterError(`${id}: solenoide '${text}' non valido (atteso valvola e lato, per esempio 'V1.14')`);
       comp.drives = { valve: m[1]!, side: m[2] as "14" | "12" };
     } else if (field === "cam") {
-      const m = CAM_RE.exec(text);
-      if (!m) throw new ParameterError(`${id}: finecorsa '${text}' non valido (atteso per esempio 'C1+' o 'C1-')`);
-      comp.cam = { cylinder: m[1]!, end: m[2] as "+" | "-" };
+      comp.cam = camOf(id, text);
     } else {
       if (!/^[A-Za-z0-9_-]+$/.test(text)) throw new ParameterError(`${id}: sigla del relè '${text}' non valida`);
       comp.relay = text;
@@ -1630,6 +1694,14 @@ export function conductanceOf(c: Component, withOpening = true): number {
   if (withOpening && spec.some((s) => s.name === "opening")) C *= simParam(c, "opening").si;
   return C;
 }
+
+/**
+ * Silenziatore o scarico con la sua resistenza (portata nominale, diametro o conduttanza): in simulazione è un
+ * passaggio verso l'atmosfera e non uno scarico libero, quindi può stare anche su una linea in pressione.
+ */
+export const hasVentResistance = (c: Component): boolean =>
+  (c.type === "silencer" && !!(c.params.flow || c.params.conductance)) ||
+  (c.type === "exhaust" && !!(c.params.diameter || c.params.conductance));
 
 export const internalPaths = (c: Component): InternalPath[] => TYPES.get(c.type)?.paths?.(c) ?? [];
 export const sourcePressures = (c: Component): Record<string, Quantity> => TYPES.get(c.type)?.sources?.(c) ?? {};

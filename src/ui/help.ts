@@ -179,6 +179,25 @@ const TYPE_PARAMS: Record<string, string> = {
   "fixed_orifice.conductance":
     "Conduttanza sonica C (ISO 6358) dell'ugello, se è indicata a catalogo. Se è vuota la simulazione la ricava " +
     "dal diametro del foro.",
+  "silencer.flow":
+    "Portata nominale del silenziatore da catalogo, misurata a 6 bar con lo scarico libero. Con questo dato la " +
+    "simulazione tratta il silenziatore come un passaggio verso l'atmosfera con C = Qn / 7,013 bar (flusso sonico); " +
+    "vuoto (e senza conduttanza) il silenziatore è uno scarico libero, senza resistenza.",
+  "silencer.conductance":
+    "Conduttanza sonica C (ISO 6358) del silenziatore, se è indicata a catalogo: vale al posto della portata " +
+    "nominale. Vuota, e senza portata nominale, il silenziatore è uno scarico libero.",
+  "exhaust.diameter":
+    "Diametro del foro d'uscita, se si vuole che lo scarico freni l'aria: C ≈ 0,13 × d² dm³/(s·bar), d in mm. " +
+    "Vuoto (e senza conduttanza) lo scarico è libero, senza resistenza.",
+  "exhaust.conductance":
+    "Conduttanza sonica C (ISO 6358) dello scarico: vale al posto del diametro. Vuota, e senza diametro, lo " +
+    "scarico è libero.",
+  "throttle_silencer.diameter":
+    "Diametro del foro dello strozzatore tutto aperto. Con 6 bar a monte 0,5 mm fanno uscire circa 13 Nl/min e 1 mm " +
+    "circa 54 (Q ≈ 54 × d² Nl/min, d in mm). Messo su una linea in pressione simula una perdita.",
+  "throttle_exhaust.diameter":
+    "Diametro del foro dello strozzatore tutto aperto. Con 6 bar a monte 0,5 mm fanno uscire circa 13 Nl/min e 1 mm " +
+    "circa 54 (Q ≈ 54 × d² Nl/min, d in mm).",
   "suction_cup.diameter":
     "Diametro della ventosa a contatto con il pezzo. La forza di presa è il vuoto per l'area: con Ø 20 mm e " +
     "0,7 bar di vuoto circa 22 N, da dividere per un fattore di sicurezza.",
@@ -305,6 +324,13 @@ const OPTIONS: Record<string, string> = {
     "Dettagliato: filtro, riduttore con manometro e lubrificatore, racchiusi nella cornice del gruppo. " +
     "Semplificato: una sola casella, utile negli schemi piccoli. Non cambia la simulazione: in tutti e due i " +
     "casi Simula mostra la pressione del manometro, a valle del riduttore.",
+  filter_drain:
+    "Scarico della condensa del filtro del gruppo FRL: manuale (vite o rubinetto sul fondo della tazza) o " +
+    "automatico (a galleggiante). Cambia il simbolo, non la simulazione.",
+  frl_relief:
+    "Riduttore con scarico (detto anche con sfogo o relieving): se la pressione a valle supera la taratura, per " +
+    "esempio quando la si abbassa, l'eccesso esce in atmosfera dal corpo. Senza scarico la pressione a valle " +
+    "resta finché l'aria non viene consumata.",
   lub_drain:
     "Lubrificatore con lo scarico manuale sul fondo della tazza (per scaricare la condensa o l'olio in eccesso).",
   gauge_fitted:
@@ -340,21 +366,17 @@ export const FIELD_HELP: Record<string, string> = {
     "Descrizione libera del componente, per esempio «Pulsante avanti» o «Cilindro di bloccaggio». Compare " +
     "accanto alla sigla sul disegno se nel menu Mostra sono attive le descrizioni.",
   cam:
-    "Cilindro che preme questo comando meccanico a fine corsa: «C1+» quando lo stelo di C1 è tutto fuori, " +
-    "«C1−» quando è tutto dentro. In simulazione la valvola commuta da sola quando il cilindro arriva in " +
-    "posizione. Lascia «a mano» per azionarla con un clic.",
-  drives:
-    "Valvola e lato (14 o 12) il cui solenoide è eccitato da questa bobina. Compaiono solo i lati con un comando " +
-    "elettrico. In simulazione il solenoide segue la bobina e non si comanda più con un clic.",
-  relay:
-    "Relè, temporizzatore o pressostato che commuta questo contatto. Un relè può avere quanti contatti servono, " +
-    "NA, NC o in scambio, sparsi in punti diversi dello schema.",
+    "Cilindro che preme questo comando meccanico: a fine corsa («C1+» stelo tutto fuori, «C1−» tutto dentro) o " +
+    "con una camma a una quota della corsa («C1@80 mm»). In simulazione la valvola commuta da sola quando il " +
+    "cilindro passa di lì. Il collegamento si imposta nella scheda Sensori e finecorsa del cilindro; senza " +
+    "cilindro la valvola si aziona con un clic.",
   "switch-cam":
-    "Cilindro che preme il rullo di questo finecorsa elettrico: «C1+» quando lo stelo è tutto fuori, «C1−» quando " +
-    "è tutto dentro. Senza cilindro il finecorsa si aziona a mano in simulazione.",
+    "Cilindro che preme il rullo di questo finecorsa elettrico, a fine corsa o a una quota della corsa. Si " +
+    "imposta nella scheda Sensori e finecorsa del cilindro. Senza cilindro il finecorsa si aziona a mano in " +
+    "simulazione.",
   "sensor-cam":
-    "Cilindro di cui il sensore rileva il pistone: «C1+» a fine corsa in uscita, «C1−» in rientro. Con il " +
-    "parametro Posizione dal fondello il sensore sta in un punto intermedio della corsa.",
+    "Cilindro di cui il sensore rileva il pistone, a fine corsa o a una quota dal fondello, con il suo campo " +
+    "di rilevamento. Si imposta nella scheda Sensori e finecorsa del cilindro.",
   "catalog-part":
     "Articolo reale da catalogo Festo o SMC. Scegliendolo si compilano insieme i dati della scheda tecnica " +
     "(portata nominale Qn o conduttanza C e b, pressioni, alesaggio, stelo, ammortizzo) e le opzioni del " +
@@ -386,7 +408,7 @@ export const FIELD_HELP: Record<string, string> = {
     "Indice di revisione del disegno (A, B, C… oppure 0, 1, 2…), da aggiornare a ogni modifica rilasciata.",
   "tube-size":
     "Misura del tubo in poliuretano, diametro esterno × interno in mm. «Non specificato» considera la linea senza " +
-    "volume e senza perdite; con un tubo la simulazione conta il volume da riempire e la perdita di carico. " +
+    "volume e senza perdita di carico; con un tubo la simulazione conta il volume da riempire e la perdita di carico. " +
     "«Personalizzato» permette di scrivere i diametri.",
   "tube-outer_diameter":
     "Diametro esterno del tubo, quello del raccordo a innesto (per esempio 6 mm). Serve al disegno e alla " +
@@ -397,6 +419,11 @@ export const FIELD_HELP: Record<string, string> = {
   "tube-length":
     "Lunghezza del tubo tra le due porte, in metri. Determina il volume d'aria da riempire a ogni ciclo e la " +
     "perdita di carico.",
+  "line-leak":
+    "Perdita d'aria dei raccordi della linea, come diametro equivalente del foro verso l'atmosfera (per esempio " +
+    "0,3 mm). In simulazione l'aria esce secondo la ISO 6358, metà per ciascun capo della linea: con 6 bar un foro di " +
+    "0,5 mm perde circa 13 Nl/min, uno di 1 mm circa 54. Vuoto: la linea è a tenuta. Per una perdita in un punto " +
+    "preciso usa il silenziatore con strozzatore regolabile.",
   "tube-scale":
     "Con più linee selezionate moltiplica la lunghezza di ogni tubo, ciascuna dalla sua: 120 % (o ×1,2) le allunga " +
     "di un quinto, 50 % le dimezza. Per dare a tutte la stessa lunghezza scrivila nel campo «Lunghezza».",

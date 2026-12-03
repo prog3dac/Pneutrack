@@ -3,10 +3,79 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
-## 0.39.0 · 2026-12-03
+## 0.47.0 · 2026-12-03
 
 - Nuovo formato di foglio **A4x3** (formato allungato, 297 × 630 mm: A4 triplicato sul lato lungo), accanto ad A4–A0 nell'elenco *Formato* del pannello Foglio. Ha cornice e cartiglio come gli altri, e il PDF esce della stessa misura. Il pulsante «Formato adatto al disegno» lo sceglie quando il disegno è lungo ma basso e non entra in A3 (A4x3 sta tra A3 e A2 per area).
 - I file salvati con i formati precedenti si aprono come prima; un file che usa A4x3 si apre solo da questa versione in poi.
+
+## 0.46.0 · 2026-12-02
+
+- **Silenziatore con strozzatore regolabile** (al posto del componente *Perdita*) e **scarico con strozzatore regolabile**, nuovi: l'aria esce in atmosfera da uno strozzatore con il diametro a tutta apertura e l'apertura, che si regola con il cursore anche durante la simulazione. Messo su una linea in pressione il silenziatore con strozzatore simula una perdita.
+- **Silenziatore e scarico con la loro resistenza.** Il silenziatore accetta la portata nominale di catalogo (a 6 bar con scarico libero) o la conduttanza, lo scarico il diametro dell'uscita o la conduttanza: in simulazione frenano l'aria che esce, per esempio rallentando il cilindro se il silenziatore è piccolo. Senza dati restano scarichi liberi come prima.
+- In simulazione questi componenti mostrano i loro Nl/min accanto alla sigla e nelle *Misure* sotto *Scarichi in atmosfera*. Le *Perdite* contano ora solo le linee con la perdita.
+- **Simboli secondo gli archivi Rexroth r360**: silenziatore come il p4 (ISO 1219-1 2033V1, rettangolo con i denti), scarico come il p7 (triangolo con la base sulla linea), silenziatore con strozzatore come il p3 (cornice tratto-punto), scarico con strozzatore come il p1.
+- Gli schemi salvati prima si aprono senza perdite: la *Perdita* della 0.45.0 diventa un silenziatore con strozzatore con lo stesso diametro, aperto del tutto, e si simula uguale; silenziatori e scarichi hanno la porta nello stesso punto e cambia solo il disegno.
+
+## 0.45.0 · 2026-12-02
+
+- **Perdite d'aria del circuito in simulazione.** Finora il circuito era sempre a tenuta. Ora una perdita si mette in due modi: con il nuovo componente *Perdita* (strozzatore che sfoga nello scarico, da collegare a una linea o a una porta) o con il campo *Perdita d'aria* nel pannello di una linea (raccordi che non tengono). Il dato è il diametro equivalente del foro: con 6 bar 0,5 mm perdono circa 13 Nl/min e 1 mm circa 54. L'aria esce secondo la ISO 6358, come negli ugelli.
+- In simulazione la perdita che soffia pulsa in arancione sullo schema e il componente mostra i suoi Nl/min. Tra le *Misure*: *Perdite* (portata, aria persa e quota dell'aria consumata), una riga per ogni perdita e il *Consumo a riposo*, la portata dalle alimentazioni con i cilindri fermi, che a impianto a tenuta va a zero.
+- Il consumo dei cicli non conta più dall'inizio quando ci sono perdite: il ciclo parte quando si ferma la portata al netto delle perdite.
+- Le perdite interne dei componenti (guarnizioni, valvole) non sono simulate.
+- Gli schemi salvati prima si aprono e si simulano come prima: senza perdite il circuito resta a tenuta.
+
+## 0.44.0 · 2026-12-02
+
+- **Punto di connessione trascinato su una linea.** Un punto di connessione già sul foglio (per esempio lasciato nel vuoto dalla palette) si può trascinare sopra una linea: al rilascio la linea si divide in due e lo incorpora, e le linee già collegate al punto restano. Un messaggio lo conferma; *Ctrl+Z* annulla. Vale anche per i punti dei fili elettrici, solo su fili.
+- Il formato del file non cambia: gli schemi salvati prima si aprono uguali.
+
+## 0.43.0 · 2026-12-02
+
+- **Menu del tasto destro.** Il clic destro su un componente, una linea, un'annotazione, un blocco o sul foglio vuoto seleziona l'oggetto e apre i suoi comandi accanto al puntatore: dati e configuratori, ruota, specchia, appunti, elimina; per le linee *Partenza* e *Arrivo* di lato, raddrizza e togli le pieghe; per più oggetti *Allinea ▸*. Si apre anche con il tasto *Menu* o *Maiusc+F10* e si usa con frecce, *Invio* ed *Esc*. In simulazione offre solo le regolazioni e la vista.
+- Comandi che contano il punto del clic: *Aggiungi punto di connessione qui* spezza la linea dove si è cliccato, *Incolla qui* incolla nel punto del clic sul foglio.
+- Comandi nuovi: *Raddrizza le linee collegate* (componenti e blocchi), raddrizza e togli le pieghe su più linee insieme, *Porta in primo piano* / *Porta sullo sfondo* per le annotazioni.
+- Il formato del file non cambia: gli schemi salvati prima si aprono uguali.
+
+## 0.42.0 · 2026-12-02
+
+- **Tratti iniziale e finale delle linee anche di lato.** Ogni capo di una linea può proseguire il tratto del simbolo (come prima) o uscire perpendicolare alla porta, in orizzontale o in verticale. Mentre si traccia la linea *X* cambia il capo di partenza o, sopra la porta d'arrivo, quello d'arrivo; con la linea selezionata *X* cambia il capo più vicino al puntatore e il pannello ha i comandi *Partenza ↕/↔* e *Arrivo ↕/↔*. La scelta segue la porta quando si ruota o si specchia il componente.
+- Corretto: nelle valvole a due posizioni con il ritorno sul lato 14 (molla o molla pneumatica) e il pilotaggio sul 12, a riposo la porta 12 stava dentro il corpo valvola e la linea collegata entrava nella casella. Ora la porta è sul comando pilota. Allo stesso modo le porte del pilotaggio esterno (molla pneumatica o elettropilota con alimentazione esterna) stanno sotto il comando, e la linea non fa più l'angolo sulla porta. L'ingombro della valvola (selezione, allineamento) comprende il corpo spostato.
+- Gli schemi salvati prima si aprono senza perdite: le linee sono disegnate come prima. Fanno eccezione solo le valvole dei casi corretti qui sopra: la loro porta pilota si sposta sul comando e la linea collegata la segue. La simulazione non cambia.
+
+## 0.41.1 · 2026-12-01
+
+- **Gruppo FRL ricalcato sui disegni Festo originali** (DXF 00991549 e 00991509), con le stesse proporzioni: cornice, filtro, riduttore, manometro e lubrificatore sono nelle posizioni del disegno originale. Il riduttore con scarico ha la freccia a due punte e il triangolo dello sfogo sul corpo; il pilotaggio esce dall'uscita e passa sotto il corpo; il manometro ha la lancetta con la punta.
+- Scarico automatico della condensa disegnato come nel 00991509, con la V dentro il separatore (prima un galleggiante); con lo scarico manuale il separatore è il tratto corto sul vertice basso, come nel 00991549.
+- Le porte restano nella stessa posizione e le opzioni non cambiano: gli schemi salvati prima si aprono come prima.
+
+## 0.41.0 · 2026-12-01
+
+- **Gruppo FRL ridisegnato** secondo la ISO 1219, prendendo come riferimento i gruppi Festo 00991549 e 00991509: il filtro ha il separatore e lo scarico della condensa che esce dalla cornice, il riduttore ha la molla regolabile sopra e il pilotaggio interno dall'uscita sotto, il manometro è collegato all'uscita del riduttore con il punto di giunzione (prima era staccato dalla linea).
+- Due nuove opzioni del gruppo FRL: *Scarico condensa* manuale o automatico (galleggiante) e *Riduttore* senza o con scarico. Con lo scarico il simbolo ha la freccia verso il triangolo dello sfogo e in simulazione la pressione a valle oltre la taratura esce in atmosfera, come nel riduttore con scarico.
+- Nella palette i gruppi FRL sono ora due, «scarico condensa manuale» e «scarico condensa automatico», tutti e due con il riduttore con scarico, più il simbolo semplificato.
+- Gli schemi salvati prima si aprono senza perdite: le porte restano nella stessa posizione, il filtro ha lo scarico manuale e il riduttore resta senza scarico, quindi la simulazione non cambia. Il simbolo dettagliato è più alto di prima (manometro e scarico).
+
+## 0.40.0 · 2026-11-30
+
+- **Collegamento diretto tra componenti**, senza linea in mezzo: spostando un componente finché una sua porta tocca quella di un altro (stesso punto, porte rivolte una verso l'altra) le due porte si collegano da sole, come una valvola montata sul cilindro, uno strozzatore avvitato nella porta o un silenziatore sullo scarico. Funziona trascinando, con le frecce, ruotando, specchiando, allineando, inserendo e incollando; un messaggio dice che cosa si è collegato e *Ctrl+Z* annulla tutto in un passo.
+- Il collegamento diretto non disegna linee (quindi nulla nel PDF e nel DXF) e in simulazione è un collegamento ideale: le due porte sono lo stesso nodo, senza tubo né volume in più. Nel pannello del componente la porta dice «diretta su C1.A»; con un clic accanto al punto di contatto si seleziona e *Canc* lo toglie. Allontanando i componenti il collegamento resta e torna una linea normale.
+- Nel file è un collegamento normale: gli schemi salvati prima si aprono uguali, e quelli nuovi si aprono anche nelle versioni precedenti.
+
+## 0.39.0 · 2026-11-28
+
+- Nuova scheda **Sensori e finecorsa** nella finestra del cilindro: una tabella con gli elementi dello schema che il cilindro aziona (finecorsa elettrici, sensori di prossimità, valvole a rullo, a tastatore o a leva unidirezionale, strozzatori a rullo), la quota a cui intervengono (fine corsa in rientro, in uscita o una quota in mm dal fondello, con la percentuale della corsa), il verso della leva unidirezionale e il campo di rilevamento dei sensori. Un righello mostra le quote sulla corsa e una quota oltre la corsa si segna in rosso. *Applica* aggiorna cilindro ed elementi in un solo passo di annulla.
+- Nelle opzioni di sensori, finecorsa e valvole a rullo il menu del cilindro è sostituito da una riga che dice chi li aziona e dove («C1 a 80 mm dal fondello (40 %)»), con *Modifica nel cilindro…*; un elemento libero ha *Collega a un cilindro…*. Il pannello del cilindro dice quanti elementi aziona.
+- Finecorsa elettrici e valvole a rullo anche a metà corsa: nel file `C1@80 mm` (la camma preme il rullo entro ±2 mm dalla quota), `C1+@80 mm` / `C1-@80 mm` per la leva unidirezionale che scatta solo in uscita o in rientro. La sigla accanto al simbolo mostra la quota («C1@80»). I sensori di prossimità usano lo stesso riferimento; quelli salvati con il parametro *Posizione dal fondello* si aprono e funzionano come prima, e passano al nuovo riferimento quando li si modifica nella scheda.
+- Corretto: incollando un frammento con il cilindro, i finecorsa elettrici e i sensori restavano collegati al cilindro originale (le valvole a rullo no). Ora seguono la copia.
+- Gli schemi salvati con le versioni precedenti si aprono senza modifiche. Uno schema con le quote intermedie non si apre nelle versioni precedenti.
+
+## 0.38.2 · 2026-11-28
+
+- Simbolo della non ritorno pilotata: la casella è centrata sulla linea, che ora sporge della stessa lunghezza sopra e sotto (prima sotto era molto più lunga). La sfera sta nella parte bassa della casella e il pilotaggio, come nel disegno della ISO 1219-3, sale in diagonale alla sfera ed esce tratteggiato verso la porta 21. Porte e simulazione non cambiano.
+
+## 0.38.1 · 2026-11-28
+
+- Simbolo della non ritorno pilotata (NRP) corretto secondo la ISO 1219-1 (X10720), con il disegno degli esempi della ISO 1219-3: la molla è uno zig-zag centrato sull'asse della linea che occupa la parte alta del corpo, sopra la sfera; prima era un piccolo ricciolo in alto a sinistra. Il pilotaggio tratteggiato ora entra nel corpo e arriva in diagonale alla sfera, che solleva dalla sede. In tutti i simboli con non ritorno (non ritorno, con molla, pilotata, doppia pilotata, strozzatore unidirezionale, innesto rapido, OR e scarico rapido) la sfera è tangente ai due lati della sede. Porte, dimensioni e simulazione non cambiano: gli schemi salvati si aprono come prima.
 
 ## 0.38.0 · 2026-11-28
 

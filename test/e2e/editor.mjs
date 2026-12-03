@@ -107,8 +107,8 @@ await page.click("#view-filter summary");
 
 // 1. palette completa, a gruppi, con ricerca
 const types = await page.locator(".palette-item[data-type]").evaluateAll((els) => els.map((e) => e.dataset.type));
-assert.equal(new Set(types).size, 72, `tipi in palette: ${[...new Set(types)]}`);
-assert.ok(types.length >= 72, "valvole già configurate");
+assert.equal(new Set(types).size, 74, `tipi in palette: ${[...new Set(types)]}`);
+assert.ok(types.length >= 74, "valvole già configurate");
 await page.fill("#palette-search", "non ritorno");
 const visible = () => page.locator(".palette-item[data-type]:visible").evaluateAll((els) => els.map((e) => e.textContent.trim()));
 assert.deepEqual(await visible(), ["Innesto rapido con non ritorno, innestato", "Innesto rapido con non ritorno, staccato",
@@ -187,6 +187,39 @@ s = await state();
 assert.deepEqual(s.doc.connections[1].tube, { outer_diameter: "6 mm", inner_diameter: "4 mm", length: "2 m" });
 assert.match(await page.textContent("#properties .tube-info"), /Volume 25 cm³/);
 assert.equal(s.analysis.errors, 0);
+
+// tratto finale di lato: dal pannello della linea, e di nuovo sulla retta della porta
+const hitPts = async (i) => (await page.getAttribute(`[data-connection="${i}"] .hit`, "points")).split(" ").map((p) => p.split(",").map(Number));
+assert.match(await page.textContent('[data-block-act="side-to"]'), /Arrivo: ↕ verticale/);
+await page.click('[data-block-act="side-to"]');
+await settled();
+assert.equal((await state()).doc.connections[1].sideTo, true, "arrivo di lato salvato");
+let wp = await hitPts(1);
+assert.equal(wp.at(-1)[1], wp.at(-2)[1], "ultimo tratto orizzontale");
+assert.match(await page.textContent('[data-block-act="side-to"]'), /Arrivo: ↔ orizzontale/);
+await page.click('[data-block-act="side-to"]');
+await settled();
+assert.equal((await state()).doc.connections[1].sideTo, undefined, "di nuovo sulla retta della porta");
+wp = await hitPts(1);
+assert.equal(wp.at(-1)[0], wp.at(-2)[0], "ultimo tratto verticale");
+// X mentre si traccia: la linea parte di lato; Ctrl+Z la toglie
+{
+  const p = await portCenter("V1.3"), q = await portCenter("P1.1");
+  await page.mouse.move(p.x, p.y);
+  await page.mouse.down();
+  await page.mouse.move((p.x + q.x) / 2, (p.y + q.y) / 2, { steps: 4 });
+  await page.keyboard.press("x");
+  await page.mouse.move(q.x, q.y, { steps: 4 });
+  await page.mouse.up();
+  await settled();
+  const c = (await state()).doc.connections.at(-1);
+  assert.deepEqual([c.from, c.to, c.sideFrom, c.sideTo], ["V1.3", "P1.1", true, undefined], "partenza di lato con X");
+  await page.keyboard.press("Control+z");
+  await settled();
+  assert.equal((await state()).doc.connections.length, 2);
+  await page.mouse.click(...(await lineMid(1)));
+  await page.waitForSelector('#properties select[name="tube-size"]');
+}
 
 // trascinando la linea nasce una piega; doppio clic sul punto la toglie
 const [mx, my] = await lineMid(1);
@@ -750,6 +783,34 @@ assert.equal(s.doc.components.filter((c) => c.type === "junction").length, 1);
 assert.equal(s.doc.connections.length, nConn + 2);
 assert.equal(s.doc.components.length, nComp + 2);
 if (shots) await page.screenshot({ path: `${shots}/15-junction.png` });
+// un punto rilasciato nel vuoto e poi trascinato su una linea: la linea si divide e lo incorpora
+const nLines15 = s.doc.connections.length;
+await dropFromPalette("junction", 100, 100);
+await settled();
+s = await state();
+const free = s.doc.components.at(-1);
+assert.equal(free.type, "junction");
+assert.equal(s.doc.connections.length, nLines15, "rilasciato nel vuoto: nessuna linea divisa");
+const fref = `${free.id}.1`;
+const onto = await linePoint(null);
+const fb = await page.locator(`.junction-grab[data-component="${free.id}"]`).boundingBox();
+await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2); await page.mouse.down();
+await page.mouse.move((fb.x + onto.x) / 2, (fb.y + onto.y) / 2, { steps: 4 });
+await page.mouse.move(onto.x, onto.y, { steps: 4 });
+await page.mouse.up();
+await settled();
+s = await state();
+assert.equal(s.doc.connections.length, nLines15 + 1, "la linea è divisa in due");
+assert.equal(s.doc.connections.filter((c) => c.from === fref || c.to === fref).length, 2);
+assert.ok(!s.doc.connections.some((c) => c.from === onto.from && c.to === onto.to), "la linea intera non c'è più");
+if (shots) await page.screenshot({ path: `${shots}/15-junction-join.png` });
+// Ctrl+Z: torna la linea intera, poi via il punto libero
+await page.keyboard.press("Control+z");
+await page.keyboard.press("Control+z");
+await settled();
+s = await state();
+assert.equal(s.doc.connections.length, nLines15);
+assert.equal(s.doc.components.length, nComp + 2);
 
 // 16. selezione a riquadro trascinando sul vuoto; copia, taglia, incolla
 s = await state();
@@ -948,6 +1009,71 @@ assert.equal(await page.evaluate(() => window.pneutrack.sim.valvePosition("RB1")
 await page.click('[data-act="mode-draw"]');
 await page.waitForFunction(() => document.body.dataset.sim !== "on");
 
+// 11b. scheda «Sensori e finecorsa» del cilindro: collega dall'elemento, quote intermedie, oltre la corsa, scollega
+await page.evaluate(() => window.pneutrack.loadDoc({
+  name: "Sensori e finecorsa",
+  components: [
+    { id: "C1", type: "double_acting_cylinder", params: { bore: "32 mm", stroke: "100 mm" }, magnet: "yes" },
+    { id: "S1", type: "directional_valve", function: "3/2", actuation_14: "mechanical", actuation_12: "spring", cam_14: "C1-" },
+    { id: "B1", type: "proximity_sensor", cam: "C1+", params: { position: "80 mm" } },
+    { id: "S2", type: "limit_switch", contact: "no", switch_actuation: "roller_oneway" },
+  ],
+  connections: [],
+  layout: { C1: { x: 300, y: 0, rot: 0 }, S1: { x: 120, y: 160, rot: 0 }, B1: { x: 320, y: 180, rot: 0 }, S2: { x: 480, y: 180, rot: 0 } },
+}));
+await settled();
+{
+  const CD = ".vc-dialog";
+  const comp = (id) => page.evaluate((id) => window.pneutrack.doc.components.find((c) => c.id === id), id);
+  // dal finecorsa non collegato: «Collega a un cilindro…» apre la scheda del cilindro con la riga già aggiunta
+  await openProps("S2");
+  assert.match(await page.textContent(`${D} .cam-link`), /nessun cilindro/);
+  await page.selectOption(`${D} select[name="link-S2"]`, "C1");
+  await page.waitForSelector(`${CD} .cc-links:not([hidden]) tr[data-key="S2"]`);
+  assert.equal(await page.locator(`${CD} .cc-ltable tbody tr[data-key]`).count(), 3, "S1, B1 e la riga nuova");
+  await page.selectOption(`${CD} tr[data-key="S2"] .cc-quota select`, "at");
+  await page.fill(`${CD} tr[data-key="S2"] .cc-quota input`, "40");
+  await page.keyboard.press("Tab");
+  await page.selectOption(`${CD} tr[data-key="S2"] select[aria-label^="Verso"]`, "+");
+  await page.click(`${CD} .vc-footer .primary`);
+  await page.waitForSelector(CD, { state: "detached" });
+  // la finestra delle proprietà si ridisegna subito dopo
+  await page.waitForFunction((sel) => /C1 a 40 mm dal fondello \(40 %\), solo in uscita/.test(document.querySelector(sel)?.textContent ?? ""),
+    `${D} .cam-link`);
+  await okProps();
+  assert.equal((await comp("S2")).cam, "C1+@40 mm");
+  assert.equal(await page.locator('[data-component="S2"] .cam-label').textContent(), "C1+@40");
+
+  // dal cilindro: il sensore delle versioni precedenti mostra la sua quota, la quota oltre la corsa si segnala
+  await openProps("C1");
+  assert.match(await page.textContent(`${D} .valve-config`), /aziona 3 elementi/);
+  await page.click(`${D} button:has-text("Configura cilindro…")`);
+  await page.waitForSelector(CD);
+  await page.click(`${CD} .cc-tab[data-tab="links"]`);
+  assert.equal(await page.inputValue(`${CD} tr[data-key="B1"] .cc-quota input`), "80");
+  await page.selectOption(`${CD} tr[data-key="S1.14"] .cc-quota select`, "at");
+  await page.fill(`${CD} tr[data-key="S1.14"] .cc-quota input`, "120");
+  await page.keyboard.press("Tab");
+  assert.match(await page.textContent(`${CD} .cc-problem`), /S1\.14: la quota 120 mm è oltre la corsa/);
+  await page.fill(`${CD} tr[data-key="S1.14"] .cc-quota input`, "60");
+  await page.keyboard.press("Tab");
+  assert.equal(await page.locator(`${CD} .cc-problem`).count(), 0);
+  await page.click(`${CD} tr[data-key="B1"] button[aria-label="Scollega B1"]`);
+  if (shots) await page.screenshot({ path: `${shots}/sensori-finecorsa.png` });
+  await page.click(`${CD} .vc-footer .primary`);
+  await page.waitForSelector(CD, { state: "detached" });
+  await okProps();
+  assert.equal((await comp("S1")).cam_14, "C1@60 mm");
+  const b1 = await comp("B1");
+  assert.equal(b1.cam, undefined, "B1 scollegato");
+  assert.equal(b1.params?.position, undefined, "la posizione delle versioni precedenti non resta orfana");
+  // un solo passo di annulla riporta cilindro ed elementi
+  await page.keyboard.press("Control+z");
+  await settled();
+  assert.equal((await comp("S1")).cam_14, "C1-");
+  assert.deepEqual([(await comp("B1")).cam, (await comp("B1")).params.position], ["C1+", "80 mm"]);
+}
+
 // 12. più fogli: schede, rimandi tra fogli, copia/incolla, annulla/ripeti, simulazione ed export
 await page.evaluate(() => window.pneutrack.loadDoc({
   name: "Due fogli",
@@ -1093,6 +1219,244 @@ await menuAct("bom");
 assert.match(await page.textContent("#bom-table"), /fg\. 2: C1/);
 await page.keyboard.press("Escape");
 if (shots) await page.screenshot({ path: `${shots}/fogli.png` });
+
+// 13. collegamento diretto: porte messe a contatto, senza linea
+await page.evaluate(() => window.pneutrack.loadDoc({
+  name: "Diretto",
+  components: [
+    { id: "P", type: "pressure_source", params: { pressure: "6 bar" } },
+    { id: "M", type: "pressure_gauge" },
+  ],
+  connections: [],
+  layout: { P: { x: 0, y: 0, rot: 0 }, M: { x: 100, y: -100, rot: 0 } },
+}));
+await settled();
+{
+  const conns = async () => (await state()).doc.connections;
+  // trascinando il manometro con il mouse finché la sua porta tocca quella dell'alimentazione
+  const p1 = await portCenter("P.1"), m1 = await portCenter("M.1");
+  const halo = await page.locator('[data-component="M"] .halo').boundingBox();
+  const sx = halo.x + halo.width / 2, sy = halo.y + halo.height / 2;
+  await page.mouse.move(sx, sy);
+  await page.mouse.down();
+  await page.mouse.move(sx + (p1.x - m1.x) / 2, sy + (p1.y - m1.y) / 2, { steps: 4 });
+  await page.mouse.move(sx + p1.x - m1.x, sy + p1.y - m1.y, { steps: 4 });
+  await page.mouse.up();
+  await settled();
+  assert.deepEqual((await state()).doc.layout.M, { x: 0, y: -40, rot: 0 }, "manometro sopra l'alimentazione");
+  assert.deepEqual(await conns(), [{ from: "P.1", to: "M.1" }], "porte a contatto collegate");
+  assert.match(await page.textContent("#toast"), /Collegamento diretto: P\.1 — M\.1/);
+  assert.equal(await page.locator(".line.direct").count(), 1, "collegamento diretto disegnato senza linea");
+  assert.equal(await page.locator(".line.direct .stroke").count(), 0);
+  assert.equal((await state()).analysis.pressures["M.1"]?.bar, 6, "il manometro legge l'alimentazione");
+  // un solo passo di annulla toglie spostamento e collegamento
+  await page.keyboard.press("Control+z");
+  await settled();
+  assert.deepEqual(await conns(), []);
+  assert.deepEqual((await state()).doc.layout.M, { x: 100, y: -100, rot: 0 });
+  // con le frecce: arrivando a contatto si collega
+  await page.click('[data-component="M"] .halo', { force: true });
+  for (const k of ["Shift+ArrowLeft", "Shift+ArrowLeft", "Shift+ArrowDown", "ArrowDown"]) await page.keyboard.press(k);
+  await settled();
+  assert.deepEqual(await conns(), [{ from: "P.1", to: "M.1" }], "collegamento con le frecce");
+  // selezionato dal tratto trasversale, il pannello lo descrive e non propone il tubo
+  const hit = await page.locator(".line.direct .hit").boundingBox();
+  await page.mouse.click(hit.x + 300, hit.y + 200); // un clic sul vuoto: si esce dall'uso da tastiera
+  // a un capo del tratto, fuori dal cerchio della porta
+  await page.mouse.click(hit.x + hit.width * 0.18, hit.y + hit.height / 2);
+  assert.match(await page.textContent("#properties"), /Collegamento diretto/);
+  assert.equal(await page.locator('#properties select[name="tube-size"]').count(), 0, "niente tubo");
+  // allontanando il manometro il collegamento resta e torna una linea
+  await page.click('[data-component="M"] .halo', { force: true });
+  await page.keyboard.press("Shift+ArrowRight");
+  await settled();
+  assert.deepEqual(await conns(), [{ from: "P.1", to: "M.1" }], "il collegamento resta");
+  assert.equal(await page.locator(".line.direct").count(), 0);
+  assert.equal(await page.locator("[data-connection] .stroke").count(), 1, "ora è una linea");
+}
+
+// 14. menu del tasto destro: comandi dell'oggetto sotto il puntatore
+await page.evaluate(() => window.pneutrack.loadDoc({
+  name: "Menu",
+  components: [
+    { id: "P", type: "pressure_source", params: { pressure: "6 bar" } },
+    { id: "M", type: "pressure_gauge" },
+  ],
+  connections: [{ from: "P.1", to: "M.1" }],
+  layout: { P: { x: 0, y: 0, rot: 0 }, M: { x: 300, y: -200, rot: 0 } },
+  annotations: [
+    { id: "A1", kind: "rect", x: -200, y: 100, w: 100, h: 60 },
+    { id: "A2", kind: "rect", x: 100, y: 100, w: 100, h: 60 },
+  ],
+}));
+await settled();
+{
+  const menu = "#ctx-menu";
+  const item = (act) => page.locator(`${menu} [data-ctx="${act}"]`);
+  // centro del simbolo letto in un colpo solo: in simulazione il disegno si rifà a ogni fotogramma
+  const haloAt = (id) => page.evaluate((id) => {
+    const b = document.querySelector(`[data-component="${id}"] .halo`).getBoundingClientRect();
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  }, id);
+  // su un componente: lo seleziona e propone i suoi comandi; Ruota passa dalla stessa funzione del tasto R
+  let m = await haloAt("M");
+  await page.mouse.click(m.x, m.y, { button: "right" });
+  assert.equal(await page.isVisible(menu), true, "menu aperto");
+  assert.deepEqual(await page.evaluate(() => window.pneutrack.selection), { kind: "component", id: "M" });
+  assert.equal(await item("props").count(), 1);
+  assert.equal(await item("configure-valve").count(), 0, "niente configuratore per il manometro");
+  await item("rotate").click();
+  assert.equal(await page.isHidden(menu), true, "scelto il comando il menu si chiude");
+  assert.equal((await state()).doc.layout.M.rot, 1, "ruotato dal menu");
+  await page.keyboard.press("Control+z");
+  await settled();
+  assert.equal((await state()).doc.layout.M.rot, 0);
+
+  // da tastiera: Maiusc+F10 sulla selezione, frecce e Invio; i tasti non arrivano alle scorciatoie del foglio
+  await page.keyboard.press("Shift+F10");
+  assert.equal(await page.isVisible(menu), true, "menu da tastiera");
+  await page.keyboard.press("ArrowDown"); // da «Dati del componente…» a «Ruota»
+  await page.keyboard.press("Enter");
+  await settled();
+  assert.equal((await state()).doc.layout.M.rot, 1, "Invio sulla voce Ruota");
+  await page.keyboard.press("Shift+F10");
+  await page.keyboard.press("Delete"); // dentro il menu Canc non elimina
+  await page.keyboard.press("Escape");
+  assert.equal(await page.isHidden(menu), true, "Esc chiude");
+  assert.equal((await state()).doc.components.length, 2, "Canc nel menu non ha eliminato");
+  await page.keyboard.press("Control+z");
+  await settled();
+
+  // su una linea: punto di connessione nel punto del clic, non a metà del tratto più lungo
+  const hit = await page.locator('[data-connection="0"] .hit').first().boundingBox();
+  // tratto orizzontale in alto o verticale: si clicca su un punto qualsiasi della polilinea
+  const pt = await page.evaluate(() => {
+    const pl = document.querySelector('[data-connection="0"] .hit');
+    const svgEl = pl.ownerSVGElement;
+    // il tratto più lungo, a un terzo (lontano dalle porte e dal centro, dove il pannello lo metterebbe)
+    let p = pl.points.getItem(0), q = pl.points.getItem(1);
+    for (let i = 1; i + 1 < pl.points.numberOfItems; i++) {
+      const a = pl.points.getItem(i), b = pl.points.getItem(i + 1);
+      if (Math.abs(b.x - a.x) + Math.abs(b.y - a.y) > Math.abs(q.x - p.x) + Math.abs(q.y - p.y)) { p = a; q = b; }
+    }
+    const k = 0.3, w = { x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k };
+    const r = svgEl.createSVGPoint(); r.x = w.x; r.y = w.y;
+    const s = r.matrixTransform(pl.getScreenCTM());
+    return { x: s.x, y: s.y, wx: w.x, wy: w.y };
+  });
+  assert.ok(hit, "linea disegnata");
+  await page.mouse.click(pt.x, pt.y, { button: "right" });
+  assert.deepEqual(await page.evaluate(() => window.pneutrack.selection), { kind: "connection", index: 0 });
+  assert.equal(await item("side-from").count(), 1, "partenza della linea");
+  await item("split-here").click();
+  await settled();
+  {
+    const st = await state();
+    const j = st.doc.components.find((c) => c.type === "junction");
+    assert.ok(j, "punto di connessione aggiunto");
+    const l = st.doc.layout[j.id];
+    assert.ok(Math.abs(l.x - pt.wx) <= 20 && Math.abs(l.y - pt.wy) <= 20, `nel punto del clic (${l.x},${l.y} ~ ${pt.wx},${pt.wy})`);
+    assert.equal(st.doc.connections.length, 2, "la linea è spezzata in due");
+  }
+  await page.keyboard.press("Control+z");
+  await settled();
+
+  // copia dal menu del componente, incolla qui dal menu del foglio vuoto
+  m = await haloAt("M");
+  await page.mouse.click(m.x, m.y, { button: "right" });
+  await item("copy").click();
+  const stage = await page.locator("#canvas").boundingBox();
+  await page.mouse.click(stage.x + stage.width * 0.8, stage.y + stage.height * 0.8, { button: "right" });
+  assert.equal(await page.evaluate(() => window.pneutrack.selection), null, "clic destro sul vuoto: niente selezione");
+  assert.equal(await item("paste-here").isDisabled(), false);
+  await item("paste-here").click();
+  await settled();
+  {
+    const st = await state();
+    assert.equal(st.doc.components.length, 3, "incollato");
+    const pasted = st.doc.components.find((c) => !["P", "M"].includes(c.id));
+    const l = st.doc.layout[pasted.id];
+    assert.ok(l.x > 300 || l.y > -200, "nel punto del clic, non sopra l'originale");
+  }
+  await page.keyboard.press("Control+z");
+  await settled();
+
+  // annotazione: porta in primo piano (ordine nell'elenco), un solo passo di annulla
+  const a1 = await page.locator('[data-ann="A1"] .ann-hit').boundingBox();
+  await page.mouse.click(a1.x + 1, a1.y + a1.height / 2, { button: "right" });
+  assert.deepEqual(await page.evaluate(() => window.pneutrack.selection), { kind: "annotation", id: "A1" });
+  assert.equal(await item("front").isDisabled(), false);
+  assert.equal(await item("back").isDisabled(), true, "già sullo sfondo");
+  await item("front").click();
+  assert.deepEqual((await state()).doc.annotations.map((a) => a.id), ["A2", "A1"]);
+  await page.keyboard.press("Control+z");
+  assert.deepEqual((await state()).doc.annotations.map((a) => a.id), ["A1", "A2"]);
+
+  // più componenti: Allinea in un sottomenu
+  await page.keyboard.press("Control+a");
+  await settled();
+  m = await haloAt("P"); // il pannello laterale della selezione multipla può coprire M
+  await page.mouse.click(m.x, m.y, { button: "right" });
+  assert.equal((await page.evaluate(() => window.pneutrack.selection)).kind, "multi", "la selezione resta");
+  await page.hover(`${menu} .ctx-open-sub`);
+  await item("align-center-y").click();
+  await settled();
+  {
+    const st = await state();
+    assert.equal(st.doc.layout.P.y, st.doc.layout.M.y, "centri sulla stessa orizzontale");
+  }
+  await page.keyboard.press("Control+z");
+  await settled();
+
+  // in simulazione: niente comandi che modificano lo schema
+  await page.evaluate(() => window.pneutrack.startSim());
+  await page.waitForTimeout(300);
+  m = await haloAt("P");
+  await page.mouse.click(m.x, m.y, { button: "right" });
+  const simActs = await page.locator(`${menu} [data-ctx]`).evaluateAll((bs) => bs.map((b) => b.dataset.ctx));
+  assert.ok(simActs.includes("fit") && simActs.every((a) => a === "fit" || a === "tune"), `solo regola e vista: ${simActs}`);
+  assert.match(await page.textContent(`${menu} .ctx-heading`), /^P/, "titolo con la sigla");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.pneutrack.stopSim());
+}
+
+// perdite del circuito: campo della linea, segno a metà linea, la Perdita della 0.45.0 che diventa un
+// silenziatore con strozzatore regolabile, misure in simulazione
+await page.evaluate(() => window.pneutrack.loadDoc({
+  name: "Perdite",
+  components: [
+    { id: "P", type: "pressure_source", params: { pressure: "6 bar" } },
+    { id: "SB", type: "air_reservoir", params: { volume: "1 l" } },
+    { id: "PD1", type: "leak", params: { diameter: "1 mm" } },
+  ],
+  connections: [{ from: "P.1", to: "SB.1" }, { from: "SB.2", to: "PD1.1" }],
+  layout: { P: { x: 100, y: 200, rot: 0 }, SB: { x: 300, y: 200, rot: 0 }, PD1: { x: 500, y: 260, rot: 0 } },
+}));
+await settled();
+{
+  await page.mouse.click(...(await lineMid(0)));
+  await page.fill('input[name="line-leak"]', "0,5");
+  await page.press('input[name="line-leak"]', "Enter");
+  await settled();
+  assert.equal((await state()).doc.connections[0].leak, "0.5 mm", "perdita della linea in mm");
+  assert.equal(await page.locator('[data-connection="0"] .leak-mark').count(), 1, "segno della perdita sulla linea");
+  assert.match(await page.textContent("#properties .leak-info"), /perde ≈ 13,\d Nl\/min/);
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.pneutrack.startSim());
+  await page.waitForFunction(() => document.body.dataset.sim === "on");
+  assert.equal((await state()).doc.components.find((c) => c.id === "PD1").type, "throttle_silencer", "Perdita convertita");
+  // linea 0,5 mm e strozzatore 1 mm a circa 6 bar: più di 60 Nl/min in tutto, a riposo (non ci sono cilindri)
+  await waitLive("leak:", "Number(v) > 10");
+  await waitLive("vent:PD1", "Number(v) > 50");
+  await waitLive("air:rest", "Number(v) > 60");
+  // l'apertura dello strozzatore si regola in simulazione: a metà esce metà dell'aria
+  await page.evaluate(() => window.pneutrack.sim.setTunable("PD1", "opening", 0.5));
+  await waitLive("vent:PD1", "Number(v) > 20 && Number(v) < 30");
+  await page.waitForSelector('[data-connection="0"] .leak-mark.leaking');
+  assert.match(await page.textContent("#legend"), /perdita d'aria/);
+  if (shots) await page.screenshot({ path: `${shots}/perdite.png` });
+  await page.evaluate(() => window.pneutrack.stopSim());
+}
 
 assert.deepEqual(errors, [], "errori JavaScript nella pagina");
 await browser.close();

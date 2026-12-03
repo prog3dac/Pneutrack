@@ -233,3 +233,159 @@ describe("regole quotate della ISO 1219-1 (M = 10)", () => {
     }
   });
 });
+
+describe("non ritorno pilotata (ISO 1219-1 X10720, disegno di ISO 1219-3 allegato A)", () => {
+  /** Vertici dello zig-zag della molla: il path con più di 4 punti alternati a ±8. */
+  const springPoints = (svg: string) => {
+    const d = [...svg.matchAll(/<path d="([^"]+)"/g)].map((m) => m[1]!)
+      .find((p) => (p.match(/L/g) ?? []).length >= 4);
+    expect(d, "molla a zig-zag").toBeDefined();
+    return [...d!.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => ({ x: +m[1]!, y: +m[2]! }));
+  };
+  const g = geometry({ id: "NRP1", type: "pilot_check_valve" });
+  const ball = /<circle cx="0" cy="(-?[\d.]+)" r="([\d.]+)"/.exec(g.svg)!;
+  const ballY = +ball[1]!, ballR = +ball[2]!;
+  const box = /<rect x="(-?[\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="([\d.]+)" class="box"/.exec(g.svg)!;
+  const [bx, by, bw, bh] = box.slice(1).map(Number) as [number, number, number, number];
+
+  it("la molla sta sull'asse della linea, sopra la sfera, come nel non ritorno con molla", () => {
+    const pts = springPoints(g.svg);
+    expect(pts.length).toBeGreaterThanOrEqual(5);
+    const half = pts[1]!.x;
+    expect(half).toBeGreaterThan(3);
+    for (const [i, p] of pts.entries()) expect(p.x).toBe(i % 2 ? half : -half); // centrata sull'asse x = 0, alternata
+    expect(half * 2).toBeLessThan(bw * 0.6); // più stretta della casella, come nel disegno della norma
+    expect(Math.max(...pts.map((p) => p.y))).toBeLessThan(ballY - ballR); // tutta sopra la sfera (lato di 2)
+    expect(Math.min(...pts.map((p) => p.y))).toBeGreaterThan(by); // dentro il corpo
+    // la molla occupa la parte alta della casella: almeno un terzo della sua altezza
+    expect(Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y))).toBeGreaterThan(bh / 3);
+  });
+
+  it("la casella è centrata sull'asse: la linea sporge uguale sopra e sotto", () => {
+    expect(by - g.ports[2]!.y).toBe(g.ports[1]!.y - (by + bh));
+  });
+
+  it("la sede è sotto la sfera, dalla parte di 1: passa libero da 1 a 2", () => {
+    const seat = /<path d="M-[89],(-?[\d.]+) L0,(-?[\d.]+) L[89],/.exec(g.svg)!;
+    expect(+seat[2]!).toBeGreaterThan(ballY); // vertice della V sotto la sfera
+    expect(+seat[1]!).toBeLessThan(ballY); // bracci aperti verso 2
+  });
+
+  it("il pilotaggio tratteggiato arriva da 21 fino alla sfera; corpo e porte non cambiano", () => {
+    expect(g.svg).toMatch(/<path d="M8.5,12.55 H20 V0 H30" class="nofill dash"/); // tratteggiato fino a 21
+    const diag = /<line x1="([\d.]+)" y1="(-?[\d.]+)" x2="8.5" y2="12.55"/.exec(g.svg)!;
+    expect(Math.hypot(+diag[1]!, +diag[2]! - ballY)).toBeCloseTo(ballR, 1); // tocca la sfera
+    expect(bx).toBeLessThan(-8); expect(bx + bw).toBeGreaterThan(8); expect(by + bh).toBeGreaterThan(0);
+    expect(g.ports).toEqual({ 1: { x: 0, y: 30, dir: [0, 1] }, 2: { x: 0, y: -30, dir: [0, -1] }, 21: { x: 30, y: 0, dir: [1, 0] } });
+  });
+});
+
+describe("sfera dei non ritorno tangente ai due bracci della sede", () => {
+  /** Distanza del punto (px, py) dalla retta per (x1, y1) e (x2, y2). */
+  const dist = (px: number, py: number, x1: number, y1: number, x2: number, y2: number) =>
+    Math.abs((x2 - x1) * (y1 - py) - (x1 - px) * (y2 - y1)) / Math.hypot(x2 - x1, y2 - y1);
+  const cases: [string, ComponentData][] = [
+    ["non ritorno (X10690)", { id: "NR1", type: "check_valve" }],
+    ["non ritorno con molla (X10700)", { id: "NR1", type: "check_valve", check_spring: "yes" }],
+    ["non ritorno pilotata (X10720)", { id: "NRP1", type: "pilot_check_valve" }],
+    ["doppia non ritorno pilotata (X10730)", { id: "NRD1", type: "double_pilot_check" }],
+    ["strozzatore unidirezionale (X10640)", { id: "SU1", type: "one_way_flow_control" }],
+    ["innesto rapido con non ritorno", { id: "IR1", type: "quick_coupling", coupling: "check_both" }],
+  ];
+  for (const [name, comp] of cases) {
+    it(name, () => {
+      const svg = geometry(comp).svg;
+      const balls = [...svg.matchAll(/<circle cx="(-?[\d.]+)" cy="(-?[\d.]+)" r="([\d.]+)" class="body"/g)]
+        .map((m) => ({ x: +m[1]!, y: +m[2]!, r: +m[3]! }));
+      const vees = [...svg.matchAll(/<path d="M(-?[\d.]+),(-?[\d.]+) L(-?[\d.]+),(-?[\d.]+) L(-?[\d.]+),(-?[\d.]+)" class="nofill"/g)]
+        .map((m) => m.slice(1, 7).map(Number) as [number, number, number, number, number, number]);
+      expect(balls.length).toBeGreaterThan(0);
+      for (const b of balls) {
+        // la sede è la V più vicina alla sfera
+        const v = vees.map((p) => ({ p, d: Math.hypot(p[2] - b.x, p[3] - b.y) })).sort((a, c) => a.d - c.d)[0]!.p;
+        expect(dist(b.x, b.y, v[0], v[1], v[2], v[3])).toBeCloseTo(b.r, 1);
+        expect(dist(b.x, b.y, v[2], v[3], v[4], v[5])).toBeCloseTo(b.r, 1);
+      }
+    });
+  }
+});
+
+describe("gruppo FRL (riferimento Festo 00991549 e 00991509)", () => {
+  const frl = (extra: Partial<ComponentData> = {}): ComponentData =>
+    ({ id: "FRL1", type: "frl_unit", params: { setpoint: "4 bar" }, ...extra });
+
+  it("le porte restano a ±60 sulla linea di flusso, come nelle versioni precedenti", () => {
+    for (const extra of [{}, { filter_drain: "auto" as const, frl_relief: "yes" as const }]) {
+      const g = geometry(frl(extra));
+      expect(g.ports["1"]).toEqual({ x: -60, y: 0, dir: [-1, 0] });
+      expect(g.ports["2"]).toEqual({ x: 60, y: 0, dir: [1, 0] });
+    }
+  });
+
+  it("il manometro è collegato all'uscita del riduttore con il punto di giunzione", () => {
+    const svg = geometry(frl()).svg;
+    expect(svg).toContain('<circle cx="12" cy="0" r="1.2" class="fill"/>');
+    expect(svg).toContain('<line x1="12" y1="0" x2="12" y2="-12"/>');
+  });
+
+  it("ricalca il DXF Festo: cornice 52 × 28 mm in scala 2, scarico fino al bordo del disegno", () => {
+    const svg = geometry(frl()).svg;
+    expect(svg).toContain('<rect x="-52" y="-36" width="104" height="56" class="nofill dashdot"/>');
+    expect(svg).toContain('<line x1="-32" y1="11.31" x2="-32" y2="28"/>');
+  });
+
+  it("scarico automatico (00991509): V dentro il separatore; manuale (00991549): separatore corto", () => {
+    const auto = geometry(frl({ filter_drain: "auto" })).svg;
+    const manual = geometry(frl({ filter_drain: "manual" })).svg;
+    expect(auto).toContain('d="M-34.76,4.31 L-32,7.07 L-29.24,4.31"');
+    expect(manual).not.toContain('d="M-34.76,4.31');
+    expect(manual).toContain('<line x1="-36" y1="7.31" x2="-28" y2="7.31"/>');
+  });
+
+  it("riduttore con scarico: freccia a due punte e triangolo dello sfogo solo con l'opzione", () => {
+    const vent = 'd="M-14,-10 L-18,-8 L-14,-6"';
+    expect(geometry(frl({ frl_relief: "yes" })).svg).toContain(vent);
+    expect(geometry(frl()).svg).not.toContain(vent);
+    const heads = (svg: string) => svg.match(/Z" class="fill"/g)!.length;
+    expect(heads(geometry(frl({ frl_relief: "yes" })).svg)).toBe(heads(geometry(frl()).svg) + 1);
+  });
+
+  it("in simulazione la lancetta del manometro segue la pressione", () => {
+    expect(geometry(frl(), { gauge: 0.5 }).svg).toContain('class="needle"');
+    expect(geometry(frl()).svg).not.toContain('class="needle"');
+  });
+
+  it("uno schema salvato prima (senza le opzioni nuove) si apre con scarico manuale e senza sfogo", () => {
+    const old = buildComponent({ id: "FRL1", type: "frl_unit", frl_style: "detailed", params: { setpoint: "6 bar" } });
+    expect(old.filter_drain).toBe("manual");
+    expect(old.frl_relief).toBe("no");
+    expect(() => buildComponent({ id: "F", type: "frl_unit", filter_drain: "boh" as never })).toThrow();
+  });
+
+  it("in distinta compaiono lo scarico automatico e il riduttore con scarico", () => {
+    const rows = billOfMaterials({ components: [frl({ filter_drain: "auto", frl_relief: "yes" })] });
+    expect(rows[0]!.description).toContain("scarico automatico della condensa");
+    expect(rows[0]!.description).toContain("riduttore con scarico");
+  });
+
+  // abbassando la taratura con il serbatoio a valle carico: con lo scarico la pressione scende, senza resta
+  const lowered = (relief: "yes" | "no") => {
+    const s = sim(doc([{ id: "P", type: "pressure_source", params: { pressure: "8 bar" } },
+      frl({ params: { setpoint: "6 bar" }, frl_relief: relief }),
+      { id: "SB1", type: "air_reservoir", params: { volume: "0.1 l" } }],
+      [["P.1", "FRL1.1"], ["FRL1.2", "SB1.1"]]));
+    s.advance(0.5);
+    expect(s.gauge("SB1.1")).toBeGreaterThan(5.8);
+    s.setTunable("FRL1", "setpoint", 3e5);
+    s.advance(2);
+    return s.gauge("SB1.1");
+  };
+  it("con lo scarico l'eccesso a valle sfoga in atmosfera quando si abbassa la taratura", () => {
+    const p = lowered("yes");
+    expect(p).toBeLessThan(3.4);
+    expect(p).toBeGreaterThan(2.9);
+  });
+  it("senza scarico la pressione a valle resta", () => {
+    expect(lowered("no")).toBeGreaterThan(5.8);
+  });
+});
