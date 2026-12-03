@@ -90,7 +90,8 @@ dei problemi.
   simulazione, numeri delle porte, finecorsa, misure dei tubi, punti di collegamento, linee di
   pilotaggio e di scarico, griglia e legenda. La scelta resta salvata nel browser.
 - **Foglio e PDF**: nella finestra *Schema e foglio* (doppio clic su un punto vuoto del foglio, o *Foglio* nella barra delle sezioni) si sceglie il formato
-  da A4 ad A0, l'orientamento e i dati del cartiglio (disegnato da, numero disegno, revisione).
+  da A4 ad A0 o allungato (A4x3, 297 × 630 mm; A4x5, 297 × 1050 mm), con la cornice a 10 mm dal
+  bordo su tutti i lati, l'orientamento e i dati del cartiglio (disegnato da, numero disegno, revisione).
   *Formato adatto al disegno* sceglie il formato più piccolo che lo contiene; *Centra sul disegno*
   sposta il foglio. Il pulsante *PDF* scarica il foglio in PDF vettoriale, in tema chiaro e senza
   selezioni; senza un formato scelto usa il più piccolo adatto. Il menu *Mostra* vale anche per il

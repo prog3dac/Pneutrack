@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.46.0**.
+Aggiornato alla versione **0.47.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -71,6 +71,12 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
 
    Ogni comando è lo stesso della tastiera, della barra sopra la selezione o del pannello, con lo stesso
    passo di *Ctrl+Z*. Il menu non cambia il formato del file.
+   **Foglio di disegno.** Nella finestra *Schema e foglio* si sceglie il formato: A4, A3, A2, A1, A0
+   (ISO 216) o i formati allungati **A4x3** (297 × 630 mm) e **A4x5** (297 × 1050 mm), che hanno la
+   larghezza di un A4 e servono per schemi lunghi e bassi. La cornice (squadratura) sta a 10 mm dal
+   bordo del foglio su tutti i lati, in ogni formato; il cartiglio è nell'angolo in basso a destra.
+   *Formato adatto al disegno* sceglie il formato più piccolo (per area) che contiene lo schema,
+   allungati compresi. Il PDF esce della misura del formato scelto. Il formato non cambia la simulazione.
 2. **Dati.** Doppio clic sul simbolo (o *Invio*) apre la finestra del componente: a destra i parametri,
    divisi in *dati di catalogo* e *parametri di simulazione*. Un campo vuoto usa il valore predefinito
    indicato in [componenti.md](componenti.md). Il valore si scrive con l'unità (`6 bar`, `32 mm`,

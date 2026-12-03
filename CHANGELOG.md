@@ -3,6 +3,12 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.47.0 · 2026-12-03
+
+- Nuovi formati di foglio allungati **A4x3** (297 × 630 mm) e **A4x5** (297 × 1050 mm), accanto ad A4–A0 nell'elenco *Formato* del pannello Foglio. Hanno cornice e cartiglio come gli altri e il PDF esce della stessa misura. Il pulsante «Formato adatto al disegno» li sceglie quando il disegno è lungo ma basso e non entra nei formati più piccoli (nell'elenco A4x3 sta tra A3 e A2, A4x5 tra A2 e A1).
+- La cornice (squadratura) sta a **10 mm dal bordo del foglio su tutti i lati**, per tutti i formati: prima a sinistra era a 20 mm. L'area utile cresce di 10 mm in larghezza; i componenti non si spostano.
+- I file salvati con i formati precedenti si aprono come prima; un file che usa A4x3 o A4x5 si apre solo da questa versione in poi.
+
 ## 0.46.0 · 2026-12-02
 
 - **Silenziatore con strozzatore regolabile** (al posto del componente *Perdita*) e **scarico con strozzatore regolabile**, nuovi: l'aria esce in atmosfera da uno strozzatore con il diametro a tutta apertura e l'apertura, che si regola con il cursore anche durante la simulazione. Messo su una linea in pressione il silenziatore con strozzatore simula una perdita.
