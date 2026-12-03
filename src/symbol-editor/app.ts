@@ -1,0 +1,426 @@
+/**
+ * Editor dei simboli grafici: interfaccia (pagina editor-simboli.html).
+ * Solo grafica: si disegnano forme in M sulla griglia, si inseriscono gli elementi della ISO 1219-1
+ * sezione 8 e si salva in JSON o SVG. I simboli non entrano negli schemi né nella simulazione.
+ */
+import {
+  type Item, type Pt, type SymbolDoc, type TextItem, R2, TEXT_SIZE, addItems, arc, arcPts, arrowItems, bbox, bboxAll,
+  checks, circle, emptyDoc, esc, line, loadDoc, mapItem, poly, rect, saveDoc, shapeSvg, svgString, text, thumbSvg,
+  translate, triPts, unwrap,
+} from "./model";
+import { ISO_ELEMENTS, ISO_SECTIONS, type IsoElement, buildElement } from "./iso-elements";
+
+export const STORAGE_KEY = "pneutrack-editor-simboli";
+
+type Tool = "select" | "pan" | "line" | "rect" | "circle" | "arc" | "tri" | "arrow" | "text" | "place";
+type Draft =
+  | { t: "line"; pts: Pt[] }
+  | { t: "rect" | "circle" | "arrow" | "tri"; a: Pt }
+  | { t: "marquee"; a: Pt }
+  | { t: "arcC"; c: Pt }
+  | { t: "arcE"; c: Pt; r: number; a0: number };
+
+const TOOLS: [Tool, string][] = [
+  ["select", "Seleziona (V)"], ["pan", "Mano (spazio)"], ["line", "Linea (L)"], ["rect", "Rettangolo (R)"],
+  ["circle", "Cerchio (C)"], ["arc", "Arco (O)"], ["tri", "Triangolo (G)"], ["arrow", "Freccia (A)"], ["text", "Testo (T)"],
+];
+const TOOL_NAME: Record<Tool, string> = {
+  select: "selezione", pan: "sposta vista", line: "linea", rect: "rettangolo", circle: "cerchio", arc: "arco",
+  tri: "triangolo", arrow: "freccia", text: "testo", place: "inserisci",
+};
+const KIND: Record<Item["t"], string> = { line: "Linea", rect: "Rettangolo", circle: "Cerchio", poly: "Poligono", text: "Testo", arc: "Arco" };
+const KEY_TOOL: Record<string, Tool> = { v: "select", l: "line", r: "rect", c: "circle", o: "arc", g: "tri", a: "arrow", t: "text" };
+
+export interface SymbolEditor {
+  readonly doc: SymbolDoc;
+  readonly elements: IsoElement[];
+  svg(): string;
+}
+
+export function startSymbolEditor(root: Document = document): SymbolEditor {
+  const $ = <T extends Element = HTMLElement>(s: string) => root.querySelector(s) as T;
+  const cv = $<SVGSVGElement>("#se-cv");
+  const main = $("#se-main");
+  const textBox = $<HTMLInputElement>("#se-text");
+
+  let doc: SymbolDoc = emptyDoc();
+  let sel = new Set<number>();
+  let tool: Tool = "select";
+  let snap = 0.5;
+  const view = { x: 140, y: 140, s: 26 };
+  const hist: string[] = [], redoStack: string[] = [];
+  let pending: IsoElement | null = null;
+  let draft: Draft | null = null;
+  let cursor = { x: 0, y: 0 };
+  let drag: { k: "pan"; sx: number; sy: number; vx: number; vy: number } | { k: "move"; last: Pt; moved: boolean } | { k: "marq" } | { k: "shape" } | null = null;
+  let spaceDown = false;
+  let lastDown: { id: number | null; t: number } = { id: null, t: -1e9 };
+  /** testo in modifica sul foglio: nuovo in un punto o esistente */
+  let editing: { at: Pt; id: number | null } | null = null;
+
+  const snapv = (v: number) => R2(Math.round(v / snap) * snap);
+  const pushH = () => { hist.push(JSON.stringify(doc)); if (hist.length > 150) hist.shift(); redoStack.length = 0; };
+  const undo = () => { const s = hist.pop(); if (!s) return; redoStack.push(JSON.stringify(doc)); doc = JSON.parse(s); sel.clear(); refresh(); };
+  const redo = () => { const s = redoStack.pop(); if (!s) return; hist.push(JSON.stringify(doc)); doc = JSON.parse(s); sel.clear(); refresh(); };
+  const selected = () => doc.items.filter((i) => sel.has(i.id));
+  const replaceSelected = (f: (it: Item) => Item) => { doc.items = doc.items.map((i) => (sel.has(i.id) ? f(i) : i)); };
+  const insert = (items: Item[]) => { sel = new Set(addItems(doc, items)); };
+
+  /* ===== Disegno ===== */
+  function draw() {
+    const W = cv.clientWidth, H = cv.clientHeight;
+    const x0 = -view.x / view.s, y0 = -view.y / view.s, x1 = (W - view.x) / view.s, y1 = (H - view.y) / view.s;
+    let g = "";
+    for (let x = Math.floor(x0); x <= x1; x++) g += `<line class="${x % 2 ? "g2" : "g1"}" x1="${x}" y1="${y0}" x2="${x}" y2="${y1}"/>`;
+    for (let y = Math.floor(y0); y <= y1; y++) g += `<line class="${y % 2 ? "g2" : "g1"}" x1="${x0}" y1="${y}" x2="${x1}" y2="${y}"/>`;
+    g += `<path class="origin" d="M-.4 0H.4M0 -.4V.4"/>`;
+    let it = "";
+    for (const i of doc.items) {
+      if (editing && editing.id === i.id) continue;
+      it += `<g data-id="${i.id}" class="${sel.has(i.id) ? "sel" : ""}">${shapeSvg(i, 0.1, "currentColor")}${shapeSvg(i, 0, "", true)}</g>`;
+    }
+    let ov = "";
+    const D = `class="draft"`;
+    if (draft) {
+      const c: Pt = [cursor.x, cursor.y];
+      if (draft.t === "line" && draft.pts.length) ov += `<polyline ${D} points="${draft.pts.concat([c]).map((p) => p.join(",")).join(" ")}"/>`;
+      if (draft.t === "rect") ov += `<rect ${D} x="${Math.min(draft.a[0], c[0])}" y="${Math.min(draft.a[1], c[1])}" width="${Math.abs(c[0] - draft.a[0])}" height="${Math.abs(c[1] - draft.a[1])}"/>`;
+      if (draft.t === "circle") ov += `<circle ${D} cx="${draft.a[0]}" cy="${draft.a[1]}" r="${Math.hypot(c[0] - draft.a[0], c[1] - draft.a[1])}"/>`;
+      if (draft.t === "marquee") ov += `<rect class="marquee" x="${Math.min(draft.a[0], c[0])}" y="${Math.min(draft.a[1], c[1])}" width="${Math.abs(c[0] - draft.a[0])}" height="${Math.abs(c[1] - draft.a[1])}"/>`;
+      if (draft.t === "arrow" || draft.t === "tri") ov += `<line ${D} x1="${draft.a[0]}" y1="${draft.a[1]}" x2="${c[0]}" y2="${c[1]}"/>`;
+      if (draft.t === "tri") ov += `<polygon ${D} points="${triPts(draft.a, c).map((p) => p.join(",")).join(" ")}"/>`;
+      if (draft.t === "arcC") ov += `<line ${D} x1="${draft.c[0]}" y1="${draft.c[1]}" x2="${c[0]}" y2="${c[1]}"/>`;
+      if (draft.t === "arcE") {
+        const a1 = Math.atan2(c[1] - draft.c[1], c[0] - draft.c[0]) * 180 / Math.PI;
+        ov += `<polyline ${D} points="${arcPts(draft.c[0], draft.c[1], draft.r, draft.a0, unwrap(draft.a0, a1), 30).map((p) => p.join(",")).join(" ")}"/>`;
+      }
+    }
+    if (tool !== "select" && tool !== "pan") ov += `<circle class="cursor" cx="${cursor.x}" cy="${cursor.y}" r=".15"/>`;
+    cv.innerHTML = `<g transform="translate(${view.x} ${view.y}) scale(${view.s})">${g}${it}${ov}</g>`;
+    $("#se-status").textContent = `x ${cursor.x}M  y ${cursor.y}M  ·  ${doc.items.length} forme  ·  zoom ${Math.round(view.s / 26 * 100)}%  ·  strumento: ${TOOL_NAME[tool]}${tool === "place" && pending ? ": " + pending.id : ""}`;
+    placeTextBox();
+  }
+
+  /* ===== Testo sul foglio ===== */
+  function placeTextBox() {
+    if (!editing) return;
+    const size = TEXT_SIZE * view.s;
+    textBox.style.left = `${view.x + editing.at[0] * view.s}px`;
+    textBox.style.top = `${view.y + editing.at[1] * view.s - size * 1.15}px`;
+    textBox.style.fontSize = `${Math.max(10, size)}px`;
+  }
+  function startText(at: Pt, existing?: TextItem) {
+    if (editing) commitText();
+    editing = { at: existing ? [existing.x, existing.y] : at, id: existing ? existing.id : null };
+    textBox.value = existing ? existing.s : "";
+    textBox.hidden = false;
+    draw();
+    textBox.focus();
+    textBox.select();
+  }
+  function commitText() {
+    if (!editing) return;
+    const e = editing, s = textBox.value.trim();
+    editing = null;
+    textBox.hidden = true;
+    if (e.id === null) {
+      if (s) { pushH(); insert([text(e.at[0], e.at[1], s)]); }
+    } else {
+      const old = doc.items.find((i) => i.id === e.id);
+      if (old && old.t === "text" && s !== old.s) {
+        pushH();
+        doc.items = s ? doc.items.map((i) => (i.id === e.id ? { ...old, s } : i)) : doc.items.filter((i) => i.id !== e.id);
+        sel = s ? new Set([e.id]) : new Set();
+      }
+    }
+    refresh();
+  }
+  function cancelText() { if (!editing) return; editing = null; textBox.hidden = true; draw(); }
+  textBox.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); commitText(); }
+    else if (e.key === "Escape") { e.preventDefault(); cancelText(); }
+    e.stopPropagation();
+  });
+  textBox.addEventListener("blur", () => commitText());
+
+  /* ===== Strumenti ===== */
+  function buildTools() {
+    $("#se-tools").innerHTML = TOOLS.map(([k, n]) => `<button data-t="${k}">${n}</button>`).join("");
+    root.querySelectorAll<HTMLButtonElement>("#se-tools button").forEach((b) => (b.onclick = () => setTool(b.dataset.t as Tool)));
+    markTool();
+  }
+  function markTool() { root.querySelectorAll<HTMLButtonElement>("#se-tools button").forEach((b) => b.classList.toggle("on", b.dataset.t === tool)); }
+  function setTool(t: Tool) {
+    if (editing) commitText();
+    tool = t; draft = null;
+    if (t !== "place") pending = null;
+    markTool(); draw();
+  }
+
+  const wpt = (e: { clientX: number; clientY: number }): Pt => {
+    const r = cv.getBoundingClientRect();
+    return [(e.clientX - r.left - view.x) / view.s, (e.clientY - r.top - view.y) / view.s];
+  };
+  /** forma sotto il puntatore; si cerca per coordinate perché il foglio viene ridisegnato tra un clic e l'altro */
+  const itemAt = (e: MouseEvent): number | null => {
+    const hit = root.elementFromPoint(e.clientX, e.clientY) ?? (e.target as Element | null);
+    const el = hit?.closest?.("[data-id]") as HTMLElement | null;
+    return el ? Number(el.dataset.id) : null;
+  };
+
+  cv.addEventListener("pointerdown", (e) => {
+    if (editing) { commitText(); return; }
+    try { cv.setPointerCapture(e.pointerId); } catch { /* niente */ }
+    const [wx, wy] = wpt(e), p: Pt = [snapv(wx), snapv(wy)];
+    cursor = { x: p[0], y: p[1] };
+    if (e.button === 1 || tool === "pan" || spaceDown) { drag = { k: "pan", sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y }; return; }
+    if (tool === "select") {
+      const id = itemAt(e);
+      // doppio clic su un testo: si modifica sul foglio. Si riconosce qui perché il foglio viene
+      // ridisegnato a ogni clic e il browser non sempre invia "dblclick"
+      const now = e.timeStamp, dbl = id !== null && lastDown.id === id && now - lastDown.t < 450;
+      lastDown = { id, t: dbl ? -1e9 : now };
+      const hitIt = dbl ? doc.items.find((i) => i.id === id) : undefined;
+      if (hitIt?.t === "text") { e.preventDefault(); sel = new Set([hitIt.id]); startText([hitIt.x, hitIt.y], hitIt); return; }
+      if (id !== null) {
+        if (e.shiftKey) { if (sel.has(id)) sel.delete(id); else sel.add(id); }
+        else if (!sel.has(id)) { sel.clear(); sel.add(id); }
+        pushH(); drag = { k: "move", last: p, moved: false };
+      } else {
+        if (!e.shiftKey) sel.clear();
+        draft = { t: "marquee", a: [wx, wy] }; drag = { k: "marq" };
+      }
+      panels(); draw(); return;
+    }
+    if (tool === "place" && pending) { pushH(); insert(buildElement(pending, p[0], p[1])); setTool("select"); panels(); return; }
+    if (tool === "line") { // clic: un punto; doppio clic (o Invio) chiude la linea
+      if (!draft || draft.t !== "line") draft = { t: "line", pts: [] };
+      const lp = draft.pts[draft.pts.length - 1];
+      if (lp && lp[0] === p[0] && lp[1] === p[1] && e.timeStamp - lastDown.t < 450) { finishLine(); return; }
+      lastDown = { id: null, t: e.timeStamp };
+      draft.pts.push(p); draw(); return;
+    }
+    if (tool === "rect" || tool === "circle" || tool === "arrow" || tool === "tri") { draft = { t: tool, a: p }; drag = { k: "shape" }; draw(); return; }
+    if (tool === "arc") { // 3 clic: centro, inizio (raggio e angolo), fine (angolo)
+      if (!draft || (draft.t !== "arcC" && draft.t !== "arcE")) draft = { t: "arcC", c: p };
+      else if (draft.t === "arcC") {
+        const r = Math.hypot(p[0] - draft.c[0], p[1] - draft.c[1]);
+        if (r > 0) draft = { t: "arcE", c: draft.c, r: R2(r), a0: Math.atan2(p[1] - draft.c[1], p[0] - draft.c[0]) * 180 / Math.PI };
+      } else {
+        const a1 = unwrap(draft.a0, Math.atan2(p[1] - draft.c[1], p[0] - draft.c[0]) * 180 / Math.PI);
+        pushH(); insert([arc(draft.c[0], draft.c[1], draft.r, draft.a0, a1)]); draft = null; panels();
+      }
+      draw(); return;
+    }
+    if (tool === "text") { e.preventDefault(); startText(p); return; }
+  });
+  cv.addEventListener("pointermove", (e) => {
+    const [wx, wy] = wpt(e), p: Pt = [snapv(wx), snapv(wy)];
+    cursor = { x: p[0], y: p[1] };
+    if (drag?.k === "pan") { view.x = drag.vx + e.clientX - drag.sx; view.y = drag.vy + e.clientY - drag.sy; }
+    else if (drag?.k === "move") {
+      const dx = p[0] - drag.last[0], dy = p[1] - drag.last[1];
+      if (dx || dy) { replaceSelected((i) => translate(i, dx, dy)); drag.last = p; drag.moved = true; }
+    }
+    draw();
+  });
+  cv.addEventListener("pointerup", (e) => {
+    const [wx, wy] = wpt(e), p: Pt = [snapv(wx), snapv(wy)];
+    if (drag?.k === "shape" && draft && "a" in draft) {
+      const a = draft.a;
+      let items: Item[] = [];
+      if (draft.t === "rect" && p[0] !== a[0] && p[1] !== a[1]) items = [rect(Math.min(a[0], p[0]), Math.min(a[1], p[1]), Math.abs(p[0] - a[0]), Math.abs(p[1] - a[1]))];
+      else if (draft.t === "circle" && Math.hypot(p[0] - a[0], p[1] - a[1]) > 0) items = [circle(a[0], a[1], R2(Math.hypot(p[0] - a[0], p[1] - a[1])))];
+      else if (draft.t === "tri" && (p[0] !== a[0] || p[1] !== a[1])) items = [poly(triPts(a, p))];
+      else if (draft.t === "arrow" && (p[0] !== a[0] || p[1] !== a[1])) items = arrowItems(a, p);
+      if (items.length) { pushH(); insert(items); }
+      draft = null; panels();
+    }
+    if (drag?.k === "marq" && draft?.t === "marquee") {
+      const a = draft.a, x0 = Math.min(a[0], wx), x1 = Math.max(a[0], wx), y0 = Math.min(a[1], wy), y1 = Math.max(a[1], wy);
+      for (const i of doc.items) { const b = bbox(i); if (b[0] >= x0 && b[2] <= x1 && b[1] >= y0 && b[3] <= y1) sel.add(i.id); }
+      draft = null; panels();
+    }
+    if (drag?.k === "move" && !drag.moved) hist.pop();
+    if (drag?.k === "move") panels();
+    drag = null; draw();
+  });
+  function finishLine() {
+    if (draft?.t !== "line") return;
+    const pts = draft.pts.filter((p, i, a) => i === 0 || p[0] !== a[i - 1]![0] || p[1] !== a[i - 1]![1]);
+    if (pts.length > 1) { pushH(); insert([line(pts)]); }
+    draft = null; panels(); draw();
+  }
+  cv.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    const k = e.deltaY < 0 ? 1.15 : 1 / 1.15, ns = Math.min(160, Math.max(6, view.s * k));
+    view.x = mx - (mx - view.x) * ns / view.s; view.y = my - (my - view.y) * ns / view.s; view.s = ns; draw();
+  }, { passive: false });
+
+  root.addEventListener("keydown", (e) => {
+    const a = root.activeElement;
+    if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) return;
+    if (e.code === "Space") { spaceDown = true; e.preventDefault(); }
+    const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    if (mod && k === "z") { if (e.shiftKey) redo(); else undo(); e.preventDefault(); return; }
+    if (mod && k === "y") { redo(); e.preventDefault(); return; }
+    if (mod && k === "d") { dup(); e.preventDefault(); return; }
+    if (k === "delete" || k === "backspace") { delSel(); e.preventDefault(); return; }
+    if (k === "enter" || k === "escape") {
+      if (draft) { if (k === "enter" && draft.t === "line") finishLine(); else { draft = null; draw(); } }
+      else if (k === "escape") { sel.clear(); setTool("select"); panels(); }
+      else if (k === "enter") { const s = selected(); if (s.length === 1 && s[0]!.t === "text") startText([s[0]!.x, s[0]!.y], s[0] as TextItem); }
+      return;
+    }
+    const t = KEY_TOOL[k];
+    if (t && !mod && !e.altKey) { setTool(t); return; }
+    const st = e.shiftKey ? 1 : snap;
+    const dm = ({ arrowleft: [-st, 0], arrowright: [st, 0], arrowup: [0, -st], arrowdown: [0, st] } as Record<string, Pt>)[k];
+    if (dm && sel.size) { pushH(); replaceSelected((i) => translate(i, dm[0], dm[1])); draw(); panels(); e.preventDefault(); }
+  });
+  root.addEventListener("keyup", (e) => { if (e.code === "Space") spaceDown = false; });
+
+  function delSel() { if (!sel.size) return; pushH(); doc.items = doc.items.filter((i) => !sel.has(i.id)); sel.clear(); refresh(); }
+  function dup() {
+    if (!sel.size) return;
+    pushH();
+    insert(selected().map((i) => translate(i, 1, 1)));
+    refresh();
+  }
+  function xform(kind: "h" | "v" | "r") {
+    if (!sel.size) return;
+    pushH();
+    const b = bboxAll(selected()), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+    const f = kind === "h" ? (x: number, y: number): Pt => [2 * cx - x, y]
+      : kind === "v" ? (x: number, y: number): Pt => [x, 2 * cy - y]
+      : (x: number, y: number): Pt => [cx - (y - cy), cy + (x - cx)];
+    replaceSelected((i) => mapItem(i, f));
+    refresh();
+  }
+
+  /* ===== Pannelli ===== */
+  function refresh() { panels(); draw(); }
+  function panels() { propPanel(); chkPanel(); }
+  function propPanel() {
+    const p = $("#se-prop"), its = selected();
+    let h = `<div class="se-row"><label for="se-dname">Nome simbolo</label><input type="text" id="se-dname" value="${esc(doc.name)}"></div>` +
+      `<div class="se-row"><label for="se-diso">Rif. ISO</label><input type="text" id="se-diso" value="${esc(doc.meta.iso)}" placeholder="es. 8.5.29 212V1"></div>`;
+    if (!its.length) h += `<p><small>Nessuna forma selezionata. Clic su una forma per modificarla; trascina sul vuoto per selezionarne più di una. Doppio clic su un testo per cambiarlo.</small></p>`;
+    else {
+      h += `<div class="se-box"><b>${its.length} selezionat${its.length > 1 ? "e" : "a"}</b><div class="se-actions"><button data-x="h">Specchia ↔</button> <button data-x="v">Specchia ↕</button> <button data-x="r">Ruota 90°</button> <button data-x="d">Duplica</button> <button data-x="x" class="danger">Elimina</button></div></div>`;
+      if (its.length === 1) {
+        const i = its[0]!, rec = i as unknown as Record<string, unknown>;
+        const f = (k: string, l: string, t = "number", st = 0.25) =>
+          `<div class="se-row"><label>${l}</label><input data-k="${k}" type="${t}" ${t === "number" ? `step="${st}"` : ""} value="${esc(rec[k])}"></div>`;
+        h += `<div class="se-box"><b>${KIND[i.t]}</b>`;
+        if (i.t === "rect") h += f("x", "x (M)") + f("y", "y (M)") + f("w", "larghezza (M)") + f("h", "altezza (M)") + f("rx", "raggio angoli");
+        if (i.t === "circle") h += f("x", "centro x") + f("y", "centro y") + f("r", "raggio (M)");
+        if (i.t === "arc") h += f("x", "centro x") + f("y", "centro y") + f("r", "raggio (M)") + f("a0", "angolo inizio °", "number", 5) + f("a1", "angolo fine °", "number", 5);
+        if (i.t === "text") h += f("s", "testo", "text") + f("x", "x") + f("y", "y") + f("size", "altezza (M)");
+        if (i.t !== "text") h += `<div class="se-row"><label>tratteggio</label><input data-k="dash" type="checkbox" ${i.dash ? "checked" : ""}></div>`;
+        if (i.t === "rect" || i.t === "circle" || i.t === "poly") h += `<div class="se-row"><label>riempimento</label><select data-k="fill"><option value="none" ${i.fill !== "solid" ? "selected" : ""}>nessuno</option><option value="solid" ${i.fill === "solid" ? "selected" : ""}>pieno</option></select></div>`;
+        if (i.t === "line" || i.t === "poly") h += `<small>${i.pts.length} punti: ${i.pts.map((q) => `(${q[0]}; ${q[1]})`).join(" ")}</small>`;
+        h += "</div>";
+      }
+    }
+    p.innerHTML = h;
+    $<HTMLInputElement>("#se-dname").onchange = (e) => { pushH(); doc.name = (e.target as HTMLInputElement).value; };
+    $<HTMLInputElement>("#se-diso").onchange = (e) => { pushH(); doc.meta.iso = (e.target as HTMLInputElement).value; };
+    p.querySelectorAll<HTMLButtonElement>("[data-x]").forEach((b) => (b.onclick = () => {
+      const x = b.dataset.x;
+      if (x === "h" || x === "v" || x === "r") xform(x); else if (x === "d") dup(); else delSel();
+    }));
+    if (its.length === 1) {
+      const id = its[0]!.id;
+      p.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-k]").forEach((el) => (el.onchange = () => {
+        const k = el.dataset.k!;
+        const v = el instanceof HTMLInputElement && el.type === "checkbox" ? el.checked
+          : el instanceof HTMLInputElement && el.type === "number" ? (Number.isFinite(parseFloat(el.value)) ? parseFloat(el.value) : 0) : el.value;
+        pushH();
+        doc.items = doc.items.map((i) => (i.id === id ? ({ ...i, [k]: v } as Item) : i));
+        draw();
+      }));
+    }
+  }
+  function chkPanel() {
+    const c = checks(doc);
+    $("#se-chk").innerHTML = !doc.items.length ? "<small>Disegna o inserisci un elemento.</small>"
+      : `<small>Controlli di base sulle quote. Non sostituiscono la verifica sulla norma.</small>` +
+        c.ok.map((t) => `<p class="se-ok">✓ ${esc(t)}</p>`).join("") + c.warn.map((t) => `<p class="se-warn">• ${esc(t)}</p>`).join("");
+  }
+
+  /* ===== Libreria ISO ===== */
+  const thumbs = new Map<IsoElement, string>();
+  function libPanel(q = "") {
+    q = q.toLowerCase();
+    let html = "", last = "";
+    ISO_ELEMENTS.forEach((e, i) => {
+      if (q && !(e.n + " " + e.id + " " + e.cl).toLowerCase().includes(q)) return;
+      const sec = e.cl.split(".").slice(0, 2).join(".");
+      if (sec !== last) { html += `<div class="se-cat">${sec} ${ISO_SECTIONS[sec] ?? ""}</div>`; last = sec; }
+      let th = thumbs.get(e);
+      if (!th) { th = thumbSvg(buildElement(e)); thumbs.set(e, th); }
+      html += `<button class="se-el" data-i="${i}">${th}<span><b>${e.cl} · ${e.id}</b><br>${esc(e.n)}${e.note ? `<i>${esc(e.note)}</i>` : ""}</span></button>`;
+    });
+    $("#se-list").innerHTML = html || "<p><small>Nessun risultato.</small></p>";
+    root.querySelectorAll<HTMLButtonElement>("#se-list .se-el").forEach((el) => (el.onclick = () => {
+      pending = ISO_ELEMENTS[Number(el.dataset.i)] ?? null;
+      setTool("place");
+    }));
+  }
+  $<HTMLInputElement>("#se-q").oninput = (e) => libPanel((e.target as HTMLInputElement).value);
+  root.querySelectorAll<HTMLButtonElement>("#se-tabs button").forEach((b) => (b.onclick = () => {
+    root.querySelectorAll<HTMLButtonElement>("#se-tabs button").forEach((x) => x.classList.toggle("on", x === b));
+    root.querySelectorAll<HTMLElement>(".se-pane").forEach((p) => p.classList.toggle("on", p.id === b.dataset.p));
+    if (b.dataset.p === "se-chk") chkPanel();
+  }));
+
+  /* ===== File ===== */
+  const fname = () => (doc.name || "simbolo").replace(/[^\w-]+/g, "_");
+  function download(name: string, body: string, type: string) {
+    const a = root.createElement("a");
+    a.href = URL.createObjectURL(new Blob([body], { type }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  function fit() {
+    const b = bboxAll(doc.items), W = cv.clientWidth, H = cv.clientHeight, w = b[2] - b[0] + 8, h = b[3] - b[1] + 8;
+    view.s = Math.min(60, Math.max(8, Math.min(W / w, H / h)));
+    view.x = W / 2 - (b[0] + b[2]) / 2 * view.s; view.y = H / 2 - (b[1] + b[3]) / 2 * view.s;
+    draw();
+  }
+  const fileIn = $<HTMLInputElement>("#se-file");
+  $("#se-svg").onclick = () => download(fname() + ".svg", svgString(doc), "image/svg+xml");
+  $("#se-save").onclick = () => download(fname() + ".json", saveDoc(doc), "application/json");
+  $("#se-open").onclick = () => fileIn.click();
+  fileIn.onchange = () => {
+    const f = fileIn.files?.[0];
+    if (!f) return;
+    f.text().then((t) => {
+      try { const d = loadDoc(JSON.parse(t)); pushH(); doc = d; sel.clear(); fit(); panels(); }
+      catch (er) { status(`Impossibile aprire il file: ${(er as Error).message}`); }
+    });
+    fileIn.value = "";
+  };
+  $("#se-new").onclick = () => { if (!doc.items.length) return; pushH(); doc = emptyDoc(); sel.clear(); refresh(); status("Disegno svuotato: Annulla lo riporta indietro."); };
+  $("#se-undo").onclick = undo;
+  $("#se-redo").onclick = redo;
+  $<HTMLSelectElement>("#se-snap").onchange = (e) => { snap = Number((e.target as HTMLSelectElement).value); };
+  $("#se-fit").onclick = fit;
+  addEventListener("resize", draw);
+  function status(msg: string) { const s = $("#se-msg"); s.textContent = msg; s.hidden = false; setTimeout(() => { s.hidden = true; }, 4000); }
+
+  // bozza salvata nel browser (si riapre con la pagina)
+  try {
+    const s = localStorage.getItem(STORAGE_KEY);
+    if (s && !location.hash) { const d = loadDoc(JSON.parse(s)); if (d.items.length) doc = d; }
+  } catch { /* bozza illeggibile: si parte vuoti */ }
+  setInterval(() => { try { localStorage.setItem(STORAGE_KEY, saveDoc(doc)); } catch { /* memoria piena */ } }, 3000);
+
+  void main;
+  buildTools(); libPanel(); panels(); draw();
+  if (doc.items.length) fit();
+  return { get doc() { return doc; }, elements: ISO_ELEMENTS, svg: () => svgString(doc) };
+}

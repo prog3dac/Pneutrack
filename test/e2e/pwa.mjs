@@ -37,7 +37,8 @@ const cached = await page.evaluate(async () => {
   const cache = await caches.open(keys.find((k) => k.startsWith("pneutrack-")));
   return (await cache.keys()).map((r) => new URL(r.url).pathname);
 });
-assert.ok(cached.some((p) => p.endsWith("/index.html")) && cached.some((p) => p.endsWith("/simboli.html")), `in memoria: ${cached}`);
+assert.ok(cached.some((p) => p.endsWith("/index.html")) && cached.some((p) => p.endsWith("/simboli.html"))
+  && cached.some((p) => p.endsWith("/editor-simboli.html")), `in memoria: ${cached}`);
 assert.ok(cached.some((p) => /\/assets\/main-.*\.js$/.test(p)), "script dell'editor in memoria");
 
 // nel browser (non installata) il menu File offre l'installazione, con le istruzioni se serve
@@ -57,6 +58,8 @@ await page.goto(url + "?prova=1");
 await page.waitForFunction(() => document.body.dataset.ready === "1");
 await page.goto(new URL("simboli.html", url).href);
 await page.waitForSelector("#catalog section, #catalog .cat-card, #catalog > *");
+await page.goto(new URL("editor-simboli", url).href);
+await page.waitForSelector("#se-list .se-el");
 // la simulazione e l'export (caricati a richiesta) funzionano senza rete
 await page.goto(url);
 await page.waitForFunction(() => document.body.dataset.ready === "1");

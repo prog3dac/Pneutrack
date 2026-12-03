@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.47.0**.
+Aggiornato alla versione **0.48.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -117,6 +117,29 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    cursore. Quelli con un dato mostrano i loro Nl/min accanto alla sigla e nelle *Misure* sotto *Scarichi
    in atmosfera*. Le perdite interne dei componenti (guarnizioni, valvole) non sono simulate. Il modello è
    in [calcoli.md](calcoli.md), §3a.
+
+### Editor dei simboli grafici
+
+*File* → «Editor dei simboli grafici ↗» apre in un'altra scheda una pagina per **disegnare simboli**, anche
+senza rete. È solo grafica: i simboli disegnati non entrano negli schemi né nella simulazione, e non hanno porte.
+
+- Si lavora in **M**, il modulo della ISO 1219-1 (1M = 2 mm), con la linea di 0,1M. La griglia ha il passo
+  scelto in alto (0,5M di base); l'origine è la croce azzurra.
+- Strumenti a sinistra: selezione (`V`), mano (`Spazio`), linea a più punti (`L`: clic per i punti, doppio
+  clic o `Invio` per chiudere), rettangolo (`R`), cerchio (`C`), arco (`O`: centro, inizio, fine), triangolo
+  equilatero (`G`), freccia (`A`) e testo (`T`).
+- **Testo**: con lo strumento testo si fa clic sul foglio e si scrive nella casella che compare lì; `Invio`
+  o un clic altrove conferma, `Esc` annulla. Il testo è alto 1,25M (2,5 mm, come vuole la norma). Per
+  cambiarlo: doppio clic sul testo, oppure si seleziona e si preme `Invio`.
+- La scheda **Elementi ISO** a destra ha le 178 figure della ISO 1219-1, sezione 8 (linee, cornici,
+  frecce, segni di comando…), con le quote della norma e il punto di inserimento nella nota: un clic
+  sull'elemento e uno sul foglio per inserirlo. Si cerca per clausola, codice (es. `2172V1`) o nome.
+- **Proprietà** cambia quote, tratteggio e riempimento della forma selezionata, e specchia, ruota di 90°,
+  duplica (`Ctrl+D`) o elimina (`Canc`). **Controlli** segnala le quote fuori dalla griglia di 0,125M e i
+  testi di altezza diversa da 2,5 mm: aiuta, ma non sostituisce la verifica sulla norma.
+- *Salva JSON* scarica il disegno per riaprirlo con *Apri…* (si aprono anche i file del prototipo
+  dell'editor: le porte vengono ignorate). *Esporta SVG* scarica il simbolo in millimetri reali, da usare in
+  un CAD o in un documento. Il disegno in corso resta anche nel browser e si ritrova riaprendo la pagina.
 
 ## 2. Convenzioni
 

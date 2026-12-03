@@ -3,6 +3,12 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.48.0 · 2026-12-03
+
+- **Editor dei simboli grafici**, nuovo: si apre da *File* → «Editor dei simboli grafici ↗» (e dal catalogo dei simboli) e funziona anche senza rete. Si disegnano simboli in M (1M = 2 mm) sulla griglia con linee, rettangoli, cerchi, archi, triangoli, frecce e testi, e si inseriscono le 178 figure della ISO 1219-1, sezione 8, con le quote della norma. Il simbolo si salva in JSON e si esporta in SVG in millimetri. È solo grafica: i simboli disegnati non entrano negli schemi né nella simulazione.
+- **Testo sul foglio**: il testo si scrive in una casella che compare dove si fa clic (`Invio` conferma, `Esc` annulla) e si modifica con un doppio clic. Nel prototipo dell'editor l'inserimento del testo usava una finestra del browser che in molti visualizzatori è bloccata, e il testo non entrava.
+- Nulla cambia per gli schemi: i file salvati prima si aprono come prima.
+
 ## 0.47.0 · 2026-12-03
 
 - Nuovi formati di foglio allungati **A4x3** (297 × 630 mm) e **A4x5** (297 × 1050 mm), accanto ad A4–A0 nell'elenco *Formato* del pannello Foglio. Hanno cornice e cartiglio come gli altri e il PDF esce della stessa misura. Il pulsante «Formato adatto al disegno» li sceglie quando il disegno è lungo ma basso e non entra nei formati più piccoli (nell'elenco A4x3 sta tra A3 e A2, A4x5 tra A2 e A1).
