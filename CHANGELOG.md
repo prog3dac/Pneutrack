@@ -3,6 +3,10 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.51.1 · 2026-12-04
+
+- **Editor dei simboli, elemento ISO 8.5.25** (comando diretto da aree contrapposte di diversa grandezza, 2177V1) corretto come nella figura della norma: due **rettangoli chiusi** fuori dalla valvola, appoggiati ai suoi lati e allineati al bordo basso, 1M × 3M a sinistra e 1M × 1,5M a destra. Prima erano due staffe aperte in basso, appese in alto. Ora il punto di inserimento è l'angolo basso sinistro della valvola. I simboli già disegnati non cambiano.
+
 ## 0.51.0 · 2026-12-04
 
 - **Simboli personalizzati animati.** Nell'editor dei simboli, in *Proprietà*, si segnano le **parti mobili**: le caselle della valvola (scorrono di un passo per posizione) e pistone e stelo del cilindro (seguono la corsa). Si scelgono il passo delle caselle, la corsa e il verso dello stelo, e i pulsanti di anteprima mostrano il disegno come in simulazione.
