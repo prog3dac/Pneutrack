@@ -1,7 +1,7 @@
 /* Pagina dell'editor dei simboli grafici (editor-simboli.html) */
 body.symbol-editor {
   display: grid; height: 100vh; overflow: hidden;
-  grid-template-columns: 150px minmax(0, 1fr) 340px;
+  grid-template-columns: 150px minmax(0, 1fr) 380px;
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas: "bar bar bar" "tools main side";
 }
@@ -47,3 +47,9 @@ body.symbol-editor {
 .symbol-editor .danger { color: var(--error); }
 .se-ok { color: var(--ok); margin: 4px 0; }
 .se-warn { color: var(--warning); margin: 4px 0; }
+.se-err { color: var(--error); margin: 4px 0; font-weight: 600; }
+.se-cv g.port { color: var(--accent); }
+.se-cv .sel g.port { color: var(--sel); }
+.se-arc-row { display: flex; gap: 4px; align-items: stretch; }
+.se-arc-row .se-el { flex: 1; }
+.se-tabs button { padding-left: 4px; padding-right: 4px; }

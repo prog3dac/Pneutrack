@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.48.0**.
+Aggiornato alla versione **0.49.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -121,7 +121,8 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
 ### Editor dei simboli grafici
 
 *File* → «Editor dei simboli grafici ↗» apre in un'altra scheda una pagina per **disegnare simboli**, anche
-senza rete. È solo grafica: i simboli disegnati non entrano negli schemi né nella simulazione, e non hanno porte.
+senza rete. È solo grafica: i simboli si mettono negli schemi e si collegano con le linee, ma non hanno un
+comportamento in simulazione.
 
 - Si lavora in **M**, il modulo della ISO 1219-1 (1M = 2 mm), con la linea di 0,1M. La griglia ha il passo
   scelto in alto (0,5M di base); l'origine è la croce azzurra.
@@ -137,9 +138,27 @@ senza rete. È solo grafica: i simboli disegnati non entrano negli schemi né ne
 - **Proprietà** cambia quote, tratteggio e riempimento della forma selezionata, e specchia, ruota di 90°,
   duplica (`Ctrl+D`) o elimina (`Canc`). **Controlli** segnala le quote fuori dalla griglia di 0,125M e i
   testi di altezza diversa da 2,5 mm: aiuta, ma non sostituisce la verifica sulla norma.
+- **Porte** (`P`): un clic sul foglio mette una porta sul nodo di 1M più vicino. È il punto da cui partono le
+  linee dello schema. Il numero (ISO 5599: 1, 2, 3, 4, 5, 10, 12, 14, 81, 82, 84; per gli attuatori A, B, L)
+  è proposto in ordine e si cambia in **Proprietà**, con il tipo (alimentazione, utilizzo, scarico,
+  pilotaggio) e il lato da cui esce la linea. Il numero compare accanto alla porta, nell'editor e sullo
+  schema. **Controlli** dà errore se due porte hanno lo stesso numero, se il numero non è previsto o se la
+  porta non sta su un nodo di 1M, e avvisa se una porta non tocca il disegno.
+- **Archivio**: «Salva nell'archivio» tiene il simbolo, con il suo nome, nella memoria del browser; con un
+  errore sulle porte non si salva. Lo stesso nome sostituisce il simbolo di prima. La scheda *Archivio*
+  riapre o toglie i simboli, e con *Esporta archivio…* / *Importa archivio…* li porta su un altro computer
+  (all'importazione lo stesso nome sostituisce).
 - *Salva JSON* scarica il disegno per riaprirlo con *Apri…* (si aprono anche i file del prototipo
-  dell'editor: le porte vengono ignorate). *Esporta SVG* scarica il simbolo in millimetri reali, da usare in
+  dell'editor, con le loro porte). *Esporta SVG* scarica il simbolo in millimetri reali, da usare in
   un CAD o in un documento. Il disegno in corso resta anche nel browser e si ritrova riaprendo la pagina.
+
+**Simboli nello schema.** I simboli dell'archivio sono nella palette dello schema, nel gruppo *I miei simboli*
+(si aggiorna da solo quando salvi nell'editor). Si inseriscono con un clic o trascinandoli, e si ruotano,
+specchiano, siglano e collegano come gli altri componenti. Il componente tiene una copia del disegno, quindi lo
+schema si apre uguale anche su un altro computer; un simbolo cambiato nell'archivio non cambia quelli già
+inseriti. Nella distinta compare con il suo nome. **Simulazione:** finché il simbolo non ha linee collegate è
+solo un disegno e lo schema si simula; con una linea collegata la simulazione non parte, con l'errore
+«… è un simbolo solo grafico e non si simula», perché Pneutrack non sa come si comporta.
 
 ## 2. Convenzioni
 

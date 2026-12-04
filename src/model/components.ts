@@ -9,6 +9,7 @@
 import { Quantity, UnitError, type Dimension } from "./units";
 import { parseCam, type Cam } from "./cams";
 import { parseBoxes, waysOf, WAY_PORTS, type BoxItem, type BoxPosition } from "./valveBody";
+import { loadDoc, portErrors, type Item as SymbolItem, type PortItem as SymbolPort } from "../symbol-editor/model";
 
 /** "electric": morsetto di un componente elettrico; le sue linee sono fili, non tubi. */
 export type PortKind = "supply" | "work" | "exhaust" | "pilot" | "electric";
@@ -85,6 +86,11 @@ export interface ComponentData {
   cam_12?: string;
   /** corpo personalizzato: caselle da sinistra (14) a destra (12), "1>4 2>3 x5 | 1>2 4>5 x3" (vedi valveBody.ts) */
   boxes?: string;
+  /**
+   * simbolo personalizzato (tipo `custom_symbol`): copia del disegno fatto con l'editor dei simboli, in M
+   * (1M = 2 mm) con l'origine nel centro del componente; le forme `port` sono le porte
+   */
+  symbol?: { name?: string; items: unknown[] };
   /** valvola bistabile: casella in cui parte, "14" o "12" (predefinita 12) */
   initial?: string;
   /** lato che vince quando 14 e 12 sono comandati insieme: "14" o "12" */
@@ -167,6 +173,8 @@ export interface Component {
   actuation_12?: Actuation;
   /** caselle del corpo personalizzato (assenti nelle funzioni normalizzate) */
   boxes?: BoxItem[][];
+  /** simbolo personalizzato: forme e porte (solo grafica, non simulato) */
+  symbol?: CustomSymbol;
   initial?: BoxPosition;
   dominant?: "14" | "12";
   aux_14?: Actuation;
@@ -230,6 +238,25 @@ export interface InternalPath {
   cap: number;
 }
 
+/** Disegno di un simbolo personalizzato, validato: le forme e le porte (numeri ISO 5599 unici, su nodi di 1M). */
+export interface CustomSymbol { name: string; items: SymbolItem[]; ports: SymbolPort[] }
+
+/** Legge il simbolo di un componente personalizzato. Lancia {@link ParameterError}. */
+export function parseCustomSymbol(id: string, raw: unknown): CustomSymbol {
+  const r = raw as { name?: unknown; items?: unknown } | null | undefined;
+  if (!r || typeof r !== "object" || !Array.isArray(r.items)) throw new ParameterError(`${id}: manca il disegno del simbolo personalizzato`);
+  let items: SymbolItem[];
+  try { items = loadDoc({ items: r.items }).items; } catch (e) {
+    throw new ParameterError(`${id}: simbolo personalizzato non valido: ${(e as Error).message}`);
+  }
+  const err = portErrors(items);
+  if (err.length) throw new ParameterError(`${id}: ${err[0]}`);
+  return {
+    name: typeof r.name === "string" && r.name.trim() ? r.name.trim() : "Simbolo personalizzato",
+    items, ports: items.filter((i): i is SymbolPort => i.t === "port"),
+  };
+}
+
 export interface TypeDef {
   type: string;
   label: string;
@@ -247,7 +274,7 @@ export interface TypeDef {
   /** non ancora proposto nella palette dell'editor (manca il simbolo) */
   hidden?: boolean;
   ports(c: Pick<Component, "function" | "actuation_14" | "actuation_12" | "contact" | "gripper_kind" | "rotary_kind" |
-    "blowoff">): PortSpec[];
+    "blowoff" | "symbol">): PortSpec[];
   paths?(c: Component): InternalPath[];
   sources?(c: Component): Record<string, Quantity>;
 }
@@ -1405,6 +1432,16 @@ const DEFS: TypeDef[] = [
       ["green", "Verde"], ["red", "Rossa"], ["yellow", "Gialla"], ["white", "Bianca"], ["blue", "Blu"]] }],
     ports: () => [eport("X1"), eport("X2")],
   },
+
+  // --- simboli personalizzati -------------------------------------------------------------
+  {
+    type: "custom_symbol", label: "Simbolo personalizzato", category: "Simboli personalizzati", hidden: true,
+    doc: "Simbolo disegnato con l'editor dei simboli grafici: solo grafica. Le porte si collegano con le linee, " +
+      "ma il componente non ha un comportamento in simulazione: con una linea collegata la simulazione non parte.",
+    params: [], defaults: {},
+    // nessuna porta è obbligatoria: il simbolo può restare un disegno senza linee
+    ports: (c) => (c.symbol?.ports ?? []).map((p) => port(p.name, p.kind, true)),
+  },
 ];
 
 export const TYPES: ReadonlyMap<string, TypeDef> = new Map(DEFS.map((d) => [d.type, d]));
@@ -1491,6 +1528,8 @@ export function buildComponent(raw: ComponentData): Component {
       }
       comp.dominant = raw.dominant;
     }
+  } else if (def.type === "custom_symbol") {
+    comp.symbol = parseCustomSymbol(id, raw.symbol);
   } else if (def.type === "roller_flow_control") {
     // il rullo è sul lato 14
     const raw_cam = raw.cam_14;

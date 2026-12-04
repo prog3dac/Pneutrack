@@ -329,6 +329,8 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
   for (const c of comps) {
     // la parte elettrica la compila compileElectric (il pressostato legge solo la pressione della sua porta)
     if (isElectricType(c.type)) continue;
+    // simbolo personalizzato senza linee: solo un disegno (con linee la validazione blocca la simulazione)
+    if (c.type === "custom_symbol") continue;
     // scarichi lasciati liberi: aperti in atmosfera
     for (const p of c.ports) {
       if (p.kind === "exhaust" && !connected.has(`${c.id}.${p.name}`)) fixed.set(node(c, p.name), P_ATM);

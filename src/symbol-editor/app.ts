@@ -4,15 +4,16 @@
  * sezione 8 e si salva in JSON o SVG. I simboli non entrano negli schemi né nella simulazione.
  */
 import {
-  type Item, type Pt, type SymbolDoc, type TextItem, R2, TEXT_SIZE, addItems, arc, arcPts, arrowItems, bbox, bboxAll,
+  type Item, type PortItem, type Pt, type SymbolDoc, type TextItem, PORT_DIR_LABEL, PORT_KIND_LABEL, PORT_NAMES, R2, nearestSide, port, TEXT_SIZE, addItems, arc, arcPts, arrowItems, bbox, bboxAll,
   checks, circle, emptyDoc, esc, line, loadDoc, mapItem, poly, rect, saveDoc, shapeSvg, svgString, text, thumbSvg,
   translate, triPts, unwrap,
 } from "./model";
 import { ISO_ELEMENTS, ISO_SECTIONS, type IsoElement, buildElement } from "./iso-elements";
+import { type SavedSymbol, SYMBOL_LIBRARY_KEY, libraryFile, mergeLibrary, parseLibrary, readLibrary, upsertSymbol, writeLibrary } from "./library";
 
 export const STORAGE_KEY = "pneutrack-editor-simboli";
 
-type Tool = "select" | "pan" | "line" | "rect" | "circle" | "arc" | "tri" | "arrow" | "text" | "place";
+type Tool = "select" | "pan" | "line" | "rect" | "circle" | "arc" | "tri" | "arrow" | "text" | "port" | "place";
 type Draft =
   | { t: "line"; pts: Pt[] }
   | { t: "rect" | "circle" | "arrow" | "tri"; a: Pt }
@@ -23,13 +24,16 @@ type Draft =
 const TOOLS: [Tool, string][] = [
   ["select", "Seleziona (V)"], ["pan", "Mano (spazio)"], ["line", "Linea (L)"], ["rect", "Rettangolo (R)"],
   ["circle", "Cerchio (C)"], ["arc", "Arco (O)"], ["tri", "Triangolo (G)"], ["arrow", "Freccia (A)"], ["text", "Testo (T)"],
+  ["port", "Porta (P)"],
 ];
 const TOOL_NAME: Record<Tool, string> = {
   select: "selezione", pan: "sposta vista", line: "linea", rect: "rettangolo", circle: "cerchio", arc: "arco",
-  tri: "triangolo", arrow: "freccia", text: "testo", place: "inserisci",
+  tri: "triangolo", arrow: "freccia", text: "testo", port: "porta", place: "inserisci",
 };
-const KIND: Record<Item["t"], string> = { line: "Linea", rect: "Rettangolo", circle: "Cerchio", poly: "Poligono", text: "Testo", arc: "Arco" };
-const KEY_TOOL: Record<string, Tool> = { v: "select", l: "line", r: "rect", c: "circle", o: "arc", g: "tri", a: "arrow", t: "text" };
+const KIND: Record<Item["t"], string> = { line: "Linea", rect: "Rettangolo", circle: "Cerchio", poly: "Poligono", text: "Testo", arc: "Arco", port: "Porta" };
+const KEY_TOOL: Record<string, Tool> = { v: "select", l: "line", r: "rect", c: "circle", o: "arc", g: "tri", a: "arrow", t: "text", p: "port" };
+/** ordine in cui si propongono i numeri delle porte nuove */
+const PORT_ORDER = ["1", "2", "4", "3", "5", "14", "12", "10", "A", "B", "21", "22", "23", "24", "81", "82", "84", "L"];
 
 export interface SymbolEditor {
   readonly doc: SymbolDoc;
@@ -213,6 +217,13 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
       draw(); return;
     }
     if (tool === "text") { e.preventDefault(); startText(p); return; }
+    if (tool === "port") { // le porte stanno sui nodi di 1M, come le porte dei componenti sullo schema
+      const at: Pt = [Math.round(wx), Math.round(wy)];
+      const used = new Set(doc.items.filter((i): i is PortItem => i.t === "port").map((i) => i.name));
+      const name = PORT_ORDER.find((n) => !used.has(n)) ?? "1";
+      pushH(); insert([port(at[0], at[1], name, nearestSide(doc.items, at))]);
+      showTab("se-prop"); refresh(); return;
+    }
   });
   cv.addEventListener("pointermove", (e) => {
     const [wx, wy] = wpt(e), p: Pt = [snapv(wx), snapv(wy)];
@@ -318,7 +329,16 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
         if (i.t === "circle") h += f("x", "centro x") + f("y", "centro y") + f("r", "raggio (M)");
         if (i.t === "arc") h += f("x", "centro x") + f("y", "centro y") + f("r", "raggio (M)") + f("a0", "angolo inizio °", "number", 5) + f("a1", "angolo fine °", "number", 5);
         if (i.t === "text") h += f("s", "testo", "text") + f("x", "x") + f("y", "y") + f("size", "altezza (M)");
-        if (i.t !== "text") h += `<div class="se-row"><label>tratteggio</label><input data-k="dash" type="checkbox" ${i.dash ? "checked" : ""}></div>`;
+        if (i.t === "port") {
+          const sel = (k: string, l: string, opts: [string, string][], v: string) =>
+            `<div class="se-row"><label>${l}</label><select data-k="${k}">${opts.map(([o, t]) => `<option value="${o}" ${o === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>`;
+          h += sel("name", "numero ISO 5599", PORT_NAMES.map((n) => [n, n]), i.name) +
+            sel("kind", "tipo", Object.entries(PORT_KIND_LABEL), i.kind) +
+            sel("dir", "linea esce", Object.entries(PORT_DIR_LABEL), i.dir) +
+            f("x", "x (M)", "number", 1) + f("y", "y (M)", "number", 1) +
+            `<small>Le porte stanno sui nodi della griglia di 1M. Il numero è quello che compare sullo schema.</small>`;
+        }
+        if (i.t !== "text" && i.t !== "port") h += `<div class="se-row"><label>tratteggio</label><input data-k="dash" type="checkbox" ${i.dash ? "checked" : ""}></div>`;
         if (i.t === "rect" || i.t === "circle" || i.t === "poly") h += `<div class="se-row"><label>riempimento</label><select data-k="fill"><option value="none" ${i.fill !== "solid" ? "selected" : ""}>nessuno</option><option value="solid" ${i.fill === "solid" ? "selected" : ""}>pieno</option></select></div>`;
         if (i.t === "line" || i.t === "poly") h += `<small>${i.pts.length} punti: ${i.pts.map((q) => `(${q[0]}; ${q[1]})`).join(" ")}</small>`;
         h += "</div>";
@@ -347,6 +367,7 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     const c = checks(doc);
     $("#se-chk").innerHTML = !doc.items.length ? "<small>Disegna o inserisci un elemento.</small>"
       : `<small>Controlli di base sulle quote. Non sostituiscono la verifica sulla norma.</small>` +
+        c.err.map((t) => `<p class="se-err">✗ ${esc(t)}</p>`).join("") +
         c.ok.map((t) => `<p class="se-ok">✓ ${esc(t)}</p>`).join("") + c.warn.map((t) => `<p class="se-warn">• ${esc(t)}</p>`).join("");
   }
 
@@ -370,11 +391,69 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     }));
   }
   $<HTMLInputElement>("#se-q").oninput = (e) => libPanel((e.target as HTMLInputElement).value);
-  root.querySelectorAll<HTMLButtonElement>("#se-tabs button").forEach((b) => (b.onclick = () => {
-    root.querySelectorAll<HTMLButtonElement>("#se-tabs button").forEach((x) => x.classList.toggle("on", x === b));
-    root.querySelectorAll<HTMLElement>(".se-pane").forEach((p) => p.classList.toggle("on", p.id === b.dataset.p));
-    if (b.dataset.p === "se-chk") chkPanel();
-  }));
+  function showTab(id: string) {
+    root.querySelectorAll<HTMLButtonElement>("#se-tabs button").forEach((x) => x.classList.toggle("on", x.dataset.p === id));
+    root.querySelectorAll<HTMLElement>(".se-pane").forEach((p) => p.classList.toggle("on", p.id === id));
+    if (id === "se-chk") chkPanel();
+    if (id === "se-arc") arcPanel();
+  }
+  root.querySelectorAll<HTMLButtonElement>("#se-tabs button").forEach((b) => (b.onclick = () => showTab(b.dataset.p!)));
+
+  /* ===== Archivio dei simboli ===== */
+  let library: SavedSymbol[] = readLibrary();
+  function arcPanel() {
+    const list = library.map((s, i) => {
+      const ports = s.items.filter((it): it is PortItem => it.t === "port").map((p) => p.name);
+      return `<div class="se-arc-row"><button class="se-el" data-open="${i}" title="Apri nell'editor">${thumbSvg(s.items)}` +
+        `<span><b>${esc(s.name)}</b><br>${ports.length ? `porte ${esc(ports.join(", "))}` : "senza porte"}${s.iso ? `<i>${esc(s.iso)}</i>` : ""}</span></button>` +
+        `<button class="danger" data-del="${i}" title="Togli dall'archivio">×</button></div>`;
+    }).join("");
+    $("#se-arc-list").innerHTML = list || "<p><small>L'archivio è vuoto. Disegna un simbolo, dagli un nome e usa «Salva nell'archivio».</small></p>";
+    $("#se-arc-count").textContent = String(library.length);
+    root.querySelectorAll<HTMLButtonElement>("#se-arc-list [data-open]").forEach((b) => (b.onclick = () => {
+      const s = library[Number(b.dataset.open)];
+      if (!s) return;
+      pushH();
+      doc = loadDoc({ name: s.name, items: s.items, meta: { iso: s.iso, note: "" } });
+      sel.clear(); fit(); panels(); status(`Aperto «${s.name}» dall'archivio.`);
+    }));
+    root.querySelectorAll<HTMLButtonElement>("#se-arc-list [data-del]").forEach((b) => (b.onclick = () => {
+      const s = library[Number(b.dataset.del)];
+      if (!s) return;
+      library = library.filter((x) => x !== s);
+      writeLibrary(library); arcPanel(); status(`«${s.name}» tolto dall'archivio.`);
+    }));
+  }
+  function saveToLibrary() {
+    const c = checks(doc), name = doc.name.trim();
+    if (!doc.items.some((i) => i.t !== "port")) { status("Niente da salvare: disegna il simbolo."); return; }
+    if (!name) { status("Dai un nome al simbolo (scheda Proprietà) prima di salvarlo."); showTab("se-prop"); return; }
+    if (c.err.length) { status(`Non salvato: ${c.err[0]}`); showTab("se-chk"); return; }
+    const r = upsertSymbol(library, { name, items: structuredClone(doc.items), iso: doc.meta.iso, saved: new Date().toISOString() });
+    library = r.list;
+    if (!writeLibrary(library)) { status("Memoria del browser piena: archivio non salvato."); return; }
+    showTab("se-arc");
+    status(r.replaced ? `«${name}» aggiornato nell'archivio.` : `«${name}» salvato nell'archivio: ora è nella palette dello schema.`);
+  }
+  $("#se-arc-save").onclick = saveToLibrary;
+  $("#se-arc-export").onclick = () => download("archivio-simboli.json", libraryFile(library), "application/json");
+  const arcIn = $<HTMLInputElement>("#se-arc-file");
+  $("#se-arc-import").onclick = () => arcIn.click();
+  arcIn.onchange = () => {
+    const f = arcIn.files?.[0];
+    if (!f) return;
+    f.text().then((t) => {
+      let incoming: SavedSymbol[] = [];
+      try { incoming = parseLibrary(JSON.parse(t)); } catch { /* non è JSON */ }
+      if (!incoming.length) { status("Nel file non ci sono simboli validi."); return; }
+      const r = mergeLibrary(library, incoming);
+      library = r.list; writeLibrary(library); arcPanel();
+      status(`Importati ${incoming.length} simboli: ${r.added} nuovi, ${r.replaced} sostituiti.`);
+    });
+    arcIn.value = "";
+  };
+  // l'archivio cambiato in un'altra scheda
+  addEventListener("storage", (e) => { if (e.key === SYMBOL_LIBRARY_KEY) { library = readLibrary(); arcPanel(); } });
 
   /* ===== File ===== */
   const fname = () => (doc.name || "simbolo").replace(/[^\w-]+/g, "_");
@@ -420,7 +499,7 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
   setInterval(() => { try { localStorage.setItem(STORAGE_KEY, saveDoc(doc)); } catch { /* memoria piena */ } }, 3000);
 
   void main;
-  buildTools(); libPanel(); panels(); draw();
+  buildTools(); libPanel(); panels(); arcPanel(); draw();
   if (doc.items.length) fit();
   return { get doc() { return doc; }, elements: ISO_ELEMENTS, svg: () => svgString(doc) };
 }

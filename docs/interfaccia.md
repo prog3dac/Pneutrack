@@ -294,7 +294,7 @@ vedere i colori.
 | `src/solver/` | prototipo del solutore (orifizi ISO 6358, RK4): riferimento indipendente per i test del caso base e `npm run demo`; non ha attrito di primo distacco, ammortizzo, peso, bloccaggio né consumo |
 | `src/ui/diagram.ts` | diagramma delle fasi (registrazione in `src/sim/recorder.ts`, tempi di corsa e cicli in `src/sim/measures.ts`) |
 | `src/ui/symbols.ts` | simboli in stile ISO 1219, posizione delle porte, stato animato |
-| `src/symbol-editor/` | editor dei simboli grafici (`editor-simboli.html`, solo grafica): modello del disegno in M, le 178 figure della ISO 1219-1 sezione 8, interfaccia |
+| `src/symbol-editor/` | editor dei simboli grafici (`editor-simboli.html`, solo grafica): modello del disegno in M con le porte, le 178 figure della ISO 1219-1 sezione 8, archivio dei simboli (`library.ts`, anche per la palette *I miei simboli*), interfaccia |
 | `src/ui/app.ts` | stato, disegno, interazioni, annulla/ripeti, progetti, simulazione |
 | `src/ui/storage.ts` | archivio dei progetti (database della pagina, browser, memoria) |
 | `src/ui/pwa.ts` | app installabile: registrazione del service worker, «Installa l'app…», avviso di versione nuova, file aperti dal sistema |

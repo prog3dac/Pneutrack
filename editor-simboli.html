@@ -14,6 +14,7 @@
   <button id="se-open" title="Apri un simbolo salvato in JSON">Apri…</button>
   <button id="se-save" title="Salva il simbolo in JSON, per riaprirlo qui">Salva JSON</button>
   <button id="se-svg" title="Esporta il simbolo in SVG, in millimetri">Esporta SVG</button>
+  <button id="se-arc-save" class="primary" title="Salva il simbolo nell'archivio: lo trovi nella palette dello schema, in «I miei simboli»">Salva nell'archivio</button>
   <span class="se-sep"></span>
   <button id="se-undo" title="Annulla (Ctrl+Z)">Annulla</button>
   <button id="se-redo" title="Ripeti (Ctrl+Y)">Ripeti</button>
@@ -36,6 +37,7 @@
     <button data-p="se-lib" class="on">Elementi ISO</button>
     <button data-p="se-prop">Proprietà</button>
     <button data-p="se-chk">Controlli</button>
+    <button data-p="se-arc">Archivio (<span id="se-arc-count">0</span>)</button>
   </div>
   <section id="se-lib" class="se-pane on">
     <input id="se-q" type="search" placeholder="Cerca: numero, codice o nome" aria-label="Cerca un elemento">
@@ -43,6 +45,13 @@
   </section>
   <section id="se-prop" class="se-pane"></section>
   <section id="se-chk" class="se-pane"></section>
+  <section id="se-arc" class="se-pane">
+    <p><small>I simboli salvati qui compaiono nella palette dello schema, in «I miei simboli», in tutti i progetti di questo browser.
+      Per portarli su un altro computer esporta l'archivio e importalo là.</small></p>
+    <div class="se-actions"><button id="se-arc-export">Esporta archivio…</button> <button id="se-arc-import">Importa archivio…</button></div>
+    <input id="se-arc-file" type="file" accept=".json,application/json" hidden>
+    <div id="se-arc-list"></div>
+  </section>
 </aside>
 <script type="module" src="/src/symbol-editor-main.ts"></script>
 </body>

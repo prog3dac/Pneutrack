@@ -120,6 +120,88 @@ await page.reload();
 await page.waitForSelector("#se-list .se-el");
 assert.equal((await items()).length, n, "bozza riaperta");
 
+// ===== porte e archivio =====
+// si riparte da una pagina pulita: vista iniziale (origine a 140 px, 26 px per M) e archivio vuoto
+const S = (x, y) => [cv.x + 140 + x * 26, cv.y + 140 + y * 26];
+await page.click("#se-new");
+await page.evaluate(() => localStorage.clear());
+await page.reload();
+await page.waitForSelector("#se-list .se-el");
+await page.click('#se-tools [data-t="rect"]');
+await page.mouse.move(...S(-2, -2)); await page.mouse.down(); await page.mouse.move(...S(2, 2), { steps: 4 }); await page.mouse.up();
+await page.click('#se-tools [data-t="line"]');
+await page.mouse.click(...S(0, 2)); await page.mouse.dblclick(...S(0, 3));
+await page.click('#se-tools [data-t="line"]');
+await page.mouse.click(...S(0, -2)); await page.mouse.dblclick(...S(0, -3));
+// porte: un clic sul foglio, numero proposto 1 poi 2, lato dal bordo più vicino
+await page.click('#se-tools [data-t="port"]');
+await page.mouse.click(...S(0.2, 3.1)); // si aggancia al nodo di 1M
+await page.mouse.click(...S(0, -3));
+let ports = (await items()).filter((i) => i.t === "port");
+assert.deepEqual(ports.map((p) => [p.name, p.x, p.y, p.dir, p.kind]), [["1", 0, 3, "down", "supply"], ["2", 0, -3, "up", "work"]]);
+assert.equal(await page.locator("#se-cv g.port text").allTextContents().then((t) => t.join(",")), "1,2", "numeri delle porte sul foglio");
+// numero doppio: errore nei controlli e il simbolo non si salva
+await page.selectOption('#se-prop select[data-k="name"]', "1");
+await page.click('#se-tabs [data-p="se-chk"]');
+assert.match(await page.textContent("#se-chk"), /La porta 1 compare 2 volte/);
+await page.click("#se-arc-save");
+assert.match(await page.textContent("#se-msg"), /Non salvato/);
+assert.equal(await page.textContent("#se-arc-count"), "0");
+await page.keyboard.press("Control+z");
+await page.click('#se-tabs [data-p="se-prop"]');
+await page.fill("#se-dname", "Valvola di prova");
+await page.press("#se-dname", "Tab");
+await page.click("#se-arc-save");
+assert.equal(await page.textContent("#se-arc-count"), "1", "simbolo nell'archivio");
+// l'archivio si esporta e si reimporta
+const [arc] = await Promise.all([page.waitForEvent("download"), page.click("#se-arc-export")]);
+const arcData = JSON.parse(await readFile(await arc.path(), "utf8"));
+assert.equal(arcData.format, "pneutrack/symbols");
+assert.equal(arcData.symbols[0].name, "Valvola di prova");
+await page.click('#se-arc-list [data-del="0"]');
+assert.equal(await page.textContent("#se-arc-count"), "0");
+await page.setInputFiles("#se-arc-file", await arc.path());
+await page.waitForFunction(() => document.querySelector("#se-arc-count").textContent === "1");
+
+// ===== il simbolo nello schema =====
+const app = await context.newPage();
+app.on("pageerror", (e) => errors.push(`schema: ${e.message}`));
+app.on("dialog", (d) => { errors.push(`finestra ${d.type()}: ${d.message()}`); d.dismiss(); });
+await app.goto(base);
+await app.waitForFunction(() => document.body.dataset.ready === "1");
+const mine = app.locator('.palette-group[data-cat="I miei simboli"] .library-item');
+assert.equal(await mine.count(), 1, "il simbolo è nella palette");
+await mine.first().click();
+const doc = () => app.evaluate(() => JSON.parse(JSON.stringify(window.pneutrack.doc)));
+let d = await doc();
+const X = d.components.find((c) => c.type === "custom_symbol");
+assert.ok(X, "componente inserito");
+assert.equal(X.symbol.name, "Valvola di prova", "il componente tiene una copia del disegno");
+assert.equal(await app.locator(`[data-port="${X.id}.1"]`).count(), 1, "porta 1 sullo schema");
+assert.equal(await app.locator(`[data-port="${X.id}.2"] .port-label`).textContent(), "2", "numero della porta 2");
+// le porte stanno sulla griglia dello schema (10 unità) e 3M sopra e sotto il centro
+const lay = d.layout[X.id];
+// collegato a un'alimentazione: la simulazione non parte, l'errore nomina il simbolo
+await app.evaluate(() => window.pneutrack.addComponent("pressure_source", { x: 200, y: 400 }));
+d = await doc();
+const P = d.components.find((c) => c.type === "pressure_source");
+await app.evaluate(([a, b]) => window.pneutrack.connect(a, b), [`${P.id}.1`, `${X.id}.1`]);
+await app.waitForFunction(() => window.pneutrack.analysis.issues.some((i) => i.code === "NOT_SIMULATED"));
+const msg = await app.evaluate(() => window.pneutrack.analysis.issues.find((i) => i.code === "NOT_SIMULATED").message);
+assert.match(msg, /«Valvola di prova».*solo grafico/);
+await app.evaluate(() => window.pneutrack.startSim());
+assert.equal(await app.evaluate(() => window.pneutrack.sim), null, "simulazione bloccata");
+assert.match(await app.textContent("#toast"), /prima di simulare/);
+assert.ok(Number.isInteger(lay.x / 10) && Number.isInteger(lay.y / 10), "centro sulla griglia");
+
+// la palette si aggiorna quando l'editor dei simboli salva in un'altra scheda
+await page.click('#se-arc-list [data-open="0"]');
+await page.click('#se-tabs [data-p="se-prop"]');
+await page.fill("#se-dname", "Secondo simbolo");
+await page.press("#se-dname", "Tab");
+await page.click("#se-arc-save");
+await app.waitForFunction(() => document.querySelectorAll('.palette-group[data-cat="I miei simboli"] .library-item').length === 2);
+
 assert.deepEqual(errors, []);
 await browser.close();
 console.log("editor dei simboli: ok");

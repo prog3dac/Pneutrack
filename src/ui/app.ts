@@ -59,6 +59,7 @@ import { labelSpot } from "./labels";
 import { contextMenuItems, placeMenu, type LineEnd, type MenuAct, type MenuEntry, type MenuTarget } from "./contextMenu";
 import { initPwa } from "./pwa";
 import { designationPrefix, paletteCategories, paletteItems } from "./palette";
+import { componentSymbol, readLibrary as symbolLibrary, SYMBOL_LIBRARY_KEY } from "../symbol-editor/library";
 import { aimAt, EXIT, lineEnds, polylineCrossesBox, routePoints, sideExit, simplifyPolyline, straightenBends, type PortPoint, type RouteEnd } from "../model/route";
 
 const GRID = 10;
@@ -1388,6 +1389,55 @@ function renderPalette() {
     groups.push(det);
     pal.append(det);
   }
+  // simboli disegnati con l'editor dei simboli grafici (archivio del browser): solo grafica
+  {
+    const symbols = symbolLibrary();
+    const det = document.createElement("details");
+    det.className = "palette-group";
+    const cat = "I miei simboli";
+    det.dataset.cat = cat;
+    det.open = !closed.includes(cat);
+    const sum = document.createElement("summary");
+    sum.textContent = `${cat} (${symbols.length})`;
+    const grid = document.createElement("div");
+    grid.className = "palette-grid";
+    det.append(sum, grid);
+    det.addEventListener("toggle", () => {
+      if (search.value) return;
+      const now = groups.filter((g) => !g.open).map((g) => g.dataset.cat!);
+      try { localStorage.setItem(PALETTE_KEY, JSON.stringify(now)); } catch { /* non disponibile */ }
+    });
+    const open = document.createElement("a");
+    open.className = "palette-item";
+    open.href = "editor-simboli.html";
+    open.target = "_blank";
+    open.rel = "noopener";
+    open.dataset.search = "editor simboli grafici nuovo simbolo personalizzato disegna";
+    open.title = "Apre l'editor dei simboli grafici: disegna il simbolo, mettici le porte e salvalo nell'archivio";
+    open.innerHTML = `<svg class="thumb" viewBox="0 0 40 30" aria-hidden="true"><rect x="6" y="6" width="20" height="18" fill="none"
+      stroke="currentColor"/><path d="M30 4v10M25 9h10" stroke="currentColor" stroke-width="2"/></svg><span>Nuovo simbolo ↗</span>`;
+    grid.append(open);
+    symbols.forEach((sym, i) => {
+      const data: ComponentData = { id: "", type: "custom_symbol", symbol: componentSymbol(sym) };
+      const ports = sym.items.filter((it) => it.t === "port").map((it) => (it.t === "port" ? it.name : ""));
+      const b = document.createElement("button");
+      b.className = "palette-item library-item";
+      b.draggable = true;
+      b.dataset.search = `${sym.name} ${sym.iso} simbolo mio personalizzato`.toLowerCase();
+      b.title = `${sym.name}${ports.length ? `\nPorte ${ports.join(", ")}` : ""}\nSolo grafica: con linee collegate la simulazione non parte` +
+        "\nClic: inserisci · trascina nel foglio";
+      b.innerHTML = `${thumbnail(data)}<span></span>`;
+      b.querySelector("span")!.textContent = sym.name;
+      b.addEventListener("click", () => insertCustomSymbol(i, viewCenter()));
+      b.addEventListener("dragstart", (e) => {
+        e.dataTransfer!.setData("application/x-pneutrack-symbol", String(i));
+        e.dataTransfer!.effectAllowed = "copy";
+      });
+      grid.append(b);
+    });
+    groups.push(det);
+    pal.append(det);
+  }
   // blocchi salvati nella libreria del browser
   const lib = blockLibrary();
   {
@@ -2488,6 +2538,15 @@ function renderPropsDialog() {
     left.append(preview);
     renderComponentFields(left, title, comp, right);
     h.textContent = `${title.textContent} ${comp.id}`;
+    if (comp.type === "custom_symbol") {
+      // simbolo disegnato con l'editor dei simboli: nome del disegno e avviso che non si simula
+      h.textContent += ` · «${comp.symbol?.name ?? ""}»`;
+      const note = document.createElement("p");
+      note.className = "help";
+      note.textContent = "Solo grafica: le porte si collegano, ma il simbolo non ha un comportamento in simulazione. " +
+        "Con una linea collegata la simulazione non parte.";
+      preview.after(note);
+    }
   } else {
     renderSchemaFields(left, title);
     // il foglio va nella seconda colonna: si sposta la sua sezione (dal titolo «Foglio» in poi)
@@ -3255,6 +3314,24 @@ function insertValve(data: Partial<ComponentData>, at: { x: number; y: number })
   toastJoined(joined);
   select({ kind: "component", id: comp.id });
 }
+
+/** Inserisce un simbolo dell'archivio: il componente tiene una copia del disegno, lo schema non dipende dall'archivio. */
+function insertCustomSymbol(index: number, at: { x: number; y: number }) {
+  if (sim) return;
+  const saved = symbolLibrary()[index];
+  if (!saved) return;
+  const comp: ComponentData = { id: nextId("custom_symbol"), type: "custom_symbol", symbol: componentSymbol(saved) };
+  let joined: [string, string][] = [];
+  mutate(() => {
+    doc.components.push(comp);
+    doc.layout[comp.id] = { x: snap(at.x), y: snap(at.y), rot: 0 };
+    joined = joinTouching([comp.id]);
+  });
+  toastJoined(joined);
+  select({ kind: "component", id: comp.id });
+}
+// l'archivio dei simboli salvato dall'editor dei simboli in un'altra scheda: la palette si aggiorna
+addEventListener("storage", (e) => { if (e.key === SYMBOL_LIBRARY_KEY) renderPalette(); });
 
 function select(sel: Selection) {
   selection = sel;
@@ -4899,7 +4976,8 @@ svg.addEventListener("dragover", (e) => {
   if (!sim && (e.dataTransfer?.types.includes("application/x-pneutrack-type") ||
                e.dataTransfer?.types.includes("application/x-pneutrack-annotation") ||
                e.dataTransfer?.types.includes("application/x-pneutrack-block") ||
-               e.dataTransfer?.types.includes("application/x-pneutrack-valve"))) {
+               e.dataTransfer?.types.includes("application/x-pneutrack-valve") ||
+               e.dataTransfer?.types.includes("application/x-pneutrack-symbol"))) {
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
   }
@@ -4909,6 +4987,8 @@ svg.addEventListener("drop", (e) => {
   if (annKey) { e.preventDefault(); addAnnotation(annKey, toWorld(e)); return; }
   const lib = e.dataTransfer?.getData("application/x-pneutrack-block");
   if (lib) { e.preventDefault(); insertLibraryBlock(Number(lib), toWorld(e)); return; }
+  const custom = e.dataTransfer?.getData("application/x-pneutrack-symbol");
+  if (custom) { e.preventDefault(); insertCustomSymbol(Number(custom), toWorld(e)); return; }
   const valve = e.dataTransfer?.getData("application/x-pneutrack-valve");
   if (valve) {
     e.preventDefault();

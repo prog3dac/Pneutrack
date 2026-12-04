@@ -26,7 +26,16 @@ export interface CircleItem extends Base { t: "circle"; x: number; y: number; r:
 export interface ArcItem extends Base { t: "arc"; x: number; y: number; r: number; a0: number; a1: number; dash: Dash }
 /** testo con la linea di base in y e l'inizio in x; size = altezza in M */
 export interface TextItem extends Base { t: "text"; x: number; y: number; s: string; size: number }
-export type Item = LineItem | PolyItem | RectItem | CircleItem | ArcItem | TextItem;
+/** tipo di porta, come nel catalogo dei componenti */
+export type PortKind = "supply" | "work" | "exhaust" | "pilot";
+/** lato da cui la linea esce dalla porta */
+export type PortDir = "up" | "down" | "left" | "right";
+/**
+ * Punto di connessione: da qui partono le linee dello schema. Sta su un nodo della griglia di 1M;
+ * `name` è il numero ISO 5599 (1, 2, 3, 12, 14…), unico nel simbolo.
+ */
+export interface PortItem extends Base { t: "port"; x: number; y: number; name: string; kind: PortKind; dir: PortDir }
+export type Item = LineItem | PolyItem | RectItem | CircleItem | ArcItem | TextItem | PortItem;
 export type ItemKind = Item["t"];
 
 export interface SymbolDoc {
@@ -59,6 +68,37 @@ export const arc = (x: number, y: number, r: number, a0: number, a1: number, das
   ({ t: "arc", id: 0, x: R2(x), y: R2(y), r: R2(r), a0: R2(a0), a1: R2(a1), dash });
 export const text = (x: number, y: number, s: string, size = TEXT_SIZE): TextItem =>
   ({ t: "text", id: 0, x: R2(x), y: R2(y), s, size });
+export const port = (x: number, y: number, name: string, dir: PortDir = "down", kind: PortKind = portKindOf(name)): PortItem =>
+  ({ t: "port", id: 0, x: R2(x), y: R2(y), name, kind, dir });
+
+/* ===== Porte (ISO 5599) ===== */
+
+/**
+ * Nomi ammessi per le porte: i numeri della ISO 5599 e le lettere usate nel catalogo di Pneutrack per gli
+ * attuatori (A, B camere; L sblocco del bloccaggio).
+ */
+export const PORT_NAMES = ["1", "2", "3", "4", "5", "10", "12", "14", "21", "22", "23", "24", "81", "82", "84", "A", "B", "L"];
+export const PORT_KIND_LABEL: Record<PortKind, string> = { supply: "alimentazione", work: "utilizzo", exhaust: "scarico", pilot: "pilotaggio" };
+export const PORT_DIR_LABEL: Record<PortDir, string> = { up: "verso l'alto", down: "verso il basso", left: "a sinistra", right: "a destra" };
+/** tipo predefinito di una porta dal suo numero (ISO 5599: 1 alimentazione, 2/4 utilizzo, 3/5 scarico, 1x/8x pilotaggio) */
+export function portKindOf(name: string): PortKind {
+  if (name === "1") return "supply";
+  if (name === "3" || name === "5") return "exhaust";
+  if (/^(10|12|14|8\d)$/.test(name)) return "pilot";
+  return "work";
+}
+const DIR_VEC: Record<PortDir, Pt> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+export const dirVec = (d: PortDir): Pt => DIR_VEC[d];
+const dirOf = (v: readonly number[]): PortDir =>
+  Math.abs(v[0] ?? 0) >= Math.abs(v[1] ?? 0) ? ((v[0] ?? 0) < 0 ? "left" : "right") : ((v[1] ?? 0) < 0 ? "up" : "down");
+/** lato più vicino del disegno (forme senza porte): la direzione proposta per una porta nuova */
+export function nearestSide(items: readonly Item[], p: Pt): PortDir {
+  const shapes = items.filter((i) => i.t !== "port");
+  if (!shapes.length) return "down";
+  const b = bboxAll(shapes);
+  const d: [PortDir, number][] = [["left", p[0] - b[0]], ["right", b[2] - p[0]], ["up", p[1] - b[1]], ["down", b[3] - p[1]]];
+  return d.reduce((a, c) => (c[1] < a[1] ? c : a))[0];
+}
 
 /** punti di un arco (gradi, y verso il basso) */
 export function arcPts(cx: number, cy: number, r: number, a0: number, a1: number, n = 24): Pt[] {
@@ -115,6 +155,7 @@ export function bbox(it: Item): BBox {
       return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
     }
     case "text": return [it.x, it.y - it.size, it.x + textWidth(it), it.y];
+    case "port": return [it.x, it.y, it.x, it.y];
   }
 }
 
@@ -146,6 +187,10 @@ export function mapItem(it: Item, f: (x: number, y: number) => Pt): Item {
     case "circle": case "text": {
       const a = f(it.x, it.y);
       return { ...it, x: R2(a[0]), y: R2(a[1]) };
+    }
+    case "port": { // la direzione segue la trasformazione (specchio, rotazione)
+      const a = f(it.x, it.y), v = dirVec(it.dir), b = f(it.x + v[0], it.y + v[1]);
+      return { ...it, x: R2(a[0]), y: R2(a[1]), dir: dirOf([b[0] - a[0], b[1] - a[1]]) };
     }
   }
 }
@@ -189,19 +234,46 @@ export function shapeSvg(it: Item, sw: number, col: string, hit = false): string
     case "text": return hit
       ? `<rect x="${it.x}" y="${R2(it.y - it.size)}" width="${R2(textWidth(it))}" height="${it.size}" fill="rgba(0,0,0,0.001)"/>`
       : `<text x="${it.x}" y="${it.y}" font-size="${it.size}" font-family="Arial, sans-serif" fill="${col}">${esc(it.s)}</text>`;
+    case "port": {
+      if (hit) return `<circle cx="${it.x}" cy="${it.y}" r="0.55" fill="rgba(0,0,0,0.001)"/>`;
+      const v = dirVec(it.dir), l = portLabelAt(it);
+      return `<g class="port"><line x1="${it.x}" y1="${it.y}" x2="${R2(it.x + v[0] * 0.7)}" y2="${R2(it.y + v[1] * 0.7)}" stroke="${col}" stroke-width="${sw}" stroke-dasharray="0.15 0.12"/>` +
+        `<circle cx="${it.x}" cy="${it.y}" r="0.22" fill="${col}"/>` +
+        `<text x="${l.x}" y="${l.y}" font-size="${PORT_TEXT}" font-family="Arial, sans-serif" fill="${col}" text-anchor="${l.anchor}">${esc(it.name)}</text></g>`;
+    }
   }
 }
+
+/** altezza del numero della porta (in Pneutrack 9 unità = 0,9M) */
+export const PORT_TEXT = 0.9;
+/**
+ * Posizione del numero di una porta, come sullo schema di Pneutrack: accanto al tratto tra simbolo e porta,
+ * dove non arriva la linea collegata (porte verticali a destra del tratto, orizzontali sopra).
+ */
+export function portLabelAt(it: PortItem): { x: number; y: number; anchor: "start" | "middle" } {
+  const v = dirVec(it.dir);
+  return v[0] === 0
+    ? { x: R2(it.x + 0.35), y: R2(it.y - v[1] * 0.5 + 0.3), anchor: "start" }
+    : { x: R2(it.x - v[0] * 0.5), y: R2(it.y - 0.4), anchor: "middle" };
+}
+
+/** numero della porta nel file SVG esportato (senza il segno della porta) */
+const portNumberSvg = (it: PortItem, col: string) => {
+  const l = portLabelAt(it);
+  return `<text x="${l.x}" y="${l.y}" font-size="${PORT_TEXT}" font-family="Arial, sans-serif" fill="${col}" text-anchor="${l.anchor}">${esc(it.name)}</text>`;
+};
 
 /** il disegno come file SVG, in M con le misure reali in mm (1M = 2 mm) */
 export function svgString(doc: SymbolDoc): string {
   const b = bboxAll(doc.items), pad = 1, x0 = b[0] - pad, y0 = b[1] - pad, w = b[2] - b[0] + 2 * pad, h = b[3] - b[1] + 2 * pad;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${R2(x0)} ${R2(y0)} ${R2(w)} ${R2(h)}" width="${R2(w * MM_PER_M)}mm" height="${R2(h * MM_PER_M)}mm">` +
     `<!-- ${esc(doc.name)} · unità: M (1M = 2 mm), linea 0,1M -->` +
-    doc.items.map((i) => shapeSvg(i, 0.1, "#111")).join("") + "</svg>";
+    doc.items.map((i) => (i.t === "port" ? portNumberSvg(i, "#111") : shapeSvg(i, 0.1, "#111"))).join("") + "</svg>";
 }
 
 /** miniatura di un gruppo di forme, adattata al riquadro */
-export function thumbSvg(items: readonly Item[]): string {
+export function thumbSvg(all: readonly Item[]): string {
+  const items = all.filter((i) => i.t !== "port");
   const b = bboxAll(items), pad = 0.8, w = b[2] - b[0] + 2 * pad, h = b[3] - b[1] + 2 * pad;
   return `<svg viewBox="${R2(b[0] - pad)} ${R2(b[1] - pad)} ${R2(w)} ${R2(h)}" preserveAspectRatio="xMidYMid meet">` +
     items.map((i) => shapeSvg(i, Math.max(0.1, Math.max(w, h) / 160), "currentColor")).join("") + "</svg>";
@@ -228,6 +300,13 @@ function itemIn(raw: unknown): Item | null {
     case "circle": return { t: "circle", id, x: num(r.x), y: num(r.y), r: num(r.r), fill: fillIn(r.fill), dash: dashIn(r.dash) };
     case "arc": return { t: "arc", id, x: num(r.x), y: num(r.y), r: num(r.r), a0: num(r.a0), a1: num(r.a1), dash: dashIn(r.dash) };
     case "text": return { t: "text", id, x: num(r.x), y: num(r.y), s: String(r.s ?? ""), size: num(r.size, TEXT_SIZE) };
+    case "port": { // porta senza nome: non si può collegare, si scarta
+      const name = r.name == null ? "" : String(r.name).trim();
+      if (!name || typeof r.x !== "number" || typeof r.y !== "number") return null;
+      const kind = (["supply", "work", "exhaust", "pilot"] as const).find((k) => k === r.kind) ?? portKindOf(name);
+      const dir = (["up", "down", "left", "right"] as const).find((d) => d === r.dir) ?? "down";
+      return { t: "port", id, x: num(r.x), y: num(r.y), name, kind, dir };
+    }
     default: return null;
   }
 }
@@ -259,10 +338,53 @@ export const saveDoc = (doc: SymbolDoc): string => JSON.stringify({ editor: doc 
 
 /* ===== Controlli ===== */
 
+/** segmenti del contorno di una forma (per sapere se una porta la tocca) */
+function segments(it: Item): [Pt, Pt][] {
+  const chain = (p: Pt[], closed: boolean): [Pt, Pt][] =>
+    p.slice(closed ? 0 : 1).map((q, k, arr) => (closed ? [q, arr[(k + 1) % arr.length]!] : [p[k]!, q]) as [Pt, Pt]);
+  switch (it.t) {
+    case "line": return chain(it.pts, false);
+    case "poly": return chain(it.pts, true);
+    case "rect": return chain([[it.x, it.y], [it.x + it.w, it.y], [it.x + it.w, it.y + it.h], [it.x, it.y + it.h]], true);
+    case "circle": return chain(arcPts(it.x, it.y, it.r, 0, 360, 72), false);
+    case "arc": return chain(arcPts(it.x, it.y, it.r, it.a0, it.a1, 48), false);
+    default: return [];
+  }
+}
+function distSeg(p: Pt, a: Pt, b: Pt): number {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+
+/** controlli sulle porte: errori che impediscono di usare il simbolo negli schemi */
+export function portErrors(items: readonly Item[]): string[] {
+  const err: string[] = [];
+  const ports = items.filter((i): i is PortItem => i.t === "port");
+  const seen = new Map<string, number>();
+  for (const p of ports) seen.set(p.name, (seen.get(p.name) ?? 0) + 1);
+  for (const [n, k] of seen) if (k > 1) err.push(`La porta ${n} compare ${k} volte: ogni numero va usato una volta sola.`);
+  for (const p of ports) {
+    if (!PORT_NAMES.includes(p.name)) err.push(`Porta «${p.name}»: numero non previsto (ammessi ${PORT_NAMES.join(", ")}).`);
+    if (!Number.isInteger(p.x) || !Number.isInteger(p.y)) err.push(`La porta ${p.name} non è su un nodo della griglia di 1M (${p.x}; ${p.y}).`);
+  }
+  return err;
+}
+
 /** controlli di base sulle quote: non sostituiscono la verifica sulla norma */
-export function checks(doc: SymbolDoc): { ok: string[]; warn: string[] } {
-  const ok: string[] = [], warn: string[] = [];
-  if (!doc.items.length) return { ok, warn };
+export function checks(doc: SymbolDoc): { ok: string[]; warn: string[]; err: string[] } {
+  const ok: string[] = [], warn: string[] = [], err = portErrors(doc.items);
+  if (!doc.items.length) return { ok, warn, err };
+  const ports = doc.items.filter((i): i is PortItem => i.t === "port");
+  const shapes = doc.items.filter((i) => i.t !== "port");
+  if (!ports.length) warn.push("Nessuna porta: nello schema il simbolo sarà solo un disegno, senza linee collegate.");
+  else if (!err.length) ok.push(`${ports.length} porte: ${ports.map((p) => p.name).join(", ")}.`);
+  for (const p of ports) {
+    const at: Pt = [p.x, p.y];
+    if (!shapes.some((it) => segments(it).some(([a, b]) => distSeg(at, a, b) < 0.05))) {
+      warn.push(`La porta ${p.name} non tocca nessuna linea del simbolo: di solito la porta sta alla fine di un tratto.`);
+    }
+  }
   const off = doc.items.filter((i) => bbox(i).some((v) => Math.abs(v * 8 - Math.round(v * 8)) > 1e-6));
   if (off.length) warn.push(`${off.length} elementi con quote fuori dalla griglia di 0,125M (può essere voluto: 0,35M, 0,6M, 2,825M…).`);
   else ok.push("Tutte le quote sono multiple di 0,125M.");
@@ -272,5 +394,6 @@ export function checks(doc: SymbolDoc): { ok: string[]; warn: string[] } {
   if (bad.length) warn.push(`${bad.length} testi con altezza diversa da 1,25M (2,5 mm).`);
   const b = bboxAll(doc.items), w = R2(b[2] - b[0]), h = R2(b[3] - b[1]);
   ok.push(`Dimensioni complessive: ${w}M × ${h}M (${R2(w * MM_PER_M)} × ${R2(h * MM_PER_M)} mm).`);
-  return { ok, warn };
+  void shapes;
+  return { ok, warn, err };
 }

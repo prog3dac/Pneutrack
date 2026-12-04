@@ -24,7 +24,7 @@ const frac = (s: Simulator, id = "C1") => s.cylinder(id)!.fraction;
 
 describe("catalogo", () => {
   it("ogni voce della palette si costruisce e la valvola 5/3 ha le varianti di centro", () => {
-    for (const t of typeList()) {
+    for (const t of typeList().filter((x) => x.type !== "custom_symbol")) { // il simbolo personalizzato vuole il suo disegno
       for (const preset of t.presets ?? [{ label: t.label }]) {
         const data: C = { id: "X", type: t.type, params: { ...t.defaults, ...preset.params },
           ...Object.fromEntries((t.options ?? []).map((o) => [o.name, preset.options?.[o.name] ?? o.default])) };

@@ -64,6 +64,9 @@ function describe(c: ComponentData): string {
       if (aux) parts.push(`più ${ACTUATION_SHORT[aux] ?? aux} sul lato ${side}`);
     }
     if (c.dominant) parts.push(`segnale dominante ${c.dominant}`);
+  } else if (c.type === "custom_symbol") {
+    // il nome del simbolo dice che pezzo è: due simboli diversi stanno su righe diverse
+    return c.symbol?.name?.trim() || name;
   } else {
     for (const opt of def.options ?? []) {
       const v = (c as unknown as Record<string, string | undefined>)[opt.name] ?? opt.default;

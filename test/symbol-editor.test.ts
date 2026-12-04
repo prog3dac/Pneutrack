@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  type Item, TEXT_SIZE, addItems, arc, bbox, bboxAll, checks, emptyDoc, line, loadDoc, mapItem, rect, saveDoc, svgString, text, translate,
+  type Item, TEXT_SIZE, addItems, port, portErrors, arc, bbox, bboxAll, checks, emptyDoc, line, loadDoc, mapItem, rect, saveDoc, svgString, text, translate,
 } from "../src/symbol-editor/model";
 import { ISO_ELEMENTS, ISO_SECTIONS, buildElement } from "../src/symbol-editor/iso-elements";
 
@@ -85,10 +85,11 @@ describe("editor dei simboli: modello", () => {
   });
   it("i controlli segnalano quote fuori griglia e testi di altezza non ISO", () => {
     const d = emptyDoc();
-    addItems(d, [rect(0, 0, 4, 2)]);
+    addItems(d, [rect(0, 0, 4, 2), port(2, 2, "1")]);
     expect(checks(d).warn).toHaveLength(0);
     addItems(d, [line([[0, 0], [0.3, 0]]), { ...text(0, 0, "A"), size: 2 }]);
     expect(checks(d).warn).toHaveLength(2);
+    expect(checks(d).err).toHaveLength(0);
   });
 });
 
@@ -100,7 +101,7 @@ describe("editor dei simboli: file", () => {
     addItems(d, [rect(0, 0, 3, 2, { fill: "solid" }), arc(1, 1, 1, 0, 180, true), text(0, 4, "12")]);
     expect(loadDoc(JSON.parse(saveDoc(d)))).toEqual(d);
   });
-  it("apre i file del prototipo: porte ignorate, forme tenute, id doppi rinumerati", () => {
+  it("apre i file del prototipo: porte tenute con tipo e lato predefiniti, id doppi rinumerati", () => {
     const proto = {
       editor: {
         v: 1, name: "vecchio", M: 2, nid: 3,
@@ -115,14 +116,47 @@ describe("editor dei simboli: file", () => {
       sim: { kind: "valve" },
     };
     const d = loadDoc(proto);
-    expect(d.items.map((i) => i.t)).toEqual(["line", "text", "circle"]);
+    expect(d.items.map((i) => i.t)).toEqual(["line", "port", "text", "circle"]);
+    expect(d.items[1]).toMatchObject({ name: "1", kind: "supply", dir: "down" });
     const ids = d.items.map((i) => i.id);
-    expect(new Set(ids).size).toBe(3);
+    expect(new Set(ids).size).toBe(4);
     expect(d.nid).toBeGreaterThan(Math.max(...ids));
     expect(d.name).toBe("vecchio");
   });
   it("rifiuta un file senza forme", () => {
     expect(() => loadDoc({ foo: 1 })).toThrow(/non valido/);
     expect(() => loadDoc(null)).toThrow();
+  });
+});
+
+describe("editor dei simboli: porte", () => {
+  it("ogni porta ha un numero ISO 5599 unico, su un nodo di 1M", () => {
+    expect(portErrors([port(0, 2, "1"), port(-1, -2, "4"), port(1, -2, "2")])).toEqual([]);
+    expect(portErrors([port(0, 2, "1"), port(1, 2, "1")]).join()).toMatch(/1 compare 2 volte/);
+    expect(portErrors([port(0, 2, "7")]).join()).toMatch(/numero non previsto/);
+    expect(portErrors([port(0.5, 2, "1")]).join()).toMatch(/griglia di 1M/);
+  });
+  it("il tipo predefinito viene dal numero", () => {
+    expect(["1", "2", "3", "4", "5", "12", "14", "A"].map((n) => port(0, 0, n).kind))
+      .toEqual(["supply", "work", "exhaust", "work", "exhaust", "pilot", "pilot", "work"]);
+  });
+  it("specchiando o ruotando, la porta cambia anche il lato da cui esce la linea", () => {
+    const p = port(0, 2, "1", "down");
+    expect(mapItem(p, (x, y) => [x, -y])).toMatchObject({ x: 0, y: -2, dir: "up" });
+    expect(mapItem(p, (x, y) => [-y, x])).toMatchObject({ x: -2, y: 0, dir: "left" });
+  });
+  it("controlli: porta che non tocca il disegno, porte doppie", () => {
+    const d = emptyDoc();
+    addItems(d, [line([[0, 0], [0, 2]]), port(0, 2, "1"), port(3, 3, "2")]);
+    const c = checks(d);
+    expect(c.err).toEqual([]);
+    expect(c.warn.join()).toMatch(/porta 2 non tocca/);
+    addItems(d, [port(0, 0, "2")]);
+    expect(checks(d).err.join()).toMatch(/2 compare 2 volte/);
+  });
+  it("nell'SVG esportato c'è il numero della porta", () => {
+    const d = emptyDoc();
+    addItems(d, [line([[0, 0], [0, 2]]), port(0, 2, "12")]);
+    expect(svgString(d)).toMatch(/<text[^>]*>12<\/text>/);
   });
 });

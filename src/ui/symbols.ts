@@ -9,6 +9,7 @@ import { camLabel } from "../model/cams";
 import { boxIndex, valveBoxes, waysOf, type Ways } from "../model/valveBody";
 import { Quantity } from "../model/units";
 import type { Position } from "../sim/network";
+import { arcPts, bboxAll, dirVec, type Dash, type Item as SymbolItem } from "../symbol-editor/model";
 
 export type Dir = [number, number];
 export interface PortGeom { x: number; y: number; dir: Dir }
@@ -1394,9 +1395,50 @@ export function geometry(comp: ComponentData, state?: SymbolState): Geometry {
     case "signal_lamp": return lampGeometry(comp, state);
     case "proximity_sensor": return proximityGeometry(comp, state);
     case "pressure_switch": return pressureSwitchGeometry(comp, state);
+    case "custom_symbol": return customGeometry(comp);
     default:
       return { w: 40, h: 40, ports: {}, svg: rect(-20, -20, 40, 40, "box") + `<text x="0" y="4" class="unknown">?</text>` };
   }
+}
+
+// --- simboli personalizzati (editor dei simboli grafici) ------------------------------------
+
+/** unità di disegno per M: lo stesso modulo dei simboli del catalogo */
+const CUSTOM_SCALE = M;
+const n10 = (v: number) => +(v * CUSTOM_SCALE).toFixed(2);
+const dashAttr = (d: Dash) => {
+  if (!d) return "";
+  const pattern = (typeof d === "string" ? d : "0.5 0.35").split(/[\s,]+/).map((v) => n10(Number(v) || 0)).join(" ");
+  return ` stroke-dasharray="${pattern}"`;
+};
+const fillAttr = (f: string) => (f === "solid" ? ` style="fill: var(--ink)"` : "");
+const pts10 = (p: readonly (readonly number[])[]) => p.map((q) => `${n10(q[0] ?? 0)},${n10(q[1] ?? 0)}`).join(" ");
+/** forma dell'editor (in M) nell'SVG dei simboli di Pneutrack (10 unità per M, linea come gli altri simboli) */
+function customShape(it: SymbolItem): string {
+  switch (it.t) {
+    case "line": return `<polyline points="${pts10(it.pts)}"${dashAttr(it.dash)}/>`;
+    case "poly": return `<polygon points="${pts10(it.pts)}" class="custom-poly"${dashAttr(it.dash)}${fillAttr(it.fill)}/>`;
+    case "rect": return `<rect x="${n10(it.x)}" y="${n10(it.y)}" width="${n10(it.w)}" height="${n10(it.h)}"${it.rx ? ` rx="${n10(it.rx)}"` : ""}${dashAttr(it.dash)}${fillAttr(it.fill)}/>`;
+    case "circle": return `<circle cx="${n10(it.x)}" cy="${n10(it.y)}" r="${n10(it.r)}"${dashAttr(it.dash)}${fillAttr(it.fill)}/>`;
+    case "arc": return `<polyline points="${pts10(arcPts(it.x, it.y, it.r, it.a0, it.a1, Math.max(8, Math.ceil(Math.abs(it.a1 - it.a0) / 6))))}"${dashAttr(it.dash)}/>`;
+    case "text": return `<text x="${n10(it.x)}" y="${n10(it.y)}" style="font-size: ${n10(it.size)}px; text-anchor: start">${esc(it.s)}</text>`;
+    case "port": return "";
+  }
+}
+
+/**
+ * Simbolo personalizzato: il disegno dell'editor con l'origine (la croce dell'editor) nel centro del componente.
+ * Le porte stanno sui nodi di 1M, quindi sulla griglia dello schema. Il riquadro è simmetrico attorno all'origine,
+ * come per gli altri simboli.
+ */
+function customGeometry(comp: ComponentData): Geometry {
+  const items = (comp.symbol?.items ?? []) as SymbolItem[];
+  const shapes = items.filter((i) => i.t !== "port");
+  const b: [number, number, number, number] = items.length ? bboxAll(items) : [0, 0, 0, 0];
+  const hw = Math.max(1, Math.abs(b[0]), Math.abs(b[2])), hh = Math.max(1, Math.abs(b[1]), Math.abs(b[3]));
+  const ports: Record<string, PortGeom> = {};
+  for (const p of items) if (p.t === "port") ports[p.name] = { x: n10(p.x), y: n10(p.y), dir: dirVec(p.dir) as Dir };
+  return { w: n10(2 * hw), h: n10(2 * hh), ports, svg: shapes.map(customShape).join("") };
 }
 
 /** Ruota un punto o una direzione di rot·90° in senso orario. */

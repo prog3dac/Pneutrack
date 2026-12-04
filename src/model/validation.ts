@@ -33,6 +33,7 @@
  * | UNLINKED_REFERENCE    | warning | bobina, contatto o sensore senza riferimento         |
  * | UNDRIVEN_SOLENOID     | warning | solenoide senza bobina in uno schema con circuito elettrico |
  * | UNUSED_RELAY          | warning | relè o pressostato senza contatti                    |
+ * | NOT_SIMULATED         | error   | simbolo personalizzato (solo grafico) con linee collegate |
  */
 import { REFERENCE_TYPES } from "./sheets";
 import { CircuitError, nets, parseRef, refCmp, refStr, type CircuitDoc } from "./circuit";
@@ -303,6 +304,12 @@ export function analyze(data: Pick<CircuitDoc, "components" | "connections">): A
     } else if (set && ((sMin && set.si < sMin.si * (1 - 1e-9)) || (sMax && set.si > sMax.si * (1 + 1e-9)))) {
       issues.push(issue("warning", "SETPOINT_OUT_OF_RANGE",
         `${c.id}: la taratura ${set} è fuori dal campo di regolazione (${sMin ?? "0 bar"} … ${sMax ?? "senza massimo"})`, c.id));
+    }
+    // simbolo solo grafico: con linee collegate lo schema non si può simulare
+    if (c.type === "custom_symbol" && refs.some((r) => connected.has(r))) {
+      issues.push(issue("error", "NOT_SIMULATED",
+        `${c.id} («${c.symbol?.name ?? "simbolo personalizzato"}») è un simbolo solo grafico e non si simula: ` +
+        "per simulare togli le sue linee o sostituiscilo con un componente del catalogo", c.id, refs.filter((r) => connected.has(r))));
     }
     if (isActuator(c) && reached === 0) {
       issues.push(issue("warning", "UNSUPPLIED_ACTUATOR",
