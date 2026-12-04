@@ -351,6 +351,7 @@ qualunque posizione delle valvole** (analisi conservativa); i riduttori limitano
 | `UNLINKED_REFERENCE` | warning | bobina, contatto, finecorsa o sensore che non indica cosa comanda o cosa lo aziona |
 | `UNDRIVEN_SOLENOID` | warning | in uno schema con circuito elettrico, solenoide senza bobina (si comanda solo a mano) |
 | `UNUSED_RELAY` | warning | relè, temporizzatore o pressostato senza contatti |
+| `NOT_SIMULATED` | error | simbolo personalizzato (`custom_symbol`, solo grafico) con una linea collegata |
 
 ## Formato file
 
@@ -427,6 +428,31 @@ due porte, `x3` una porta chiusa. Con tre caselle la centrale è la posizione di
   finecorsa `cam_14` / `cam_12` vale per il secondo comando.
 - `initial`: solo bistabili (due posizioni, nessun ritorno), casella in cui la valvola parte; predefinita `12`.
 - `dominant`: lato che vince quando 14 e 12 sono comandati insieme; solo se nessun lato ha il ritorno.
+
+## Simboli personalizzati
+
+Un simbolo disegnato con l'editor dei simboli grafici (`editor-simboli.html`) entra nello schema come
+componente `custom_symbol`. Il componente tiene **una copia del disegno** in `symbol`: lo schema si apre
+uguale anche su un altro computer, senza l'archivio dei simboli, e cambiare il simbolo nell'archivio non
+cambia gli schemi già fatti.
+
+```json
+{"id": "X1", "type": "custom_symbol",
+ "symbol": {"name": "Valvola speciale", "items": [
+   {"t": "rect", "id": 1, "x": -2, "y": -2, "w": 4, "h": 4, "rx": 0, "fill": "none", "dash": false},
+   {"t": "line", "id": 2, "pts": [[0, 2], [0, 3]], "dash": false},
+   {"t": "port", "id": 3, "x": 0, "y": 3, "name": "1", "kind": "supply", "dir": "down"}]}}
+```
+
+- Le misure sono in M (1M = 2 mm, 10 unità dello schema), con l'origine (la croce dell'editor) nel centro del
+  componente e y verso il basso. Forme: `line`, `poly`, `rect`, `circle`, `arc`, `text`.
+- Le forme `port` sono le porte: `name` è il numero ISO 5599 (o `A`, `B`, `L` come nel catalogo), unico nel
+  simbolo; `kind` è `supply`, `work`, `exhaust` o `pilot`; `dir` il lato da cui esce la linea. Stanno su nodi di
+  1M, quindi sulla griglia dello schema. Nessuna porta è obbligatoria.
+- È solo grafica: non ha parametri né comportamento. Con una linea collegata la validazione dà `NOT_SIMULATED`
+  e la simulazione non parte; senza linee viene ignorato.
+- L'archivio dei simboli sta nel browser (`localStorage`, chiave `pneutrack.symbols.v1`) e si esporta come file
+  `{"format": "pneutrack/symbols", "version": 1, "symbols": [{"name", "items", "iso", "saved"}]}`.
 
 ## Cilindri: varianti e profilo di forza
 

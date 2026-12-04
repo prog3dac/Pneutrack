@@ -138,7 +138,9 @@ describe("componenti", () => {
     expect(path!.cap).toBeCloseTo(4e5);
   });
 
-  it.each(typeList().map((t) => t.type))("%s si costruisce con i valori della palette", (type) => {
+  // il simbolo personalizzato non ha una voce fissa nella palette: senza il suo disegno non si costruisce
+  // (provato in test/custom-symbol.test.ts)
+  it.each(typeList().filter((t) => t.type !== "custom_symbol").map((t) => t.type))("%s si costruisce con i valori della palette", (type) => {
     const def = typeList().find((t) => t.type === type)!;
     const data: ComponentData = { id: "X", type, params: { ...def.defaults },
       ...Object.fromEntries((def.options ?? []).map((o) => [o.name, o.default])) };

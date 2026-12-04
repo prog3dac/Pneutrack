@@ -3,6 +3,14 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.49.0 · 2026-12-04
+
+- **Porte nell'editor dei simboli grafici**: con lo strumento *Porta* (`P`) si mettono i punti da cui partono le linee, sui nodi di 1M. Ogni porta ha il suo numero ISO 5599 (1, 2, 3, 4, 5, 10, 12, 14, 81, 82, 84, oppure A, B, L per gli attuatori), unico nel simbolo e scritto accanto alla porta, il tipo (alimentazione, utilizzo, scarico, pilotaggio) e il lato da cui esce la linea. I *Controlli* danno errore per i numeri doppi o non previsti e per le porte fuori griglia.
+- **Archivio dei simboli**: «Salva nell'archivio» tiene il simbolo nel browser; la scheda *Archivio* lo riapre o lo toglie, e l'archivio si esporta e importa come file per portarlo su un altro computer.
+- **I simboli negli schemi**: nella palette c'è il gruppo *I miei simboli*. Il simbolo si inserisce, si ruota, si specchia e si collega come gli altri componenti, con i numeri delle porte; compare nella distinta con il suo nome ed esce in PDF, SVG e DXF. Lo schema tiene una copia del disegno, quindi si apre uguale anche senza l'archivio.
+- I simboli sono solo grafica: con una linea collegata la simulazione non parte (errore «… è un simbolo solo grafico e non si simula»); senza linee lo schema si simula come prima.
+- I file dell'editor fatti con il prototipo riaprono anche le loro porte. Gli schemi salvati prima si aprono come prima.
+
 ## 0.48.0 · 2026-12-03
 
 - **Editor dei simboli grafici**, nuovo: si apre da *File* → «Editor dei simboli grafici ↗» (e dal catalogo dei simboli) e funziona anche senza rete. Si disegnano simboli in M (1M = 2 mm) sulla griglia con linee, rettangoli, cerchi, archi, triangoli, frecce e testi, e si inseriscono le 178 figure della ISO 1219-1, sezione 8, con le quote della norma. Il simbolo si salva in JSON e si esporta in SVG in millimetri. È solo grafica: i simboli disegnati non entrano negli schemi né nella simulazione.

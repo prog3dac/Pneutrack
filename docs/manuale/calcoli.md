@@ -312,6 +312,12 @@ che renderebbero instabile il calcolo.
 | `pressure_sensor`, `pressure_indicator`, `differential_gauge`, `thermometer` | nessun effetto sul circuito: leggono le grandezze dei loro nodi |
 | `flow_meter` | orifizio 1 – 2 (C predefinita 3 dm³/(s·bar), b 0,45): legge la portata che lo attraversa, vedi §9 |
 
+### Simboli personalizzati
+
+| Tipo | Modello |
+|---|---|
+| `custom_symbol` | nessuno: è un disegno fatto con l'editor dei simboli grafici. Senza linee collegate è ignorato; con una linea collegata la validazione dà l'errore `NOT_SIMULATED` e la simulazione non parte |
+
 ## 7. Circuito elettrico di comando
 
 Il circuito elettrico (componenti in [componenti.md](componenti.md), categoria «Elettrico») è simulato in

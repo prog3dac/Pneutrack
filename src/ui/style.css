@@ -197,6 +197,7 @@ button.link:hover { text-decoration: underline; }
 .symbol line, .symbol path, .symbol rect, .symbol circle, .symbol polyline {
   stroke: var(--ink); stroke-width: 1.6; fill: none; stroke-linejoin: round;
 }
+.symbol polygon.custom-poly { stroke: var(--ink); stroke-width: 1.6; fill: none; stroke-linejoin: round; }
 .symbol .fill { fill: var(--ink); stroke: none; }
 .symbol .body, .symbol .box { fill: var(--sheet); }
 .symbol .rod { fill: var(--sheet); }
@@ -729,3 +730,5 @@ button.icon { border: 0; font-size: 16px; padding: 4px 8px; }
 @media (prefers-reduced-motion: reduce) { .leak-mark.leaking { animation: none; } }
 /* il segno della perdita è un dato della simulazione: non va nel disegno stampato */
 :root[data-print] .leak-mark { display: none; }
+/* voce della palette che apre l'editor dei simboli in un'altra scheda */
+a.palette-item { color: var(--text); text-decoration: none; }
