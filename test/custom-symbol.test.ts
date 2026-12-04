@@ -160,3 +160,53 @@ describe("«si comporta come»: un componente del catalogo con il disegno person
     expect(custom).toBe(standard);
   });
 });
+
+describe("parti mobili: valvole e cilindri animati", () => {
+  /** valvola 3/2 a due caselle 4M × 4M: la casella di destra (riposo) è sotto le porte */
+  const animated32 = (): SavedSymbol => ({
+    name: "3/2 animata", iso: "", saved: "", anim: { step: 4 },
+    items: withIds([
+      { ...rect(-6, -2, 4, 4), mv: "spool" as const }, { ...rect(-2, -2, 4, 4), mv: "spool" as const },
+      line([[-1, 2], [-1, 3]]), line([[1, 2], [1, 3]]), line([[0, -2], [0, -3]]),
+      port(-1, 3, "1", "down"), port(1, 3, "3", "down"), port(0, -3, "2", "up")]),
+  });
+  const v = (extra: Partial<ComponentData> = {}): ComponentData => ({
+    id: "V1", type: "directional_valve", function: "3/2", actuation_14: "manual", actuation_12: "spring",
+    symbol: componentSymbol(animated32()), ...extra,
+  });
+  const moves = (svg: string) => [...svg.matchAll(/translate\(([-\d.]+) ([-\d.]+)\)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+
+  it("l'archivio e il componente tengono il passo e la corsa", () => {
+    const back = parseLibrary(JSON.parse(libraryFile([animated32()])));
+    expect(back[0]!.anim).toEqual({ step: 4 });
+    expect(back[0]!.items.filter((i) => i.mv === "spool")).toHaveLength(2);
+    expect(buildComponent(v()).symbol!.anim).toEqual({ step: 4 });
+  });
+  it("valvola: a riposo come disegnata, con il 14 comandato le caselle scorrono di un passo verso destra", () => {
+    expect(moves(geometry(v()).svg)).toEqual([]);
+    expect(moves(geometry(v(), { position: "12" }).svg)).toEqual([]);
+    expect(moves(geometry(v(), { position: "14" }).svg)).toEqual([[40, 0], [40, 0]]);
+  });
+  it("valvola a tre posizioni: riposo al centro, 12 comandato verso sinistra", () => {
+    const three = v({ function: "3/3", actuation_14: "manual", actuation_12: "manual" });
+    // la 3/3 ha le stesse porte della 3/2
+    expect(moves(geometry(three, { position: "0" }).svg)).toEqual([]);
+    expect(moves(geometry(three, { position: "12" }).svg)).toEqual([[-40, 0], [-40, 0]]);
+    expect(moves(geometry(three, { position: "14" }).svg)).toEqual([[40, 0], [40, 0]]);
+  });
+  it("il riquadro comprende le caselle spostate", () => {
+    expect(geometry(v()).w).toBeGreaterThanOrEqual(2 * 60); // caselle da −6M a +2M, spostate fino a +6M
+  });
+  it("cilindro: pistone e stelo seguono la corsa nel verso scelto, il riquadro comprende lo stelo fuori", () => {
+    const sym: SavedSymbol = {
+      name: "Cilindro mio", iso: "", saved: "", anim: { stroke: 4, dir: "right" },
+      items: withIds([rect(-4, -1, 8, 2), { ...line([[-3, -1], [-3, 1]]), mv: "rod" as const }, { ...line([[-3, 0], [5, 0]]), mv: "rod" as const },
+        line([[-3, 1], [-3, 2]]), port(-3, 2, "A", "down")]),
+    };
+    const c: ComponentData = { id: "C1", type: "single_acting_cylinder", params: { bore: "20 mm", stroke: "50 mm" }, symbol: componentSymbol(sym) };
+    expect(buildComponent(c).ports.map((p) => p.name)).toEqual(["A"]);
+    expect(moves(geometry(c, { stroke: 0.5 }).svg)).toEqual([[20, 0], [20, 0]]);
+    expect(moves(geometry(c, { stroke: 0 }).svg)).toEqual([]);
+    expect(geometry(c).w).toBe(2 * 90); // lo stelo arriva a 5M + 4M di corsa
+  });
+});

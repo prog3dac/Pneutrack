@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.50.0**.
+Aggiornato alla versione **0.51.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -168,11 +168,27 @@ componente, il disegno resta il tuo ma il componente **è** quello del catalogo:
 Non c'è un modello fisico nuovo: si usa quello del componente scelto (vedi [calcoli.md](calcoli.md)).
 - Se cambi un'opzione che cambia le porte (per esempio una valvola da 3/2 a 5/2), il componente va in errore
   finché il disegno non ha le stesse porte: cambia l'opzione o il disegno.
-- In simulazione il disegno non si anima (posizione della valvola, corsa del cilindro): i valori si leggono
-  nell'etichetta e nelle *Misure*. I comandi si azionano con un clic sulla metà sinistra (lato 14) o destra
-  (lato 12) del simbolo; il lato comandato si colora.
+- In simulazione si muovono solo le **parti mobili** segnate nell'editor (vedi sotto); il resto del disegno sta
+  fermo. I valori si leggono anche nell'etichetta e nelle *Misure*. I comandi si azionano con un clic sulla metà
+  sinistra (lato 14) o destra (lato 12) del simbolo; il lato comandato si colora.
 - *Usa il simbolo del catalogo* toglie il disegno personalizzato; *Niente: solo grafica* torna al simbolo
   solo grafico.
+
+**Parti mobili (animazione).** Nell'editor, in **Proprietà**, il campo *movimento* segna le forme selezionate
+come «si sposta con la valvola» (le caselle, in azzurro) o «si muove con il pistone» (pistone e stelo, in viola);
+le altre forme restano ferme (molla, comandi, porte, corpo del cilindro). Il riquadro *Parti mobili* ha:
+- **passo casella** (M): di quanto scorrono le caselle per ogni posizione. Di base vale la larghezza del
+  rettangolo mobile più largo (4M per le caselle standard).
+- **corsa disegnata** (M) e **lo stelo esce** (verso): di quanto si spostano pistone e stelo a corsa completa, e
+  in che direzione (destra di base). Con la corsa a 0 lo stelo non si muove e *Controlli* avvisa.
+- I pulsanti di **anteprima** mostrano il disegno come in simulazione: riposo, caselle spostate di uno a destra o
+  a sinistra, stelo tutto fuori. L'anteprima non cambia il disegno.
+
+Il disegno va fatto **in posizione di riposo** (cilindro rientrato, valvola nella posizione che ha senza comandi).
+In simulazione le caselle scorrono di un passo per ogni posizione di differenza da quella di riposo (comando 14:
+verso destra, come i simboli del catalogo), e pistone e stelo seguono la corsa del cilindro, da 0 a 100 %.
+Limiti: lo spostamento è solo una traslazione (niente rotazione per gli attuatori rotanti); è solo grafica e
+non cambia la simulazione.
 
 ## 2. Convenzioni
 

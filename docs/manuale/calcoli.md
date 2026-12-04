@@ -320,6 +320,8 @@ che renderebbero instabile il calcolo.
 
 Un componente del catalogo con un disegno personalizzato («Si comporta come») resta del suo tipo: si simula con
 il modello di quel tipo, senza differenze. Il disegno conta solo per la grafica e deve avere le stesse porte.
+Le parti mobili del disegno (caselle e stelo) si spostano in base alla posizione della valvola e alla corsa
+calcolate dal modello: è solo un'animazione e non entra nei calcoli.
 
 ## 7. Circuito elettrico di comando
 

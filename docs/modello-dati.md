@@ -455,8 +455,14 @@ cambia gli schemi già fatti.
   (`{"id": "V1", "type": "directional_valve", "function": "3/2", …, "symbol": {…}}`). Il componente resta del suo
   tipo, con dati, opzioni e simulazione; il disegno sostituisce solo il simbolo e deve avere esattamente le porte
   del tipo con quelle opzioni (stessi nomi), altrimenti il componente non è valido (`INVALID_COMPONENT`).
+- **Parti mobili**: una forma con `"mv": "spool"` scorre con le caselle della valvola, una con `"mv": "rod"` segue
+  pistone e stelo. `symbol.anim` (facoltativo) dà `step` (passo delle caselle in M; se manca, la larghezza del
+  rettangolo `spool` più largo, altrimenti 4), `stroke` (corsa in M) e `dir` (`right`, `left`, `up`, `down`;
+  di base `right`). Lo spostamento delle caselle è `indice(riposo) − indice(posizione attuale)` caselle verso
+  destra; quello dello stelo è `stroke × corsa` (frazione 0…1). Il disegno è in posizione di riposo. Solo grafica:
+  la simulazione non legge questi campi. I file senza `mv`/`anim` si aprono come prima (nulla si muove).
 - L'archivio dei simboli sta nel browser (`localStorage`, chiave `pneutrack.symbols.v1`) e si esporta come file
-  `{"format": "pneutrack/symbols", "version": 1, "symbols": [{"name", "items", "iso", "saved"}]}`.
+  `{"format": "pneutrack/symbols", "version": 1, "symbols": [{"name", "items", "iso", "saved", "anim"}]}`.
 
 ## Cilindri: varianti e profilo di forza
 

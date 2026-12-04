@@ -53,3 +53,6 @@ body.symbol-editor {
 .se-arc-row { display: flex; gap: 4px; align-items: stretch; }
 .se-arc-row .se-el { flex: 1; }
 .se-tabs button { padding-left: 4px; padding-right: 4px; }
+.se-cv g.mv-spool { color: #0e7490; }
+.se-cv g.mv-rod { color: #7c3aed; }
+.se-cv g.mv.sel { color: var(--sel); }

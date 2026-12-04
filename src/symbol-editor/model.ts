@@ -17,7 +17,12 @@ export type Pt = [number, number];
 export type Dash = boolean | string;
 export type Fill = "none" | "solid";
 
-interface Base { id: number }
+/**
+ * Parte mobile del simbolo, solo per la grafica in simulazione: "spool" scorre con la valvola (le caselle),
+ * "rod" si muove con il pistone (pistone e stelo). Le porte non si muovono mai.
+ */
+export type Motion = "spool" | "rod";
+interface Base { id: number; mv?: Motion }
 export interface LineItem extends Base { t: "line"; pts: Pt[]; dash: Dash }
 export interface PolyItem extends Base { t: "poly"; pts: Pt[]; fill: Fill; dash: Dash }
 export interface RectItem extends Base { t: "rect"; x: number; y: number; w: number; h: number; rx: number; fill: Fill; dash: Dash }
@@ -46,7 +51,16 @@ export interface SymbolDoc {
   /** prossimo id libero */
   nid: number;
   meta: { iso: string; note: string };
+  /** movimento delle parti mobili (facoltativo) */
+  anim?: SymbolAnim;
 }
+
+/**
+ * Movimento in simulazione: `step` è il passo delle caselle della valvola (larghezza di una casella, in M);
+ * `stroke` la corsa disegnata del pistone (in M) e `dir` il verso in cui esce lo stelo.
+ */
+export interface SymbolAnim { step?: number; stroke?: number; dir?: PortDir }
+export const MOTION_LABEL: Record<Motion, string> = { spool: "si sposta con la valvola", rod: "si muove con il pistone" };
 
 /** arrotonda al millesimo di M */
 export const R2 = (v: number): number => Math.round(v * 1000) / 1000;
@@ -182,7 +196,7 @@ export function mapItem(it: Item, f: (x: number, y: number) => Pt): Item {
       const shift = Math.abs(c1[0] - c0[0] - 1) < 1e-9 && Math.abs(c1[1] - c0[1]) < 1e-9 &&
         Math.abs(c2[0] - c0[0]) < 1e-9 && Math.abs(c2[1] - c0[1] - 1) < 1e-9;
       if (shift) return { ...it, x: R2(c[0]), y: R2(c[1]) };
-      return { t: "line", id: it.id, dash: it.dash, pts: arcPts(it.x, it.y, it.r, it.a0, it.a1, 24).map((q) => pt(f(q[0], q[1]))) };
+      return { t: "line", id: it.id, dash: it.dash, ...(it.mv ? { mv: it.mv } : {}), pts: arcPts(it.x, it.y, it.r, it.a0, it.a1, 24).map((q) => pt(f(q[0], q[1]))) };
     }
     case "circle": case "text": {
       const a = f(it.x, it.y);
@@ -290,6 +304,12 @@ const fillIn = (v: unknown): Fill => (v === "solid" ? "solid" : "none");
 
 /** una forma letta da file, o null se non è una forma grafica (es. le porte della prima versione) */
 function itemIn(raw: unknown): Item | null {
+  const it = shapeIn(raw);
+  const mv = (raw as { mv?: unknown } | null)?.mv;
+  if (it && it.t !== "port" && (mv === "spool" || mv === "rod")) it.mv = mv;
+  return it;
+}
+function shapeIn(raw: unknown): Item | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
   const id = num(r.id, 0);
@@ -311,6 +331,33 @@ function itemIn(raw: unknown): Item | null {
   }
 }
 
+/** parametri del movimento letti da file: solo i numeri positivi e le direzioni note */
+export function animIn(raw: unknown): SymbolAnim | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>, a: SymbolAnim = {};
+  if (typeof r.step === "number" && Number.isFinite(r.step) && r.step > 0) a.step = R2(r.step);
+  if (typeof r.stroke === "number" && Number.isFinite(r.stroke) && r.stroke > 0) a.stroke = R2(r.stroke);
+  const d = (["up", "down", "left", "right"] as const).find((x) => x === r.dir);
+  if (d) a.dir = d;
+  return Object.keys(a).length ? a : undefined;
+}
+
+/** passo delle caselle proposto: il rettangolo più largo tra le parti che scorrono con la valvola (4M se nessuno) */
+export function defaultStep(items: readonly Item[]): number {
+  const w = items.filter((i): i is RectItem => i.t === "rect" && i.mv === "spool").map((i) => i.w);
+  return w.length ? Math.max(...w) : 4;
+}
+
+/**
+ * Spostamento (in M) delle parti mobili per uno stato: `shift` = caselle di cui scorre la valvola rispetto al
+ * disegno (+1 = una casella verso destra), `stroke` = frazione di corsa del pistone (0 = come disegnato).
+ */
+export function motionOffset(anim: SymbolAnim | undefined, items: readonly Item[], mv: Motion, shift: number, stroke: number): Pt {
+  if (mv === "spool") return [R2(shift * (anim?.step ?? defaultStep(items))), 0];
+  const v = dirVec(anim?.dir ?? "right"), d = (anim?.stroke ?? 0) * stroke;
+  return [R2(v[0] * d), R2(v[1] * d)];
+}
+
 /**
  * Legge un file salvato dall'editor ({"editor": {...}}) o il solo disegno.
  * Compatibile con i file del prototipo: porte e dati di simulazione vengono ignorati,
@@ -319,7 +366,7 @@ function itemIn(raw: unknown): Item | null {
 export function loadDoc(data: unknown): SymbolDoc {
   const root = data && typeof data === "object" && "editor" in data ? (data as { editor: unknown }).editor : data;
   if (!root || typeof root !== "object" || !Array.isArray((root as { items?: unknown }).items)) throw new Error("file non valido: manca l'elenco delle forme");
-  const r = root as { name?: unknown; items: unknown[]; nid?: unknown; meta?: { iso?: unknown; note?: unknown } };
+  const r = root as { name?: unknown; items: unknown[]; nid?: unknown; meta?: { iso?: unknown; note?: unknown }; anim?: unknown };
   const items = r.items.map(itemIn).filter((i): i is Item => i !== null);
   const seen = new Set<number>();
   let next = Math.max(num(r.nid, 1), ...items.map((i) => i.id + 1), 1);
@@ -331,6 +378,7 @@ export function loadDoc(data: unknown): SymbolDoc {
     v: 2, name: typeof r.name === "string" ? r.name : "Nuovo simbolo", M: MM_PER_M, items,
     nid: Math.max(next, ...items.map((i) => i.id + 1), 1),
     meta: { iso: typeof r.meta?.iso === "string" ? r.meta.iso : "", note: typeof r.meta?.note === "string" ? r.meta.note : "" },
+    ...(animIn(r.anim) ? { anim: animIn(r.anim)! } : {}),
   };
 }
 
@@ -392,8 +440,11 @@ export function checks(doc: SymbolDoc): { ok: string[]; warn: string[]; err: str
   if (texts.length) ok.push(`${texts.length} testi: altezza ISO 2,5 mm = 1,25M.`);
   const bad = texts.filter((i) => Math.abs(i.size - TEXT_SIZE) > 1e-6);
   if (bad.length) warn.push(`${bad.length} testi con altezza diversa da 1,25M (2,5 mm).`);
+  if (shapes.some((i) => i.mv === "rod") && !(doc.anim?.stroke && doc.anim.stroke > 0)) {
+    warn.push("Ci sono parti che si muovono con il pistone ma la corsa disegnata è zero: in simulazione restano ferme.");
+  }
+  if (shapes.some((i) => i.mv === "spool")) ok.push(`Parti mobili della valvola: scorrono di ${doc.anim?.step ?? defaultStep(doc.items)}M per casella.`);
   const b = bboxAll(doc.items), w = R2(b[2] - b[0]), h = R2(b[3] - b[1]);
   ok.push(`Dimensioni complessive: ${w}M × ${h}M (${R2(w * MM_PER_M)} × ${R2(h * MM_PER_M)} mm).`);
-  void shapes;
   return { ok, warn, err };
 }

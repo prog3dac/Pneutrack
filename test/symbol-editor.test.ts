@@ -160,3 +160,28 @@ describe("editor dei simboli: porte", () => {
     expect(svgString(d)).toMatch(/<text[^>]*>12<\/text>/);
   });
 });
+
+describe("editor dei simboli: parti mobili", () => {
+  it("il movimento resta nel file e nelle trasformazioni", async () => {
+    const { animIn, defaultStep, motionOffset, arc } = await import("../src/symbol-editor/model");
+    const d = emptyDoc();
+    d.anim = { step: 6, stroke: 3, dir: "up" };
+    addItems(d, [{ ...rect(0, 0, 6, 4), mv: "spool" }, { ...line([[0, 0], [0, 2]]), mv: "rod" }]);
+    const back = loadDoc(JSON.parse(saveDoc(d)));
+    expect(back.items.map((i) => i.mv)).toEqual(["spool", "rod"]);
+    expect(back.anim).toEqual({ step: 6, stroke: 3, dir: "up" });
+    expect(animIn({ step: -1, stroke: "x", dir: "boh" })).toBeUndefined();
+    // un arco ruotato diventa una linea ma resta mobile
+    expect(mapItem({ ...arc(0, 0, 1, 0, 90), mv: "rod" }, (x, y) => [-y, x]).mv).toBe("rod");
+    expect(defaultStep(d.items)).toBe(6);
+    expect(motionOffset(d.anim, d.items, "spool", -1, 0)).toEqual([-6, 0]);
+    expect(motionOffset(d.anim, d.items, "rod", 0, 0.5)).toEqual([0, -1.5]);
+  });
+  it("controlli: parti del pistone senza corsa", () => {
+    const d = emptyDoc();
+    addItems(d, [rect(0, 0, 4, 2), { ...line([[0, 1], [3, 1]]), mv: "rod" }]);
+    expect(checks(d).warn.join()).toMatch(/corsa disegnata è zero/);
+    d.anim = { stroke: 2 };
+    expect(checks(d).warn.join()).not.toMatch(/corsa disegnata/);
+  });
+});

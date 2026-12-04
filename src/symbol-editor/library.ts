@@ -5,7 +5,7 @@
  * e si esporta e importa come file JSON, per portarlo su un altro computer. Uno schema non dipende
  * dall'archivio: quando si inserisce un simbolo, il componente ne tiene una copia (vedi `custom_symbol`).
  */
-import { loadDoc, portErrors, type Item } from "./model";
+import { animIn, loadDoc, portErrors, type Item, type SymbolAnim } from "./model";
 
 export const SYMBOL_LIBRARY_KEY = "pneutrack.symbols.v1";
 export const LIBRARY_FORMAT = "pneutrack/symbols";
@@ -18,12 +18,14 @@ export interface SavedSymbol {
   iso: string;
   /** data dell'ultimo salvataggio (ISO 8601) */
   saved: string;
+  /** passo della valvola e corsa del pistone per le parti mobili (facoltativo) */
+  anim?: SymbolAnim;
 }
 
 /** Un simbolo letto da file o dalla memoria, o null se non è valido (niente nome, forme illeggibili, porte errate). */
 export function parseSymbol(raw: unknown): SavedSymbol | null {
   if (!raw || typeof raw !== "object") return null;
-  const r = raw as { name?: unknown; items?: unknown; iso?: unknown; saved?: unknown };
+  const r = raw as { name?: unknown; items?: unknown; iso?: unknown; saved?: unknown; anim?: unknown };
   if (typeof r.name !== "string" || !r.name.trim() || !Array.isArray(r.items)) return null;
   try {
     const items = loadDoc({ items: r.items }).items;
@@ -32,6 +34,7 @@ export function parseSymbol(raw: unknown): SavedSymbol | null {
       name: r.name.trim(), items,
       iso: typeof r.iso === "string" ? r.iso : "",
       saved: typeof r.saved === "string" ? r.saved : "",
+      ...(animIn(r.anim) ? { anim: animIn(r.anim)! } : {}),
     };
   } catch { return null; }
 }
@@ -77,5 +80,5 @@ export const libraryFile = (list: readonly SavedSymbol[]): string =>
   JSON.stringify({ format: LIBRARY_FORMAT, version: 1, symbols: list }, null, 1);
 
 /** Copia del simbolo da mettere nel componente dello schema (ComponentData.symbol). */
-export const componentSymbol = (s: SavedSymbol): { name: string; items: Item[] } =>
-  ({ name: s.name, items: structuredClone(s.items) });
+export const componentSymbol = (s: SavedSymbol): { name: string; items: Item[]; anim?: SymbolAnim } =>
+  ({ name: s.name, items: structuredClone(s.items), ...(s.anim ? { anim: { ...s.anim } } : {}) });

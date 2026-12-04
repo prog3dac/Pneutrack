@@ -9,7 +9,7 @@ import { camLabel } from "../model/cams";
 import { boxIndex, valveBoxes, waysOf, type Ways } from "../model/valveBody";
 import { Quantity } from "../model/units";
 import type { Position } from "../sim/network";
-import { arcPts, bboxAll, dirVec, type Dash, type Item as SymbolItem } from "../symbol-editor/model";
+import { arcPts, bbox, dirVec, motionOffset, type Dash, type Item as SymbolItem } from "../symbol-editor/model";
 
 export type Dir = [number, number];
 export interface PortGeom { x: number; y: number; dir: Dir }
@@ -1325,7 +1325,7 @@ export function geometry(comp: ComponentData, state?: SymbolState): Geometry {
  * due zone trasparenti, metà sinistra (14) e metà destra (12), evidenziate quando il lato è comandato.
  */
 function customLook(comp: ComponentData, state?: SymbolState): Geometry {
-  const g = customGeometry(comp);
+  const g = customGeometry(comp, state);
   const std = catalogGeometry(comp, state).svg;
   // lati con un comando che si aziona (non la molla o l'aria di ritorno)
   const act = (side: "14" | "12") => (comp[`actuation_${side}`] ?? (side === "14" ? "solenoid" : "spring")) as Actuation;
@@ -1459,14 +1459,42 @@ function customShape(it: SymbolItem): string {
  * Le porte stanno sui nodi di 1M, quindi sulla griglia dello schema. Il riquadro è simmetrico attorno all'origine,
  * come per gli altri simboli.
  */
-function customGeometry(comp: ComponentData): Geometry {
+function customGeometry(comp: ComponentData, state?: SymbolState): Geometry {
   const items = (comp.symbol?.items ?? []) as SymbolItem[];
+  const anim = comp.symbol?.anim;
   const shapes = items.filter((i) => i.t !== "port");
-  const b: [number, number, number, number] = items.length ? bboxAll(items) : [0, 0, 0, 0];
+  // parti mobili: la valvola scorre di `shift` caselle rispetto al disegno (fatto in posizione di riposo),
+  // il pistone della frazione di corsa. Senza simulazione restano come disegnate.
+  const three = comp.type === "directional_valve" && /\/3/.test(comp.function ?? "");
+  let shift = 0;
+  if (state?.position) {
+    if (comp.type === "directional_valve") {
+      const count = three ? 3 : 2;
+      shift = boxIndex(restPosition(comp), count) - boxIndex(state.position, count);
+    } else shift = state.position === "14" ? 1 : 0;
+  }
+  const frac = Math.min(1, Math.max(0, state?.stroke ?? 0));
+  const moved = (it: SymbolItem, sh: number, fr: number): [number, number] => (it.mv ? motionOffset(anim, items, it.mv, sh, fr) : [0, 0]);
+  // il riquadro comprende tutte le posizioni delle parti mobili (stelo tutto fuori, caselle spostate)
+  const extents: [number, number, number, number][] = items.map((it) => bbox(it));
+  for (const it of shapes) {
+    if (!it.mv) continue;
+    for (const [sh, fr] of it.mv === "rod" ? [[0, 1]] : three ? [[-1, 0], [1, 0]] : [[1, 0]]) {
+      const [dx, dy] = moved(it, sh!, fr!), q = bbox(it);
+      extents.push([q[0] + dx, q[1] + dy, q[2] + dx, q[3] + dy]);
+    }
+  }
+  const b: [number, number, number, number] = extents.length
+    ? [Math.min(...extents.map((e) => e[0])), Math.min(...extents.map((e) => e[1])), Math.max(...extents.map((e) => e[2])), Math.max(...extents.map((e) => e[3]))]
+    : [0, 0, 0, 0];
   const hw = Math.max(1, Math.abs(b[0]), Math.abs(b[2])), hh = Math.max(1, Math.abs(b[1]), Math.abs(b[3]));
   const ports: Record<string, PortGeom> = {};
   for (const p of items) if (p.t === "port") ports[p.name] = { x: n10(p.x), y: n10(p.y), dir: dirVec(p.dir) as Dir };
-  return { w: n10(2 * hw), h: n10(2 * hh), ports, svg: shapes.map(customShape).join("") };
+  const svg = shapes.map((it) => {
+    const [dx, dy] = moved(it, shift, frac);
+    return dx || dy ? `<g transform="translate(${n10(dx)} ${n10(dy)})">${customShape(it)}</g>` : customShape(it);
+  }).join("");
+  return { w: n10(2 * hw), h: n10(2 * hh), ports, svg };
 }
 
 /** Ruota un punto o una direzione di rot·90° in senso orario. */
