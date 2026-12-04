@@ -194,6 +194,39 @@ assert.equal(await app.evaluate(() => window.pneutrack.sim), null, "simulazione 
 assert.match(await app.textContent("#toast"), /prima di simulare/);
 assert.ok(Number.isInteger(lay.x / 10) && Number.isInteger(lay.y / 10), "centro sulla griglia");
 
+// «si comporta come»: dai dati del componente si sceglie uno strozzatore (porte 1 e 2 come il disegno)
+await app.evaluate(() => window.pneutrack.addComponent("silencer", { x: 600, y: 200 }));
+d = await doc();
+const SL = d.components.find((c) => c.type === "silencer");
+await app.evaluate(([a, b]) => window.pneutrack.connect(a, b), [`${X.id}.2`, `${SL.id}.1`]);
+// doppio clic su un punto del simbolo non coperto da altro (come in test/e2e/editor.mjs)
+const pt = await app.evaluate((id) => {
+  const h = document.querySelector(`[data-component="${id}"] .halo`).getBoundingClientRect();
+  for (const fy of [0.5, 0.3, 0.7, 0.15, 0.85]) for (const fx of [0.5, 0.3, 0.7, 0.15, 0.85]) {
+    const x = h.x + h.width * fx, y = h.y + h.height * fy;
+    if (document.elementFromPoint(x, y)?.closest("[data-component]")?.dataset.component === id) return { x, y };
+  }
+  return { x: h.x + h.width / 2, y: h.y + h.height / 2 };
+}, X.id);
+await app.mouse.dblclick(pt.x, pt.y);
+await app.waitForSelector('.props-dialog select[name="behaves_as"]');
+const opts = await app.locator('.props-dialog select[name="behaves_as"] option').allTextContents();
+assert.ok(opts.some((o) => /Strozzatore bidirezionale/.test(o)), `scelte: ${opts}`);
+assert.ok(!opts.some((o) => /Cilindro|3\/2|5\/2/.test(o)), `solo i componenti con le porte 1 e 2: ${opts}`);
+const val = await app.locator('.props-dialog select[name="behaves_as"] option', { hasText: "Strozzatore bidirezionale" }).first().getAttribute("value");
+await app.selectOption('.props-dialog select[name="behaves_as"]', val);
+await app.waitForFunction((id) => window.pneutrack.doc.components.find((c) => c.id === id)?.type === "flow_control_valve", X.id);
+assert.ok(await app.locator('.props-dialog [name="param-opening"]').count() > 0, "i dati dello strozzatore");
+await app.click('.props-dialog [data-act="props-ok"]');
+d = await doc();
+const XV = d.components.find((c) => c.id === X.id);
+assert.equal(XV.symbol.name, "Valvola di prova", "il disegno resta");
+await app.waitForFunction(() => !window.pneutrack.analysis.issues.some((i) => i.code === "NOT_SIMULATED"));
+assert.deepEqual(await app.evaluate(() => window.pneutrack.analysis.issues.filter((i) => i.severity === "error").map((i) => i.message)), []);
+await app.evaluate(() => window.pneutrack.startSim());
+assert.ok(await app.evaluate(() => window.pneutrack.sim !== null), "ora la simulazione parte");
+await app.evaluate(() => window.pneutrack.stopSim());
+
 // la palette si aggiorna quando l'editor dei simboli salva in un'altra scheda
 await page.click('#se-arc-list [data-open="0"]');
 await page.click('#se-tabs [data-p="se-prop"]');

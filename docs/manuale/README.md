@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.49.0**.
+Aggiornato alla versione **0.50.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -159,6 +159,20 @@ schema si apre uguale anche su un altro computer; un simbolo cambiato nell'archi
 inseriti. Nella distinta compare con il suo nome. **Simulazione:** finché il simbolo non ha linee collegate è
 solo un disegno e lo schema si simula; con una linea collegata la simulazione non parte, con l'errore
 «… è un simbolo solo grafico e non si simula», perché Pneutrack non sa come si comporta.
+
+**Simboli che si simulano: «Si comporta come».** Nei dati del simbolo (doppio clic) il campo *Si comporta come*
+elenca i componenti del catalogo con **le stesse porte del disegno** (stessi numeri ISO 5599): per un disegno
+con le porte 1, 2, 3 le valvole 3/2, per uno con 1 e 2 strozzatori, rubinetti, non ritorno… Scelto il
+componente, il disegno resta il tuo ma il componente **è** quello del catalogo: ha i suoi dati e le sue opzioni
+(che compaiono sotto), la sua riga di distinta e la sua simulazione, identica a quella del simbolo normale.
+Non c'è un modello fisico nuovo: si usa quello del componente scelto (vedi [calcoli.md](calcoli.md)).
+- Se cambi un'opzione che cambia le porte (per esempio una valvola da 3/2 a 5/2), il componente va in errore
+  finché il disegno non ha le stesse porte: cambia l'opzione o il disegno.
+- In simulazione il disegno non si anima (posizione della valvola, corsa del cilindro): i valori si leggono
+  nell'etichetta e nelle *Misure*. I comandi si azionano con un clic sulla metà sinistra (lato 14) o destra
+  (lato 12) del simbolo; il lato comandato si colora.
+- *Usa il simbolo del catalogo* toglie il disegno personalizzato; *Niente: solo grafica* torna al simbolo
+  solo grafico.
 
 ## 2. Convenzioni
 

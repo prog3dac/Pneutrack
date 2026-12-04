@@ -318,6 +318,9 @@ che renderebbero instabile il calcolo.
 |---|---|
 | `custom_symbol` | nessuno: è un disegno fatto con l'editor dei simboli grafici. Senza linee collegate è ignorato; con una linea collegata la validazione dà l'errore `NOT_SIMULATED` e la simulazione non parte |
 
+Un componente del catalogo con un disegno personalizzato («Si comporta come») resta del suo tipo: si simula con
+il modello di quel tipo, senza differenze. Il disegno conta solo per la grafica e deve avere le stesse porte.
+
 ## 7. Circuito elettrico di comando
 
 Il circuito elettrico (componenti in [componenti.md](componenti.md), categoria «Elettrico») è simulato in

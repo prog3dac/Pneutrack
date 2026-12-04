@@ -1629,8 +1629,9 @@ function configureValve(id: string) {
       mutate(() => {
         const c = byId(id);
         if (!c) return;
+        const symbol = c.symbol; // il disegno personalizzato resta: il configuratore cambia solo il funzionamento
         for (const k of Object.keys(c) as (keyof ComponentData)[]) delete c[k];
-        Object.assign(c, data);
+        Object.assign(c, data, symbol ? { symbol } : {});
         pruneConnections(id);
       });
       if (saveAs) saveValveToLibrary(saveAs, data);
@@ -1677,8 +1678,9 @@ function configureCylinder(id: string, open: { tab?: "cylinder" | "links"; addKe
         if (here) {
           const c = byId(id);
           if (!c) return;
+          const symbol = c.symbol; // il disegno personalizzato resta
           for (const k of Object.keys(c) as (keyof ComponentData)[]) delete c[k];
-          Object.assign(c, data);
+          Object.assign(c, data, symbol ? { symbol } : {});
           pruneConnections(id);
         }
         applyLinkChanges(anyById, links);
@@ -2314,6 +2316,76 @@ function renderProperties() {
 
 /** Dati di un componente: sigla, descrizione, opzioni, configuratori, parametri, porte e valori teorici. */
 /** `more` riceve i parametri da catalogo e di simulazione (nella finestra è la colonna di destra). */
+/**
+ * Voci della palette che un simbolo personalizzato può imitare: componenti pneumatici con esattamente le porte
+ * del disegno (stessi numeri). Il simbolo prende la simulazione del componente scelto («si comporta come»).
+ */
+function behaviourChoices(comp: ComponentData) {
+  const drawn = (comp.symbol?.items ?? []).filter((i): i is { t: "port"; name: string } =>
+    !!i && typeof i === "object" && (i as { t?: unknown }).t === "port").map((p) => String(p.name)).sort().join();
+  return paletteItems(catalog).filter((it) => {
+    if (it.type.domain === "electric" || it.type.type === "custom_symbol") return false;
+    try { return buildComponent({ ...it.data, id: "X" }).ports.map((p) => p.name).sort().join() === drawn; } catch { return false; }
+  });
+}
+
+/** Campi del simbolo personalizzato: con che cosa si simula, o di nuovo solo grafica. */
+function symbolFields(comp: ComponentData): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const name = comp.symbol?.name || "simbolo personalizzato";
+  const keep = (c: ComponentData) => ({ id: c.id, ...(c.label ? { label: c.label } : {}), ...(c.code ? { code: c.code } : {}), symbol: c.symbol! });
+  const replaceWith = (data: ComponentData) => mutate(() => {
+    const c = byId(comp.id)!;
+    const base = keep(c);
+    for (const k of Object.keys(c)) delete (c as unknown as Record<string, unknown>)[k];
+    Object.assign(c, structuredClone({ ...data, ...base }));
+    pruneConnections(comp.id);
+  });
+  const choices = behaviourChoices(comp);
+  const sel = document.createElement("select");
+  sel.name = "behaves_as";
+  const none = document.createElement("option");
+  none.value = ""; none.textContent = "Niente: solo grafica (non si simula)";
+  sel.append(none);
+  let current = "";
+  choices.forEach((it, i) => {
+    const o = document.createElement("option");
+    o.value = String(i);
+    o.textContent = it.label === it.type.label ? it.label : `${it.type.label}: ${it.label}`;
+    sel.append(o);
+    if (comp.type === it.type.type && !current) current = String(i);
+  });
+  if (comp.type !== "custom_symbol" && !current) {
+    // tipo scelto prima con opzioni che non sono più in palette: resta selezionato con il suo nome
+    const o = document.createElement("option");
+    o.value = "keep"; o.textContent = catalogEntry(comp.type)?.label ?? comp.type;
+    sel.append(o); current = "keep";
+  }
+  sel.value = current;
+  sel.addEventListener("change", () => {
+    if (sel.value === "keep") return;
+    if (!sel.value) { replaceWith({ id: comp.id, type: "custom_symbol" }); return; }
+    const it = choices[Number(sel.value)];
+    if (it) replaceWith(it.data);
+  });
+  out.push(field("Si comporta come", sel,
+    `Il disegno «${name}» resta com'è; in simulazione il componente funziona come quello scelto, con i suoi dati e le sue ` +
+    `opzioni (qui sotto). Sono elencati solo i componenti con le stesse porte del disegno` +
+    `${choices.length ? "" : ": per questo disegno non ce n'è nessuno, controlla i numeri delle porte nell'editor dei simboli"}.`));
+  if (comp.type !== "custom_symbol") {
+    const p = document.createElement("p");
+    p.className = "help";
+    p.append(`Disegno «${name}»: in simulazione il simbolo non mostra la posizione della valvola né la corsa; i comandi si ` +
+      "azionano con un clic sulla metà sinistra (14) o destra (12) del simbolo. ");
+    const b = document.createElement("button");
+    b.className = "link"; b.textContent = "Usa il simbolo del catalogo";
+    b.addEventListener("click", () => mutate(() => { delete byId(comp.id)!.symbol; pruneConnections(comp.id); }));
+    p.append(b);
+    out.push(p);
+  }
+  return out;
+}
+
 function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: ComponentData, more: HTMLElement = panel) {
   const meta = catalogEntry(comp.type);
   title.textContent = meta?.label || comp.type;
@@ -2340,6 +2412,7 @@ function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: Com
     }));
     panel.append(field("Codice articolo", codeIn, FIELD_HELP.code));
   }
+  if (comp.symbol) panel.append(...symbolFields(comp));
   const inBlock = blockOf(doc, comp.id);
   if (inBlock) {
     const p = document.createElement("p");
@@ -2538,13 +2611,13 @@ function renderPropsDialog() {
     left.append(preview);
     renderComponentFields(left, title, comp, right);
     h.textContent = `${title.textContent} ${comp.id}`;
+    if (comp.symbol) h.textContent += ` · «${comp.symbol.name ?? ""}»`;
     if (comp.type === "custom_symbol") {
-      // simbolo disegnato con l'editor dei simboli: nome del disegno e avviso che non si simula
-      h.textContent += ` · «${comp.symbol?.name ?? ""}»`;
+      // simbolo disegnato con l'editor dei simboli, senza comportamento: avviso che non si simula
       const note = document.createElement("p");
       note.className = "help";
-      note.textContent = "Solo grafica: le porte si collegano, ma il simbolo non ha un comportamento in simulazione. " +
-        "Con una linea collegata la simulazione non parte.";
+      note.textContent = "Solo grafica: le porte si collegano, ma il simbolo non ha un comportamento in simulazione " +
+        "finché non scegli «Si comporta come». Con una linea collegata la simulazione non parte.";
       preview.after(note);
     }
   } else {

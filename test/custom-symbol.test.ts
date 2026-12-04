@@ -111,3 +111,52 @@ describe("distinta componenti", () => {
     expect(rows.map((r) => [r.description, r.qty])).toEqual([["Valvola mia", 2], ["Altra", 1]]);
   });
 });
+
+describe("«si comporta come»: un componente del catalogo con il disegno personalizzato", () => {
+  /** valvola 3/2 disegnata a mano: porte 1 (sotto a sinistra), 3 (sotto a destra), 2 (sopra) */
+  const look32 = (): SavedSymbol => ({
+    name: "3/2 mia", iso: "", saved: "",
+    items: withIds([rect(-2, -2, 4, 4), line([[-1, 2], [-1, 3]]), line([[1, 2], [1, 3]]), line([[0, -2], [0, -3]]),
+      port(-1, 3, "1", "down"), port(1, 3, "3", "down"), port(0, -3, "2", "up")]),
+  });
+  const valve32 = (extra: Partial<ComponentData> = {}): ComponentData => ({
+    id: "V1", type: "directional_valve", function: "3/2", actuation_14: "manual", actuation_12: "spring",
+    symbol: componentSymbol(look32()), ...extra,
+  });
+
+  it("si costruisce con le porte del componente del catalogo e tiene il disegno", () => {
+    const c = buildComponent(valve32());
+    expect(c.ports.map((p) => [p.name, p.kind])).toEqual(buildComponent({ ...valve32(), symbol: undefined }).ports.map((p) => [p.name, p.kind]));
+    expect(c.symbol?.name).toBe("3/2 mia");
+  });
+  it("il disegno deve avere le stesse porte: altrimenti un errore chiaro", () => {
+    expect(() => buildComponent(valve32({ function: "5/2" }))).toThrow(/ha le porte 1, 2, 3, ma valvola distributrice .* ha le porte 1, 2, 3, 4, 5/);
+    expect(() => buildComponent({ id: "S1", type: "pushbutton", symbol: componentSymbol(look32()) })).toThrow(/solo per i componenti pneumatici/);
+  });
+  it("disegno personalizzato con le zone di comando: solo i lati che si azionano (non la molla)", () => {
+    const g = geometry(valve32());
+    expect(g.ports["1"]).toEqual({ x: -10, y: 30, dir: [0, 1] });
+    expect(g.svg).toContain('<rect x="-20" y="-20" width="40" height="40"/>');
+    expect(g.svg.match(/data-side="(\d+)"/g)).toEqual(['data-side="14"']);
+    const active = geometry(valve32(), { active14: true }).svg;
+    expect(active).toContain('class="active" data-side="14"');
+    const bi = geometry(valve32({ actuation_12: "manual" })).svg;
+    expect(bi.match(/data-side="(\d+)"/g)).toEqual(['data-side="14"', 'data-side="12"']);
+  });
+  it("in simulazione si comporta come il componente del catalogo", async () => {
+    const { Simulator } = await import("../src/sim/simulator");
+    const cyl: ComponentData = { id: "C1", type: "single_acting_cylinder", params: { bore: "20 mm", stroke: "50 mm" } };
+    const run = (v: ComponentData) => {
+      const r = compileSim({ components: [source, v, cyl], connections: [
+        { from: "P1.1", to: "V1.1" }, { from: "V1.2", to: "C1.A" }] });
+      if (!r.ok) throw new Error(r.errors.join("; "));
+      const s = new Simulator(r.network);
+      s.setCommand("V1", "14", true);
+      s.advance(1);
+      return s.cylinder("C1")!.fraction;
+    };
+    const custom = run(valve32()), standard = run({ ...valve32(), symbol: undefined });
+    expect(custom).toBeGreaterThan(0.5);
+    expect(custom).toBe(standard);
+  });
+});
