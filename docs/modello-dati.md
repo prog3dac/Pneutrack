@@ -451,6 +451,10 @@ cambia gli schemi già fatti.
   1M, quindi sulla griglia dello schema. Nessuna porta è obbligatoria.
 - È solo grafica: non ha parametri né comportamento. Con una linea collegata la validazione dà `NOT_SIMULATED`
   e la simulazione non parte; senza linee viene ignorato.
+- **«Si comporta come»**: `symbol` si può mettere anche in un componente pneumatico del catalogo
+  (`{"id": "V1", "type": "directional_valve", "function": "3/2", …, "symbol": {…}}`). Il componente resta del suo
+  tipo, con dati, opzioni e simulazione; il disegno sostituisce solo il simbolo e deve avere esattamente le porte
+  del tipo con quelle opzioni (stessi nomi), altrimenti il componente non è valido (`INVALID_COMPONENT`).
 - L'archivio dei simboli sta nel browser (`localStorage`, chiave `pneutrack.symbols.v1`) e si esporta come file
   `{"format": "pneutrack/symbols", "version": 1, "symbols": [{"name", "items", "iso", "saved"}]}`.
 

@@ -87,8 +87,9 @@ export interface ComponentData {
   /** corpo personalizzato: caselle da sinistra (14) a destra (12), "1>4 2>3 x5 | 1>2 4>5 x3" (vedi valveBody.ts) */
   boxes?: string;
   /**
-   * simbolo personalizzato (tipo `custom_symbol`): copia del disegno fatto con l'editor dei simboli, in M
-   * (1M = 2 mm) con l'origine nel centro del componente; le forme `port` sono le porte
+   * simbolo personalizzato: copia del disegno fatto con l'editor dei simboli, in M (1M = 2 mm) con l'origine
+   * nel centro del componente; le forme `port` sono le porte. Nel tipo `custom_symbol` è solo grafica; in un
+   * altro tipo pneumatico sostituisce il disegno del catalogo («si comporta come») e deve avere le stesse porte.
    */
   symbol?: { name?: string; items: unknown[] };
   /** valvola bistabile: casella in cui parte, "14" o "12" (predefinita 12) */
@@ -1597,6 +1598,18 @@ export function buildComponent(raw: ComponentData): Component {
   }
   buildElectric(def, raw, comp);
   comp.ports = def.ports(comp);
+  if (def.type !== "custom_symbol" && raw.symbol != null) {
+    // «si comporta come»: un componente del catalogo disegnato con un simbolo dell'editor dei simboli.
+    // Il disegno deve avere esattamente le porte del componente (stessi numeri): la simulazione è quella del tipo.
+    if (def.domain === "electric") throw new ParameterError(`${id}: i simboli personalizzati sono solo per i componenti pneumatici`);
+    const sym = parseCustomSymbol(id, raw.symbol);
+    const drawn = sym.ports.map((p) => p.name).sort(), need = comp.ports.map((p) => p.name).sort();
+    if (drawn.join() !== need.join()) {
+      throw new ParameterError(`${id}: il simbolo «${sym.name}» ha le porte ${drawn.join(", ") || "(nessuna)"}, ` +
+        `ma ${def.label.toLowerCase()} con queste opzioni ha le porte ${need.join(", ")}: cambia le opzioni o il disegno`);
+    }
+    comp.symbol = sym;
+  }
   return comp;
 }
 

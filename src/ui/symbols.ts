@@ -4,7 +4,7 @@
 //   { w, h, ports: { nome: {x, y, dir} }, svg }
 // Le porte coincidono con quelle del modello (numerazione ISO 5599).
 // `state` (facoltativo) è lo stato di simulazione: posizione della valvola, corsa del cilindro.
-import { isElectric, isMechanical, isPilot, restPosition, type Actuation, type ComponentData } from "../model/components";
+import { isElectric, isMechanical, isPilot, isReturn, restPosition, type Actuation, type ComponentData } from "../model/components";
 import { camLabel } from "../model/cams";
 import { boxIndex, valveBoxes, waysOf, type Ways } from "../model/valveBody";
 import { Quantity } from "../model/units";
@@ -1315,6 +1315,34 @@ function rod2Height(comp: ComponentData): number {
 }
 
 export function geometry(comp: ComponentData, state?: SymbolState): Geometry {
+  if (comp.symbol && comp.type !== "custom_symbol") return customLook(comp, state);
+  return catalogGeometry(comp, state);
+}
+
+/**
+ * Componente del catalogo con il disegno di un simbolo personalizzato («si comporta come»). Il disegno non
+ * cambia con lo stato; i comandi che nel simbolo del catalogo si azionano con un clic (lati 14 e 12) diventano
+ * due zone trasparenti, metà sinistra (14) e metà destra (12), evidenziate quando il lato è comandato.
+ */
+function customLook(comp: ComponentData, state?: SymbolState): Geometry {
+  const g = customGeometry(comp);
+  const std = catalogGeometry(comp, state).svg;
+  // lati con un comando che si aziona (non la molla o l'aria di ritorno)
+  const act = (side: "14" | "12") => (comp[`actuation_${side}`] ?? (side === "14" ? "solenoid" : "spring")) as Actuation;
+  const has = (side: "14" | "12") => new RegExp(`data-side="${side}"(?! data-override)`).test(std) &&
+    !(comp.type === "directional_valve" && isReturn(act(side)));
+  const zone = (side: "14" | "12", x: number, w: number) => {
+    const on = side === "14" ? state?.active14 : state?.active12;
+    return `<g${on ? ` class="active"` : ""} data-side="${side}"><rect class="side-hit" x="${x}" y="${-g.h / 2}" width="${w}" height="${g.h}"/></g>`;
+  };
+  let hits = "";
+  if (has("14") && has("12")) hits = zone("14", -g.w / 2, g.w / 2) + zone("12", 0, g.w / 2);
+  else if (has("14")) hits = zone("14", -g.w / 2, g.w);
+  else if (has("12")) hits = zone("12", -g.w / 2, g.w);
+  return { ...g, svg: g.svg + hits };
+}
+
+function catalogGeometry(comp: ComponentData, state?: SymbolState): Geometry {
   switch (comp.type) {
     case "directional_valve": return valveGeometry(comp, state);
     case "pressure_source": return sourceGeometry();

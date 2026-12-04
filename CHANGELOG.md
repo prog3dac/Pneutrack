@@ -3,6 +3,13 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.50.0 · 2026-12-04
+
+- **I simboli personalizzati si simulano: «Si comporta come».** Nei dati di un simbolo disegnato con l'editor dei simboli si sceglie il componente del catalogo con cui funziona: l'elenco propone solo quelli con le stesse porte del disegno (stessi numeri ISO 5599). Il disegno resta il tuo; dati, opzioni, distinta e simulazione sono quelli del componente scelto, senza un modello fisico nuovo.
+- In simulazione i comandi del simbolo personalizzato si azionano con un clic sulla metà sinistra (lato 14) o destra (lato 12), che si colora quando il lato è comandato. Il disegno non mostra la posizione della valvola né la corsa del cilindro.
+- Se un'opzione cambia le porte (per esempio da 3/2 a 5/2) il componente segnala l'errore finché disegno e porte non corrispondono. *Usa il simbolo del catalogo* toglie il disegno personalizzato.
+- Gli schemi salvati prima si aprono come prima.
+
 ## 0.49.0 · 2026-12-04
 
 - **Porte nell'editor dei simboli grafici**: con lo strumento *Porta* (`P`) si mettono i punti da cui partono le linee, sui nodi di 1M. Ogni porta ha il suo numero ISO 5599 (1, 2, 3, 4, 5, 10, 12, 14, 81, 82, 84, oppure A, B, L per gli attuatori), unico nel simbolo e scritto accanto alla porta, il tipo (alimentazione, utilizzo, scarico, pilotaggio) e il lato da cui esce la linea. I *Controlli* danno errore per i numeri doppi o non previsti e per le porte fuori griglia.
