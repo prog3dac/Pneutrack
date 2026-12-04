@@ -4,7 +4,7 @@
  * sezione 8 e si salva in JSON o SVG. I simboli non entrano negli schemi né nella simulazione.
  */
 import {
-  type Item, type PortItem, type Pt, type SymbolDoc, type TextItem, PORT_DIR_LABEL, PORT_KIND_LABEL, PORT_NAMES, R2, nearestSide, port, TEXT_SIZE, addItems, arc, arcPts, arrowItems, bbox, bboxAll,
+  type Item, type Motion, type PortItem, type Pt, type SymbolDoc, type TextItem, MOTION_LABEL, PORT_DIR_LABEL, defaultStep, motionOffset, PORT_KIND_LABEL, PORT_NAMES, R2, nearestSide, port, TEXT_SIZE, addItems, arc, arcPts, arrowItems, bbox, bboxAll,
   checks, circle, emptyDoc, esc, line, loadDoc, mapItem, poly, rect, saveDoc, shapeSvg, svgString, text, thumbSvg,
   translate, triPts, unwrap,
 } from "./model";
@@ -59,6 +59,8 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
   let drag: { k: "pan"; sx: number; sy: number; vx: number; vy: number } | { k: "move"; last: Pt; moved: boolean } | { k: "marq" } | { k: "shape" } | null = null;
   let spaceDown = false;
   let lastDown: { id: number | null; t: number } = { id: null, t: -1e9 };
+  /** anteprima delle parti mobili: caselle di cui scorre la valvola e frazione di corsa del pistone */
+  let preview = { shift: 0, frac: 0 };
   /** testo in modifica sul foglio: nuovo in un punto o esistente */
   let editing: { at: Pt; id: number | null } | null = null;
 
@@ -81,7 +83,10 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     let it = "";
     for (const i of doc.items) {
       if (editing && editing.id === i.id) continue;
-      it += `<g data-id="${i.id}" class="${sel.has(i.id) ? "sel" : ""}">${shapeSvg(i, 0.1, "currentColor")}${shapeSvg(i, 0, "", true)}</g>`;
+      const off = i.mv ? motionOffset(doc.anim, doc.items, i.mv, preview.shift, preview.frac) : [0, 0];
+      const tr = off[0] || off[1] ? ` transform="translate(${off[0]} ${off[1]})"` : "";
+      const cls = [sel.has(i.id) ? "sel" : "", i.mv ? `mv mv-${i.mv}` : ""].filter(Boolean).join(" ");
+      it += `<g data-id="${i.id}" class="${cls}"${tr}>${shapeSvg(i, 0.1, "currentColor")}${shapeSvg(i, 0, "", true)}</g>`;
     }
     let ov = "";
     const D = `class="draft"`;
@@ -319,7 +324,14 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
       `<div class="se-row"><label for="se-diso">Rif. ISO</label><input type="text" id="se-diso" value="${esc(doc.meta.iso)}" placeholder="es. 8.5.29 212V1"></div>`;
     if (!its.length) h += `<p><small>Nessuna forma selezionata. Clic su una forma per modificarla; trascina sul vuoto per selezionarne più di una. Doppio clic su un testo per cambiarlo.</small></p>`;
     else {
-      h += `<div class="se-box"><b>${its.length} selezionat${its.length > 1 ? "e" : "a"}</b><div class="se-actions"><button data-x="h">Specchia ↔</button> <button data-x="v">Specchia ↕</button> <button data-x="r">Ruota 90°</button> <button data-x="d">Duplica</button> <button data-x="x" class="danger">Elimina</button></div></div>`;
+      const shapes = its.filter((i) => i.t !== "port");
+      const mvNow = shapes.length && shapes.every((i) => i.mv === shapes[0]!.mv) ? (shapes[0]!.mv ?? "") : shapes.length ? "mixed" : "";
+      const mvSel = shapes.length ? `<div class="se-row"><label>movimento</label><select id="se-mv">` +
+        (mvNow === "mixed" ? `<option value="mixed" selected>diversi</option>` : "") +
+        `<option value="" ${mvNow === "" ? "selected" : ""}>fermo</option>` +
+        (Object.entries(MOTION_LABEL) as [Motion, string][]).map(([k, t]) => `<option value="${k}" ${mvNow === k ? "selected" : ""}>${t}</option>`).join("") +
+        `</select></div>` : "";
+      h += `<div class="se-box"><b>${its.length} selezionat${its.length > 1 ? "e" : "a"}</b><div class="se-actions"><button data-x="h">Specchia ↔</button> <button data-x="v">Specchia ↕</button> <button data-x="r">Ruota 90°</button> <button data-x="d">Duplica</button> <button data-x="x" class="danger">Elimina</button></div>${mvSel}</div>`;
       if (its.length === 1) {
         const i = its[0]!, rec = i as unknown as Record<string, unknown>;
         const f = (k: string, l: string, t = "number", st = 0.25) =>
@@ -344,7 +356,9 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
         h += "</div>";
       }
     }
+    h += motionBox();
     p.innerHTML = h;
+    bindMotion(p);
     $<HTMLInputElement>("#se-dname").onchange = (e) => { pushH(); doc.name = (e.target as HTMLInputElement).value; };
     $<HTMLInputElement>("#se-diso").onchange = (e) => { pushH(); doc.meta.iso = (e.target as HTMLInputElement).value; };
     p.querySelectorAll<HTMLButtonElement>("[data-x]").forEach((b) => (b.onclick = () => {
@@ -363,6 +377,57 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
       }));
     }
   }
+  /* ===== Parti mobili (animazione in simulazione) ===== */
+  function motionBox(): string {
+    const spool = doc.items.some((i) => i.mv === "spool"), rod = doc.items.some((i) => i.mv === "rod");
+    let h = `<div class="se-box"><b>Parti mobili</b><br><small>In simulazione le forme marcate «${MOTION_LABEL.spool}» scorrono ` +
+      `di una casella quando la valvola commuta, quelle «${MOTION_LABEL.rod}» seguono la corsa. Disegna il simbolo in posizione di riposo, con lo stelo dentro.</small>`;
+    if (!spool && !rod) return h + `<p><small>Nessuna parte mobile: seleziona le caselle o il pistone e lo stelo e scegli il movimento.</small></p></div>`;
+    if (spool) h += `<div class="se-row"><label>passo casella (M)</label><input id="se-step" type="number" step="0.5" min="0.5" value="${doc.anim?.step ?? defaultStep(doc.items)}"></div>`;
+    if (rod) {
+      h += `<div class="se-row"><label>corsa disegnata (M)</label><input id="se-stroke" type="number" step="0.5" min="0" value="${doc.anim?.stroke ?? 0}"></div>` +
+        `<div class="se-row"><label>lo stelo esce</label><select id="se-sdir">${Object.entries(PORT_DIR_LABEL).map(([k, t]) => `<option value="${k}" ${(doc.anim?.dir ?? "right") === k ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>`;
+    }
+    const b = (id: string, t: string, on: boolean) => `<button data-pv="${id}" class="${on ? "on" : ""}">${t}</button>`;
+    h += `<div class="se-actions">Anteprima: ${b("0", "riposo", !preview.shift && !preview.frac)}` +
+      (spool ? ` ${b("s1", "14 comandato →", preview.shift === 1)} ${b("s-1", "← 12 comandato (3 posizioni)", preview.shift === -1)}` : "") +
+      (rod ? ` ${b("r1", "stelo fuori", preview.frac === 1)}` : "") + `</div></div>`;
+    return h;
+  }
+  function bindMotion(p: HTMLElement) {
+    const mv = p.querySelector<HTMLSelectElement>("#se-mv");
+    if (mv) mv.onchange = () => {
+      if (mv.value === "mixed") return;
+      pushH();
+      const v = mv.value as Motion | "";
+      replaceSelected((i) => {
+        if (i.t === "port") return i;
+        const c = { ...i } as Item;
+        if (v) c.mv = v; else delete c.mv;
+        return c;
+      });
+      refresh();
+    };
+    const num = (id: string, k: "step" | "stroke") => {
+      const el = p.querySelector<HTMLInputElement>(id);
+      if (el) el.onchange = () => {
+        const v = parseFloat(el.value);
+        pushH();
+        doc.anim = { ...doc.anim };
+        if (Number.isFinite(v) && v > 0) doc.anim[k] = R2(v); else delete doc.anim[k];
+        refresh();
+      };
+    };
+    num("#se-step", "step"); num("#se-stroke", "stroke");
+    const dir = p.querySelector<HTMLSelectElement>("#se-sdir");
+    if (dir) dir.onchange = () => { pushH(); doc.anim = { ...doc.anim, dir: dir.value as PortItem["dir"] }; refresh(); };
+    p.querySelectorAll<HTMLButtonElement>("[data-pv]").forEach((b) => (b.onclick = () => {
+      const v = b.dataset.pv!;
+      preview = v === "0" ? { shift: 0, frac: 0 } : v === "r1" ? { shift: 0, frac: 1 } : { shift: Number(v.slice(1)), frac: 0 };
+      refresh();
+    }));
+  }
+
   function chkPanel() {
     const c = checks(doc);
     $("#se-chk").innerHTML = !doc.items.length ? "<small>Disegna o inserisci un elemento.</small>"
@@ -414,7 +479,7 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
       const s = library[Number(b.dataset.open)];
       if (!s) return;
       pushH();
-      doc = loadDoc({ name: s.name, items: s.items, meta: { iso: s.iso, note: "" } });
+      doc = loadDoc({ name: s.name, items: s.items, meta: { iso: s.iso, note: "" }, anim: s.anim });
       sel.clear(); fit(); panels(); status(`Aperto «${s.name}» dall'archivio.`);
     }));
     root.querySelectorAll<HTMLButtonElement>("#se-arc-list [data-del]").forEach((b) => (b.onclick = () => {
@@ -429,7 +494,8 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     if (!doc.items.some((i) => i.t !== "port")) { status("Niente da salvare: disegna il simbolo."); return; }
     if (!name) { status("Dai un nome al simbolo (scheda Proprietà) prima di salvarlo."); showTab("se-prop"); return; }
     if (c.err.length) { status(`Non salvato: ${c.err[0]}`); showTab("se-chk"); return; }
-    const r = upsertSymbol(library, { name, items: structuredClone(doc.items), iso: doc.meta.iso, saved: new Date().toISOString() });
+    const r = upsertSymbol(library, { name, items: structuredClone(doc.items), iso: doc.meta.iso, saved: new Date().toISOString(),
+      ...(doc.anim ? { anim: { ...doc.anim } } : {}) });
     library = r.list;
     if (!writeLibrary(library)) { status("Memoria del browser piena: archivio non salvato."); return; }
     showTab("se-arc");

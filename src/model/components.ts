@@ -9,7 +9,7 @@
 import { Quantity, UnitError, type Dimension } from "./units";
 import { parseCam, type Cam } from "./cams";
 import { parseBoxes, waysOf, WAY_PORTS, type BoxItem, type BoxPosition } from "./valveBody";
-import { loadDoc, portErrors, type Item as SymbolItem, type PortItem as SymbolPort } from "../symbol-editor/model";
+import { animIn, loadDoc, portErrors, type Item as SymbolItem, type PortItem as SymbolPort, type SymbolAnim } from "../symbol-editor/model";
 
 /** "electric": morsetto di un componente elettrico; le sue linee sono fili, non tubi. */
 export type PortKind = "supply" | "work" | "exhaust" | "pilot" | "electric";
@@ -91,7 +91,7 @@ export interface ComponentData {
    * nel centro del componente; le forme `port` sono le porte. Nel tipo `custom_symbol` è solo grafica; in un
    * altro tipo pneumatico sostituisce il disegno del catalogo («si comporta come») e deve avere le stesse porte.
    */
-  symbol?: { name?: string; items: unknown[] };
+  symbol?: { name?: string; items: unknown[]; anim?: SymbolAnim };
   /** valvola bistabile: casella in cui parte, "14" o "12" (predefinita 12) */
   initial?: string;
   /** lato che vince quando 14 e 12 sono comandati insieme: "14" o "12" */
@@ -240,11 +240,11 @@ export interface InternalPath {
 }
 
 /** Disegno di un simbolo personalizzato, validato: le forme e le porte (numeri ISO 5599 unici, su nodi di 1M). */
-export interface CustomSymbol { name: string; items: SymbolItem[]; ports: SymbolPort[] }
+export interface CustomSymbol { name: string; items: SymbolItem[]; ports: SymbolPort[]; anim?: SymbolAnim }
 
 /** Legge il simbolo di un componente personalizzato. Lancia {@link ParameterError}. */
 export function parseCustomSymbol(id: string, raw: unknown): CustomSymbol {
-  const r = raw as { name?: unknown; items?: unknown } | null | undefined;
+  const r = raw as { name?: unknown; items?: unknown; anim?: unknown } | null | undefined;
   if (!r || typeof r !== "object" || !Array.isArray(r.items)) throw new ParameterError(`${id}: manca il disegno del simbolo personalizzato`);
   let items: SymbolItem[];
   try { items = loadDoc({ items: r.items }).items; } catch (e) {
@@ -255,6 +255,7 @@ export function parseCustomSymbol(id: string, raw: unknown): CustomSymbol {
   return {
     name: typeof r.name === "string" && r.name.trim() ? r.name.trim() : "Simbolo personalizzato",
     items, ports: items.filter((i): i is SymbolPort => i.t === "port"),
+    ...(animIn(r.anim) ? { anim: animIn(r.anim)! } : {}),
   };
 }
 

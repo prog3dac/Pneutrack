@@ -3,6 +3,12 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.51.0 · 2026-12-04
+
+- **Simboli personalizzati animati.** Nell'editor dei simboli, in *Proprietà*, si segnano le **parti mobili**: le caselle della valvola (scorrono di un passo per posizione) e pistone e stelo del cilindro (seguono la corsa). Si scelgono il passo delle caselle, la corsa e il verso dello stelo, e i pulsanti di anteprima mostrano il disegno come in simulazione.
+- In simulazione i simboli con «Si comporta come» si muovono come quelli del catalogo: le caselle scorrono quando la valvola cambia posizione, lo stelo esce e rientra. Il resto del disegno sta fermo. È solo grafica: la simulazione non cambia.
+- I simboli e gli schemi salvati prima si aprono come prima (senza parti mobili non si muove nulla).
+
 ## 0.50.0 · 2026-12-04
 
 - **I simboli personalizzati si simulano: «Si comporta come».** Nei dati di un simbolo disegnato con l'editor dei simboli si sceglie il componente del catalogo con cui funziona: l'elenco propone solo quelli con le stesse porte del disegno (stessi numeri ISO 5599). Il disegno resta il tuo; dati, opzioni, distinta e simulazione sono quelli del componente scelto, senza un modello fisico nuovo.

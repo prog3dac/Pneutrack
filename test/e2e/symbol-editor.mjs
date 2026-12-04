@@ -163,6 +163,20 @@ assert.equal(await page.textContent("#se-arc-count"), "0");
 await page.setInputFiles("#se-arc-file", await arc.path());
 await page.waitForFunction(() => document.querySelector("#se-arc-count").textContent === "1");
 
+// parti mobili: il rettangolo scorre con la valvola, l'anteprima lo sposta di un passo (4M)
+await page.click('#se-tools [data-t="select"]');
+await page.click('#se-tabs [data-p="se-prop"]');
+await page.mouse.click(...S(-2, 0)); // lato sinistro del rettangolo
+await page.selectOption("#se-mv", "spool");
+const rectId = (await items()).find((i) => i.t === "rect").id;
+assert.equal((await items()).find((i) => i.t === "rect").mv, "spool");
+assert.equal(await page.inputValue("#se-step"), "4", "passo proposto dalla larghezza della casella");
+await page.click('[data-pv="s1"]');
+assert.equal(await page.getAttribute(`#se-cv [data-id="${rectId}"]`, "transform"), "translate(4 0)");
+await page.click('[data-pv="0"]');
+assert.equal(await page.getAttribute(`#se-cv [data-id="${rectId}"]`, "transform"), null);
+await page.keyboard.press("Control+z"); // il simbolo nell'archivio resta quello di prima
+
 // ===== il simbolo nello schema =====
 const app = await context.newPage();
 app.on("pageerror", (e) => errors.push(`schema: ${e.message}`));
@@ -228,6 +242,7 @@ assert.ok(await app.evaluate(() => window.pneutrack.sim !== null), "ora la simul
 await app.evaluate(() => window.pneutrack.stopSim());
 
 // la palette si aggiorna quando l'editor dei simboli salva in un'altra scheda
+await page.click('#se-tabs [data-p="se-arc"]');
 await page.click('#se-arc-list [data-open="0"]');
 await page.click('#se-tabs [data-p="se-prop"]');
 await page.fill("#se-dname", "Secondo simbolo");
