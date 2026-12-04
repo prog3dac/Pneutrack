@@ -42,6 +42,12 @@ describe("editor dei simboli: elementi della ISO 1219-1, sezione 8", () => {
     expect(b[2] - b[0]).toBeCloseTo(1, 6);
     expect(b[3] - b[1]).toBeCloseTo(1, 6);
   });
+  it("8.5.25 aree contrapposte: rettangoli chiusi 1M × 3M e 1M × 1,5M, fuori dalla valvola e allineati in basso", () => {
+    const items = buildElement(el("2177V1"));
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({ t: "rect", x: -1, y: -3, w: 1, h: 3 });
+    expect(items[1]).toMatchObject({ t: "rect", x: 8, y: -1.5, w: 1, h: 1.5 });
+  });
   it("8.7.16 indicazione di flusso: due archi di raggio 1,5M a 1M di distanza", () => {
     const items = buildElement(el("F054V1"));
     expect(items).toHaveLength(2);
