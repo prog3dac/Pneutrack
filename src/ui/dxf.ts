@@ -61,22 +61,21 @@ export function viewportToDxf(viewport: SVGGraphicsElement, rect: Rect): string 
  * `emit` con il viewport e il foglio.
  */
 export function sheetsToDxf(count: number,
-                            draw: (i: number, emit: (viewport: SVGGraphicsElement, rect: Rect) => void) => void): string {
+                            draw: (i: number, emit: (viewport: SVGGraphicsElement, rect: Rect, unitsPerMm?: number) => void) => void): string {
   const dxf = new DxfWriter(DXF_LAYERS);
   let x = 0;
   for (let i = 0; i < count; i++) {
-    draw(i, (viewport, rect) => {
-      drawViewport(dxf, viewport, rect, x);
-      x += rect.w / UNITS_PER_MM + 20;
+    draw(i, (viewport, rect, u = UNITS_PER_MM) => {
+      drawViewport(dxf, viewport, rect, x, u);
+      x += rect.w / u + 20;
     });
   }
   return dxf.toString();
 }
 
-/** Scrive in `dxf` il disegno di `viewport`, con l'angolo in basso a sinistra del foglio in (dx, 0) mm. */
-function drawViewport(dxf: DxfWriter, viewport: SVGGraphicsElement, rect: Rect, dx = 0) {
+/** Scrive in `dxf` il disegno di `viewport`, con l'angolo in basso a sinistra del foglio in (dx, 0) mm; `U` unità per mm alla scala del foglio. */
+function drawViewport(dxf: DxfWriter, viewport: SVGGraphicsElement, rect: Rect, dx = 0, U = UNITS_PER_MM) {
   const base = viewport.getCTM()!.inverse();
-  const U = UNITS_PER_MM;
 
   const visit = (el: Element) => {
     const cs = getComputedStyle(el);

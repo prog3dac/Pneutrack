@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.51.1**.
+Aggiornato alla versione **0.52.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -77,6 +77,22 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    bordo del foglio su tutti i lati, in ogni formato; il cartiglio è nell'angolo in basso a destra.
    *Formato adatto al disegno* sceglie il formato più piccolo (per area) che contiene lo schema,
    allungati compresi. Il PDF esce della misura del formato scelto. Il formato non cambia la simulazione.
+   **Scala del foglio.** Nella stessa finestra *Scala* dice quanto è grande il disegno rispetto al foglio:
+   100 % è la misura normale dei simboli, costruiti sul modulo M (ISO 1219, M = 10 unità dello schema,
+   circa 3,3 mm sulla carta a 100 %). I pulsanti danno 50, 100, 150 e 200 %; nel campo si scrive anche un
+   valore libero, in percentuale da 10 a 1000 % («75», «12,5 %») o come rapporto («1:2», «2:1»). A 50 %
+   simboli, linee, tubi e griglia escono a metà misura e nel foglio entra il doppio di schema per lato; a
+   200 % il contrario. L'aggancio alla griglia segue la scala, perché la griglia resta di 20 unità dello
+   schema. **I testi non scalano**: sigle, descrizioni, numeri delle porte, sigle dei finecorsa, misure dei
+   tubi, nomi dei blocchi, annotazioni di testo, cornice, cartiglio e distinta sul foglio restano della
+   loro misura in mm. Le lettere che fanno parte del disegno di un simbolo (per esempio nei simboli
+   personalizzati) seguono il simbolo. La scala vale per tutto il foglio, si salva nei dati del foglio
+   (`"scale"`, vedi [../modello-dati.md](../modello-dati.md)) e compare nel cartiglio accanto al formato
+   («A3 orizzontale · 1:2»). Stampa, PDF, SVG e DXF la rispettano: il foglio esce sempre nella sua misura
+   in mm, con il disegno alla scala scelta. Cambiando scala il foglio si ricentra sul disegno; *Formato
+   adatto al disegno* sceglie il formato alla scala impostata. Gli schemi salvati prima, senza scala, si
+   aprono a 100 % come prima. La scala è solo grafica: **la simulazione non cambia** (pressioni, portate,
+   tubi e corse non dipendono dalla misura del disegno).
 2. **Dati.** Doppio clic sul simbolo (o *Invio*) apre la finestra del componente: a destra i parametri,
    divisi in *dati di catalogo* e *parametri di simulazione*. Un campo vuoto usa il valore predefinito
    indicato in [componenti.md](componenti.md). Il valore si scrive con l'unità (`6 bar`, `32 mm`,

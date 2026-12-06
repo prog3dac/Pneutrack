@@ -400,6 +400,12 @@ export const FIELD_HELP: Record<string, string> = {
     "Formato del foglio di disegno, da A4 ad A0 (ISO 216), oppure A4x3 (297 × 630 mm) e A4x5 (297 × 1050 mm), con cornice a 10 mm dal bordo e " +
     "cartiglio. «Nessuno» lascia l'area " +
     "di lavoro libera, senza foglio. Il PDF esportato ha il formato scelto.",
+  "sheet-scale":
+    "Scala del disegno rispetto al foglio: 100 % è la misura normale dei simboli (modulo M), 50 % li disegna " +
+    "a metà misura e fa entrare il doppio di schema per lato, 200 % li raddoppia. Scrivi una percentuale " +
+    "(10–1000 %) o un rapporto come 1:2. Simboli, linee, griglia e aggancio seguono la scala; sigle, numeri " +
+    "delle porte, testi, cornice e cartiglio restano della loro misura. Vale per tutto il foglio, anche in " +
+    "stampa, PDF, SVG e DXF. Non cambia la simulazione.",
   "sheet-orientation":
     "Orientamento del foglio: orizzontale (lato lungo in basso) o verticale.",
   "sheet-author": "Nome di chi ha disegnato lo schema, riportato nel cartiglio.",

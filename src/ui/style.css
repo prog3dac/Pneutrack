@@ -145,7 +145,7 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accen
 /* blocchi */
 .block-frame { fill: var(--accent-soft); fill-opacity: .18; stroke: var(--muted); stroke-width: 1.2;
   stroke-dasharray: 7 4; cursor: move; }
-.block-label { font-size: 11px; font-weight: 650; fill: var(--muted); cursor: move; }
+.block-label { font-size: calc(11px * var(--text-k, 1)); font-weight: 650; fill: var(--muted); cursor: move; }
 .block.selected .block-frame { stroke: var(--accent); stroke-width: 2; fill-opacity: .35; }
 .block.selected .block-label { fill: var(--accent); }
 #stage.hide-blocks #blocks { display: none; }
@@ -159,14 +159,16 @@ button.link:hover { text-decoration: underline; }
 .library-item .remove { position: absolute; top: 2px; right: 4px; padding: 0 4px; color: var(--muted); font-size: 15px; }
 .library-item .remove:hover { color: var(--error); }
 
-/* foglio di disegno e cartiglio */
-#sheet .paper { fill: var(--sheet); stroke: var(--border); stroke-width: 1; filter: drop-shadow(0 1px 4px rgb(0 0 0 / .12)); }
-#sheet .frame { fill: none; stroke: var(--ink); stroke-width: 1.4; }
-#sheet .cell { fill: none; stroke: var(--ink); stroke-width: .7; }
+/* foglio di disegno e cartiglio.
+   --text-k (1 / scala del foglio, scritto da render() su #viewport): testi, cornice e cartiglio restano della
+   stessa misura sulla carta a ogni scala; simboli, linee e griglia invece seguono la scala. */
+#sheet .paper { fill: var(--sheet); stroke: var(--border); stroke-width: calc(1px * var(--text-k, 1)); filter: drop-shadow(0 1px 4px rgb(0 0 0 / .12)); }
+#sheet .frame { fill: none; stroke: var(--ink); stroke-width: calc(1.4px * var(--text-k, 1)); }
+#sheet .cell { fill: none; stroke: var(--ink); stroke-width: calc(.7px * var(--text-k, 1)); }
 #sheet text { fill: var(--ink); pointer-events: none; }
-#sheet .tb-caption { font-size: 6px; fill: var(--muted); }
-#sheet .tb-value { font-size: 10px; }
-#sheet .tb-title { font-size: 15px; font-weight: 650; }
+#sheet .tb-caption { font-size: calc(6px * var(--text-k, 1)); fill: var(--muted); }
+#sheet .tb-value { font-size: calc(10px * var(--text-k, 1)); }
+#sheet .tb-title { font-size: calc(15px * var(--text-k, 1)); font-weight: 650; }
 .sheet-warning { color: var(--warning); font-size: 12px; margin: 6px 0; }
 
 /* filtri di visualizzazione (menu Mostra) */
@@ -221,8 +223,8 @@ button.link:hover { text-decoration: underline; }
 .component.has-error .halo { stroke: var(--error); stroke-width: 1.5; stroke-dasharray: none; }
 .component.has-warning .halo { stroke: var(--warning); stroke-width: 1.2; stroke-dasharray: 2 3; }
 
-.label { font-size: 12px; font-weight: 600; fill: var(--text); text-anchor: middle; pointer-events: none;
-  paint-order: stroke; stroke: var(--sheet); stroke-width: 4px; stroke-linejoin: round; }
+.label { font-size: calc(12px * var(--text-k, 1)); font-weight: 600; fill: var(--text); text-anchor: middle; pointer-events: none;
+  paint-order: stroke; stroke: var(--sheet); stroke-width: calc(4px * var(--text-k, 1)); stroke-linejoin: round; }
 /* fuori dalla simulazione sigla e descrizione si trascinano */
 #app:not(.simulating) .label { pointer-events: auto; cursor: move; }
 
@@ -233,7 +235,7 @@ button.link:hover { text-decoration: underline; }
 .port.error .port-dot { stroke: var(--error); stroke-width: 2.2; fill: var(--error-soft); }
 .port:hover .port-dot, .port.target .port-dot { stroke: var(--accent); fill: var(--accent); }
 .port.target .port-hit { fill: var(--accent-soft); fill-opacity: .8; }
-.port-label { font-size: 9px; fill: var(--muted); text-anchor: middle; pointer-events: none; }
+.port-label { font-size: calc(9px * var(--text-k, 1)); fill: var(--muted); text-anchor: middle; pointer-events: none; }
 
 .line { cursor: pointer; }
 .line .hit { stroke: transparent; stroke-width: 10; fill: none; }
@@ -403,8 +405,8 @@ button.primary:hover:not(:disabled) { filter: brightness(1.08); }
 .bom-table th { position: sticky; top: 0; background: var(--panel); font-size: 12px; color: var(--muted); font-weight: 600; }
 .bom-table td.num, .bom-table th.num { text-align: right; white-space: nowrap; }
 .dialog-bar label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin-left: auto; }
-#sheet .bom-text { font-size: 8px; }
-#sheet .bom-head { font-size: 7px; fill: var(--muted); }
+#sheet .bom-text { font-size: calc(8px * var(--text-k, 1)); }
+#sheet .bom-head { font-size: calc(7px * var(--text-k, 1)); fill: var(--muted); }
 .dialog header { display: flex; align-items: center; justify-content: space-between; }
 .dialog h2 { margin: 0; font-size: 18px; }
 button.icon { border: 0; font-size: 16px; padding: 4px 8px; }
@@ -482,11 +484,11 @@ button.icon { border: 0; font-size: 16px; padding: 4px 8px; }
 .bend-handle { fill: var(--sheet); stroke: var(--accent); stroke-width: 1.6; cursor: move; }
 .bend-handle:hover { fill: var(--accent); }
 .line.selected { cursor: move; }
-.tube-label { font-size: 10px; fill: var(--accent); paint-order: stroke; stroke: var(--sheet); stroke-width: 3px; pointer-events: none; }
+.tube-label { font-size: calc(10px * var(--text-k, 1)); fill: var(--accent); paint-order: stroke; stroke: var(--sheet); stroke-width: calc(3px * var(--text-k, 1)); pointer-events: none; }
 .tube-info { color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
 
 /* componenti */
-.symbol .cam-label { font-size: 9px; fill: var(--accent); stroke: none; font-weight: 600; }
+.symbol .cam-label { font-size: calc(9px * var(--text-k, 1)); fill: var(--accent); stroke: none; font-weight: 600; }
 
 .symbol .coil-label { fill: var(--wire); }
 .symbol .sym-note { font-size: 9px; fill: var(--muted); stroke: none; }
@@ -735,3 +737,10 @@ button.icon { border: 0; font-size: 16px; padding: 4px 8px; }
 :root[data-print] .leak-mark { display: none; }
 /* voce della palette che apre l'editor dei simboli in un'altra scheda */
 a.palette-item { color: var(--text); text-decoration: none; }
+
+/* scala del foglio: campo libero e valori proposti */
+.scale-field { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.scale-field input { width: 7em; }
+.scale-presets { display: inline-flex; gap: 3px; }
+.scale-presets button { padding: 2px 6px; font-size: 12px; }
+.scale-presets button.active { background: var(--accent-soft); border-color: var(--accent); }

@@ -154,8 +154,11 @@ export function dxfLinetype(line: LineType | undefined): string | undefined {
 
 /** Spessore del tratto in unità dello schema. */
 export const strokeUnits = (a: AnnStyle) => (a.weight ?? DEFAULT_WEIGHT) * UNITS_PER_MM;
-/** Corpo del carattere SVG per un'altezza in mm (il DXF usa il 72 % del corpo come altezza). */
-export const fontUnits = (sizeMm: number) => (sizeMm * UNITS_PER_MM) / 0.72;
+/**
+ * Corpo del carattere SVG per un'altezza in mm (il DXF usa il 72 % del corpo come altezza). `k` è il
+ * fattore dei testi del foglio (1 / scala, vedi `textFactor`): l'altezza in mm resta la stessa sulla carta.
+ */
+export const fontUnits = (sizeMm: number, k = 1) => (sizeMm * UNITS_PER_MM * k) / 0.72;
 
 /** Spezzata spostata di `d` sul lato sinistro (raccordi a spigolo vivo). */
 export function offsetPolyline(pts: Pt[], d: number): Pt[] {
@@ -186,8 +189,8 @@ export function arrowHead(from: Pt, tip: Pt, len: number, half: number): Pt[] {
 }
 
 /** Ingombro stimato del testo (senza misurare i caratteri): corpo × 0,55 per carattere. */
-export function textBox(a: TextAnn): Box {
-  const fs = fontUnits(a.size ?? DEFAULT_TEXT_SIZE);
+export function textBox(a: TextAnn, k = 1): Box {
+  const fs = fontUnits(a.size ?? DEFAULT_TEXT_SIZE, k);
   const lines = a.text.split("\n");
   const w = Math.max(1, ...lines.map((l) => l.length)) * fs * 0.55;
   const h = fs * (1 + 1.25 * (lines.length - 1)) + fs * 0.25;
@@ -213,7 +216,7 @@ export function rotatePt(p: Pt, cx: number, cy: number, rot: number): Pt {
 }
 
 /** Ingombro dell'annotazione in unità dello schema (`at` risolve i richiami agganciati). */
-export function annBox(a: AnnotationData, at?: (id: string) => Pt | null): Box {
+export function annBox(a: AnnotationData, at?: (id: string) => Pt | null, k = 1): Box {
   switch (a.kind) {
     case "rect": case "ellipse": return { x: a.x, y: a.y, w: a.w, h: a.h };
     case "line": {
@@ -221,7 +224,7 @@ export function annBox(a: AnnotationData, at?: (id: string) => Pt | null): Box {
       return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
     }
     case "text": {
-      const b = textBox(a);
+      const b = textBox(a, k);
       const tip = a.leader ? leaderTip(a, at) : null;
       if (!tip) return b;
       const x0 = Math.min(b.x, tip[0]), y0 = Math.min(b.y, tip[1]);
