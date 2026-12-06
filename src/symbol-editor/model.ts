@@ -2,8 +2,9 @@
  * Editor dei simboli grafici: modello del disegno.
  *
  * Unità: M, il modulo della ISO 1219-1 (1M = 2 mm). Linea 0,1M. Asse y verso il basso.
- * Il disegno è un elenco di forme semplici (linee, poligoni, rettangoli, cerchi, archi, testi).
- * Solo grafica: niente porte né dati di simulazione.
+ * Il disegno è un elenco di forme semplici (linee, poligoni, rettangoli, cerchi, archi, frecce, testi) e di porte.
+ * Le forme con lo stesso `g` formano un elemento unico (per esempio un elemento ISO inserito dalla libreria):
+ * si selezionano, spostano, ruotano, copiano ed eliminano insieme.
  */
 
 export const MM_PER_M = 2;
@@ -22,13 +23,18 @@ export type Fill = "none" | "solid";
  * "rod" si muove con il pistone (pistone e stelo). Le porte non si muovono mai.
  */
 export type Motion = "spool" | "rod";
-interface Base { id: number; mv?: Motion }
+interface Base { id: number; mv?: Motion; /** gruppo: le forme con lo stesso numero sono un elemento unico */ g?: number }
 export interface LineItem extends Base { t: "line"; pts: Pt[]; dash: Dash }
 export interface PolyItem extends Base { t: "poly"; pts: Pt[]; fill: Fill; dash: Dash }
 export interface RectItem extends Base { t: "rect"; x: number; y: number; w: number; h: number; rx: number; fill: Fill; dash: Dash }
 export interface CircleItem extends Base { t: "circle"; x: number; y: number; r: number; fill: Fill; dash: Dash }
 /** arco di centro (x;y) e raggio r, da a0 ad a1 in gradi (y verso il basso: angoli in senso orario) */
 export interface ArcItem extends Base { t: "arc"; x: number; y: number; r: number; a0: number; a1: number; dash: Dash }
+/**
+ * Freccia: un solo oggetto, dalla coda `a` alla punta `b`. Punta alta `hl` (1M) con semi-apertura `hw`
+ * (apertura 30°), piena o vuota; `both` mette la punta anche sulla coda (freccia nei due versi).
+ */
+export interface ArrowItem extends Base { t: "arrow"; a: Pt; b: Pt; head: Fill; both: boolean; hl: number; hw: number; dash: Dash }
 /** testo con la linea di base in y e l'inizio in x; size = altezza in M */
 export interface TextItem extends Base { t: "text"; x: number; y: number; s: string; size: number }
 /** tipo di porta, come nel catalogo dei componenti */
@@ -40,7 +46,7 @@ export type PortDir = "up" | "down" | "left" | "right";
  * `name` è il numero ISO 5599 (1, 2, 3, 12, 14…), unico nel simbolo.
  */
 export interface PortItem extends Base { t: "port"; x: number; y: number; name: string; kind: PortKind; dir: PortDir }
-export type Item = LineItem | PolyItem | RectItem | CircleItem | ArcItem | TextItem | PortItem;
+export type Item = LineItem | PolyItem | RectItem | CircleItem | ArcItem | ArrowItem | TextItem | PortItem;
 export type ItemKind = Item["t"];
 
 export interface SymbolDoc {
@@ -80,6 +86,11 @@ export const circle = (x: number, y: number, r: number, o: { fill?: Fill; dash?:
   ({ t: "circle", id: 0, x: R2(x), y: R2(y), r: R2(r), fill: o.fill ?? "none", dash: o.dash ?? false });
 export const arc = (x: number, y: number, r: number, a0: number, a1: number, dash: Dash = false): ArcItem =>
   ({ t: "arc", id: 0, x: R2(x), y: R2(y), r: R2(r), a0: R2(a0), a1: R2(a1), dash });
+/** punta predefinita delle frecce (242V1): alta 1M, apertura 30° */
+export const ARROW_HL = 1;
+export const ARROW_HW = R2(Math.tan(15 * Math.PI / 180));
+export const arrow = (a: readonly number[], b: readonly number[], o: { hl?: number; hw?: number; hollow?: boolean; both?: boolean; dash?: Dash } = {}): ArrowItem =>
+  ({ t: "arrow", id: 0, a: pt(a), b: pt(b), head: o.hollow ? "none" : "solid", both: o.both ?? false, hl: R2(o.hl ?? ARROW_HL), hw: R2(o.hw ?? ARROW_HW), dash: o.dash ?? false });
 export const text = (x: number, y: number, s: string, size = TEXT_SIZE): TextItem =>
   ({ t: "text", id: 0, x: R2(x), y: R2(y), s, size });
 export const port = (x: number, y: number, name: string, dir: PortDir = "down", kind: PortKind = portKindOf(name)): PortItem =>
@@ -124,15 +135,89 @@ export function arcPts(cx: number, cy: number, r: number, a0: number, a1: number
   return p;
 }
 
-/** freccia come la 242V1: linea più punta piena alta hl (1M) con apertura 30° */
-export function arrowItems(a: readonly number[], b: readonly number[], o: { hl?: number; hw?: number; hollow?: boolean; dash?: Dash } = {}): Item[] {
-  const ax = a[0] ?? 0, ay = a[1] ?? 0, bx = b[0] ?? 0, by = b[1] ?? 0;
+/** freccia come la 242V1 in forme semplici: linea più punta piena alta hl (1M) con apertura 30° */
+export function arrowItems(a: readonly number[], b: readonly number[], o: { hl?: number; hw?: number; hollow?: boolean; both?: boolean; dash?: Dash } = {}): Item[] {
+  return arrowParts(arrow(a, b, o));
+}
+
+/** le forme semplici che disegnano una freccia: la linea e una o due punte (stessi id, gruppo e movimento) */
+export function arrowParts(it: ArrowItem): (LineItem | PolyItem)[] {
+  const [ax, ay] = it.a, [bx, by] = it.b;
   const dx = bx - ax, dy = by - ay, n = Math.hypot(dx, dy) || 1, ux = dx / n, uy = dy / n;
-  const hl = o.hl ?? 1, hw = o.hw ?? Math.tan(15 * Math.PI / 180);
-  return [
-    line([[ax, ay], [bx - ux * hl * 0.5, by - uy * hl * 0.5]], o.dash ?? false),
-    poly([[bx, by], [bx - ux * hl - uy * hw, by - uy * hl + ux * hw], [bx - ux * hl + uy * hw, by - uy * hl - ux * hw]], o.hollow ? "none" : "solid"),
-  ];
+  const hl = it.hl, hw = it.hw, k = hl * 0.5;
+  const head = (tx: number, ty: number, vx: number, vy: number): PolyItem =>
+    poly([[tx, ty], [tx - vx * hl - vy * hw, ty - vy * hl + vx * hw], [tx - vx * hl + vy * hw, ty - vy * hl - vx * hw]], it.head);
+  const tail: Pt = it.both ? [ax + ux * k, ay + uy * k] : [ax, ay];
+  const parts: (LineItem | PolyItem)[] = [line([tail, [bx - ux * k, by - uy * k]], it.dash), head(bx, by, ux, uy)];
+  if (it.both) parts.push(head(ax, ay, -ux, -uy));
+  const extra = { id: it.id, ...(it.mv ? { mv: it.mv } : {}), ...(it.g ? { g: it.g } : {}) };
+  return parts.map((p) => ({ ...p, ...extra }));
+}
+
+/** lunghezza di una freccia, dalla coda alla punta */
+export const arrowLength = (it: ArrowItem): number => R2(Math.hypot(it.b[0] - it.a[0], it.b[1] - it.a[1]));
+
+/**
+ * Cambia un campo di una freccia dalle Proprietà: estremi (ax, ay, bx, by), lunghezza (len: la punta si sposta
+ * lungo la freccia, la coda resta), punta piena o vuota (head), doppia punta (both), altezza della punta (hl).
+ */
+export function setArrowField(it: ArrowItem, k: string, v: number | string | boolean): ArrowItem {
+  const n = typeof v === "number" ? v : parseFloat(String(v));
+  switch (k) {
+    case "ax": return Number.isFinite(n) ? { ...it, a: [R2(n), it.a[1]] } : it;
+    case "ay": return Number.isFinite(n) ? { ...it, a: [it.a[0], R2(n)] } : it;
+    case "bx": return Number.isFinite(n) ? { ...it, b: [R2(n), it.b[1]] } : it;
+    case "by": return Number.isFinite(n) ? { ...it, b: [it.b[0], R2(n)] } : it;
+    case "len": {
+      if (!Number.isFinite(n) || n <= 0) return it;
+      const l = Math.hypot(it.b[0] - it.a[0], it.b[1] - it.a[1]);
+      const u: Pt = l > 0 ? [(it.b[0] - it.a[0]) / l, (it.b[1] - it.a[1]) / l] : [1, 0];
+      return { ...it, b: [R2(it.a[0] + u[0] * n), R2(it.a[1] + u[1] * n)] };
+    }
+    case "hl": return Number.isFinite(n) && n > 0 ? { ...it, hl: R2(n), hw: R2(it.hw * n / (it.hl || 1)) } : it;
+    case "head": return { ...it, head: v === "none" ? "none" : "solid" };
+    case "both": return { ...it, both: v === true };
+    case "dash": return { ...it, dash: v === true };
+    default: return it;
+  }
+}
+
+/* ===== Elementi unici (gruppi) ===== */
+
+/** gli id delle forme selezionate più quelli delle forme dello stesso gruppo: un gruppo si seleziona tutto */
+export function withGroups(items: readonly Item[], ids: Iterable<number>): Set<number> {
+  const out = new Set(ids), gs = new Set<number>();
+  for (const i of items) if (out.has(i.id) && i.g) gs.add(i.g);
+  for (const i of items) if (i.g && gs.has(i.g)) out.add(i.id);
+  return out;
+}
+/** solo le forme dei gruppi presi per intero (per la selezione a riquadro) */
+export function wholeGroups(items: readonly Item[], ids: ReadonlySet<number>): Set<number> {
+  const out = new Set<number>();
+  for (const i of items) {
+    if (!ids.has(i.id)) continue;
+    if (!i.g || items.every((j) => j.g !== i.g || ids.has(j.id))) out.add(i.id);
+  }
+  return out;
+}
+/** primo numero di gruppo libero */
+export const nextGroup = (items: readonly Item[]): number => Math.max(0, ...items.map((i) => i.g ?? 0)) + 1;
+/** copia di forme con gruppi nuovi (per duplicare o inserire): ogni gruppo della copia è distinto dagli esistenti */
+export function regroup(copy: readonly Item[], existing: readonly Item[]): Item[] {
+  let next = nextGroup(existing);
+  const map = new Map<number, number>();
+  return copy.map((i) => {
+    if (!i.g) return i;
+    if (!map.has(i.g)) map.set(i.g, next++);
+    return { ...i, g: map.get(i.g)! } as Item;
+  });
+}
+/** le forme di un elemento inserito dalla libreria: se sono più di una diventano un elemento unico */
+export function asElement(items: readonly Item[], existing: readonly Item[]): Item[] {
+  const shapes = items.filter((i) => i.t !== "port");
+  if (shapes.length < 2) return [...items];
+  const g = nextGroup(existing);
+  return items.map((i) => (i.t === "port" ? i : ({ ...i, g } as Item)));
 }
 
 /** triangolo equilatero costruito sul lato A-B, dal lato sinistro della direzione A→B */
@@ -168,6 +253,7 @@ export function bbox(it: Item): BBox {
       const p = arcPts(it.x, it.y, it.r, it.a0, it.a1, 24), xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
       return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
     }
+    case "arrow": return bboxAll(arrowParts(it));
     case "text": return [it.x, it.y - it.size, it.x + textWidth(it), it.y];
     case "port": return [it.x, it.y, it.x, it.y];
   }
@@ -187,6 +273,7 @@ export function bboxAll(items: readonly Item[]): BBox {
 export function mapItem(it: Item, f: (x: number, y: number) => Pt): Item {
   switch (it.t) {
     case "line": case "poly": return { ...it, pts: it.pts.map((p) => pt(f(p[0], p[1]))) };
+    case "arrow": return { ...it, a: pt(f(it.a[0], it.a[1])), b: pt(f(it.b[0], it.b[1])) };
     case "rect": {
       const a = f(it.x, it.y), b = f(it.x + it.w, it.y + it.h);
       return { ...it, x: R2(Math.min(a[0], b[0])), y: R2(Math.min(a[1], b[1])), w: R2(Math.abs(a[0] - b[0])), h: R2(Math.abs(a[1] - b[1])) };
@@ -196,7 +283,7 @@ export function mapItem(it: Item, f: (x: number, y: number) => Pt): Item {
       const shift = Math.abs(c1[0] - c0[0] - 1) < 1e-9 && Math.abs(c1[1] - c0[1]) < 1e-9 &&
         Math.abs(c2[0] - c0[0]) < 1e-9 && Math.abs(c2[1] - c0[1] - 1) < 1e-9;
       if (shift) return { ...it, x: R2(c[0]), y: R2(c[1]) };
-      return { t: "line", id: it.id, dash: it.dash, ...(it.mv ? { mv: it.mv } : {}), pts: arcPts(it.x, it.y, it.r, it.a0, it.a1, 24).map((q) => pt(f(q[0], q[1]))) };
+      return { t: "line", id: it.id, dash: it.dash, ...(it.mv ? { mv: it.mv } : {}), ...(it.g ? { g: it.g } : {}), pts: arcPts(it.x, it.y, it.r, it.a0, it.a1, 24).map((q) => pt(f(q[0], q[1]))) };
     }
     case "circle": case "text": {
       const a = f(it.x, it.y);
@@ -241,6 +328,9 @@ export function shapeSvg(it: Item, sw: number, col: string, hit = false): string
   const fl = (f: Fill) => (hit ? "rgba(0,0,0,0.001)" : f === "solid" ? col : "none");
   switch (it.t) {
     case "line": return `<polyline ${st} fill="none" points="${P(it.pts)}"/>`;
+    case "arrow": return hit
+      ? `<polyline ${st} fill="none" points="${P([it.a, it.b])}"/>`
+      : `<g>${arrowParts(it).map((p) => shapeSvg(p, sw, col)).join("")}</g>`;
     case "poly": return `<polygon ${st} fill="${fl(it.fill)}" points="${P(it.pts)}"/>`;
     case "rect": return `<rect ${st} fill="${fl(it.fill)}" x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}"${it.rx ? ` rx="${it.rx}"` : ""}/>`;
     case "circle": return `<circle ${st} fill="${fl(it.fill)}" cx="${it.x}" cy="${it.y}" r="${it.r}"/>`;
@@ -307,6 +397,8 @@ function itemIn(raw: unknown): Item | null {
   const it = shapeIn(raw);
   const mv = (raw as { mv?: unknown } | null)?.mv;
   if (it && it.t !== "port" && (mv === "spool" || mv === "rod")) it.mv = mv;
+  const g = (raw as { g?: unknown } | null)?.g;
+  if (it && it.t !== "port" && typeof g === "number" && Number.isInteger(g) && g > 0) it.g = g;
   return it;
 }
 function shapeIn(raw: unknown): Item | null {
@@ -319,6 +411,12 @@ function shapeIn(raw: unknown): Item | null {
     case "rect": return { t: "rect", id, x: num(r.x), y: num(r.y), w: num(r.w), h: num(r.h), rx: num(r.rx), fill: fillIn(r.fill), dash: dashIn(r.dash) };
     case "circle": return { t: "circle", id, x: num(r.x), y: num(r.y), r: num(r.r), fill: fillIn(r.fill), dash: dashIn(r.dash) };
     case "arc": return { t: "arc", id, x: num(r.x), y: num(r.y), r: num(r.r), a0: num(r.a0), a1: num(r.a1), dash: dashIn(r.dash) };
+    case "arrow": {
+      const a = ptsOf([r.a, r.b]);
+      if (!a) return null;
+      const hl = num(r.hl, ARROW_HL), hw = num(r.hw, ARROW_HW);
+      return { t: "arrow", id, a: a[0]!, b: a[1]!, head: fillIn(r.head), both: r.both === true, hl: hl > 0 ? hl : ARROW_HL, hw: hw > 0 ? hw : ARROW_HW, dash: dashIn(r.dash) };
+    }
     case "text": return { t: "text", id, x: num(r.x), y: num(r.y), s: String(r.s ?? ""), size: num(r.size, TEXT_SIZE) };
     case "port": { // porta senza nome: non si può collegare, si scarta
       const name = r.name == null ? "" : String(r.name).trim();
@@ -367,7 +465,7 @@ export function loadDoc(data: unknown): SymbolDoc {
   const root = data && typeof data === "object" && "editor" in data ? (data as { editor: unknown }).editor : data;
   if (!root || typeof root !== "object" || !Array.isArray((root as { items?: unknown }).items)) throw new Error("file non valido: manca l'elenco delle forme");
   const r = root as { name?: unknown; items: unknown[]; nid?: unknown; meta?: { iso?: unknown; note?: unknown }; anim?: unknown };
-  const items = r.items.map(itemIn).filter((i): i is Item => i !== null);
+  const items = mergeArrows(r.items.map(itemIn).filter((i): i is Item => i !== null));
   const seen = new Set<number>();
   let next = Math.max(num(r.nid, 1), ...items.map((i) => i.id + 1), 1);
   for (const it of items) {
@@ -380,6 +478,40 @@ export function loadDoc(data: unknown): SymbolDoc {
     meta: { iso: typeof r.meta?.iso === "string" ? r.meta.iso : "", note: typeof r.meta?.note === "string" ? r.meta.note : "" },
     ...(animIn(r.anim) ? { anim: animIn(r.anim)! } : {}),
   };
+}
+
+/**
+ * Compatibilità con i file salvati prima della versione 0.54.0: la freccia era una linea seguita da un
+ * triangolo (la punta). Le coppie linea + punta disegnate così, una dopo l'altra, diventano una freccia sola,
+ * con la stessa geometria (entro 0,005M). Le altre forme restano come sono.
+ */
+export function mergeArrows(items: readonly Item[]): Item[] {
+  const out: Item[] = [];
+  for (let k = 0; k < items.length; k++) {
+    const l = items[k]!, h = items[k + 1];
+    const a = l.t === "line" && h?.t === "poly" ? arrowOf(l, h) : null;
+    if (a) { out.push(a); k++; } else out.push(l);
+  }
+  return out;
+}
+function arrowOf(l: LineItem, h: PolyItem): ArrowItem | null {
+  if (l.pts.length !== 2 || h.pts.length !== 3 || h.dash || l.mv !== h.mv || l.g !== h.g) return null;
+  const [p0, p1] = l.pts as [Pt, Pt], [tip, s1, s2] = h.pts as [Pt, Pt, Pt];
+  const mx = (s1[0] + s2[0]) / 2, my = (s1[1] + s2[1]) / 2, hl = Math.hypot(tip[0] - mx, tip[1] - my);
+  if (hl < 1e-6) return null;
+  const ux = (tip[0] - mx) / hl, uy = (tip[1] - my) / hl, hw = Math.hypot(s1[0] - s2[0], s1[1] - s2[1]) / 2;
+  const tol = 0.005;
+  // base della punta perpendicolare alla freccia, simmetrica
+  if (Math.abs((s1[0] - s2[0]) * ux + (s1[1] - s2[1]) * uy) > tol) return null;
+  // la linea finisce a metà della punta e arriva dalla coda, sulla stessa retta
+  if (Math.hypot(p1[0] - (tip[0] - ux * hl / 2), p1[1] - (tip[1] - uy * hl / 2)) > tol) return null;
+  const bx = p0[0] - tip[0], by = p0[1] - tip[1];
+  if (Math.abs(bx * uy - by * ux) > tol || bx * ux + by * uy >= 0) return null;
+  const it: ArrowItem = { t: "arrow", id: l.id, a: p0, b: tip, head: h.fill, both: false, hl: R2(hl), hw: R2(hw), dash: l.dash };
+  if (Math.abs(it.hl - ARROW_HL) < 0.002 && Math.abs(it.hw - ARROW_HW) < 0.002) { it.hl = ARROW_HL; it.hw = ARROW_HW; }
+  if (l.mv) it.mv = l.mv;
+  if (l.g) it.g = l.g;
+  return it;
 }
 
 export const saveDoc = (doc: SymbolDoc): string => JSON.stringify({ editor: doc }, null, 1);
@@ -396,6 +528,7 @@ function segments(it: Item): [Pt, Pt][] {
     case "rect": return chain([[it.x, it.y], [it.x + it.w, it.y], [it.x + it.w, it.y + it.h], [it.x, it.y + it.h]], true);
     case "circle": return chain(arcPts(it.x, it.y, it.r, 0, 360, 72), false);
     case "arc": return chain(arcPts(it.x, it.y, it.r, it.a0, it.a1, 48), false);
+    case "arrow": return arrowParts(it).flatMap(segments);
     default: return [];
   }
 }

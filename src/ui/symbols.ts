@@ -9,7 +9,7 @@ import { camLabel } from "../model/cams";
 import { boxIndex, valveBoxes, waysOf, type Ways } from "../model/valveBody";
 import { Quantity } from "../model/units";
 import type { Position } from "../sim/network";
-import { arcPts, bbox, dirVec, motionOffset, type Dash, type Item as SymbolItem } from "../symbol-editor/model";
+import { arcPts, arrowParts, bbox, dirVec, motionOffset, type Dash, type Item as SymbolItem } from "../symbol-editor/model";
 
 export type Dir = [number, number];
 export interface PortGeom { x: number; y: number; dir: Dir }
@@ -1450,6 +1450,7 @@ function customShape(it: SymbolItem): string {
     case "circle": return `<circle cx="${n10(it.x)}" cy="${n10(it.y)}" r="${n10(it.r)}"${dashAttr(it.dash)}${fillAttr(it.fill)}/>`;
     case "arc": return `<polyline points="${pts10(arcPts(it.x, it.y, it.r, it.a0, it.a1, Math.max(8, Math.ceil(Math.abs(it.a1 - it.a0) / 6))))}"${dashAttr(it.dash)}/>`;
     case "text": return `<text x="${n10(it.x)}" y="${n10(it.y)}" style="font-size: ${n10(it.size)}px; text-anchor: start">${esc(it.s)}</text>`;
+    case "arrow": return arrowParts(it).map(customShape).join("");
     case "port": return "";
   }
 }

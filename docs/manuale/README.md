@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.53.0**.
+Aggiornato alla versione **0.54.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -145,12 +145,21 @@ comportamento in simulazione.
 - Strumenti a sinistra: selezione (`V`), mano (`Spazio`), linea a più punti (`L`: clic per i punti, doppio
   clic o `Invio` per chiudere), rettangolo (`R`), cerchio (`C`), arco (`O`: centro, inizio, fine), triangolo
   equilatero (`G`), freccia (`A`) e testo (`T`).
+- **Freccia**: si disegna trascinando dalla coda alla punta ed è una forma sola. In **Proprietà** si
+  cambiano coda e punta, la lunghezza (la coda resta ferma), l'altezza della punta (1M di base, apertura 30°),
+  punta piena o vuota e la doppia punta (freccia nei due versi).
 - **Testo**: con lo strumento testo si fa clic sul foglio e si scrive nella casella che compare lì; `Invio`
   o un clic altrove conferma, `Esc` annulla. Il testo è alto 1,25M (2,5 mm, come vuole la norma). Per
   cambiarlo: doppio clic sul testo, oppure si seleziona e si preme `Invio`.
 - La scheda **Elementi ISO** a destra ha le 178 figure della ISO 1219-1, sezione 8 (linee, cornici,
   frecce, segni di comando…), con le quote della norma e il punto di inserimento nella nota: un clic
   sull'elemento e uno sul foglio per inserirlo. Si cerca per clausola, codice (es. `2172V1`) o nome.
+  **Ogni elemento è un oggetto unico**, anche se è fatto di più forme: un clic su una sua parte lo
+  seleziona tutto (in *Proprietà* compare «Elemento unico»), e si sposta, ruota, specchia, duplica ed elimina
+  tutto insieme; la selezione a riquadro lo prende solo se è dentro per intero. Non si scompone: per
+  cambiarne una parte lo si elimina e si ridisegna con gli strumenti. Le forme disegnate a mano restano
+  separate. Nei disegni salvati prima della versione 0.54.0 le frecce fatte di linea più punta diventano da
+  sole una freccia unica; gli altri elementi inseriti allora restano forme separate.
 - **Proprietà** cambia quote, tratteggio e riempimento della forma selezionata, e specchia, ruota di 90°,
   duplica (`Ctrl+D`) o elimina (`Canc`). **Controlli** segnala le quote fuori dalla griglia di 0,125M e i
   testi di altezza diversa da 2,5 mm: aiuta, ma non sostituisce la verifica sulla norma.

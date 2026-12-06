@@ -4,9 +4,9 @@
  * sezione 8 e si salva in JSON o SVG. I simboli non entrano negli schemi né nella simulazione.
  */
 import {
-  type Item, type Motion, type PortItem, type Pt, type SymbolDoc, type TextItem, MOTION_LABEL, PORT_DIR_LABEL, defaultStep, motionOffset, PORT_KIND_LABEL, PORT_NAMES, R2, nearestSide, port, TEXT_SIZE, addItems, arc, arcPts, arrowItems, bbox, bboxAll,
+  type Item, type Motion, type PortItem, type Pt, type SymbolDoc, type TextItem, MOTION_LABEL, PORT_DIR_LABEL, defaultStep, motionOffset, PORT_KIND_LABEL, PORT_NAMES, R2, nearestSide, port, TEXT_SIZE, addItems, arc, arcPts, bbox, bboxAll,
   checks, circle, emptyDoc, esc, line, loadDoc, mapItem, poly, rect, saveDoc, shapeSvg, svgString, text, thumbSvg,
-  translate, triPts, unwrap,
+  translate, triPts, unwrap, arrow, arrowLength, regroup, setArrowField, wholeGroups, withGroups,
 } from "./model";
 import { ISO_ELEMENTS, ISO_SECTIONS, type IsoElement, buildElement } from "./iso-elements";
 import { type SavedSymbol, SYMBOL_LIBRARY_KEY, libraryFile, mergeLibrary, parseLibrary, readLibrary, upsertSymbol, writeLibrary } from "./library";
@@ -30,7 +30,7 @@ const TOOL_NAME: Record<Tool, string> = {
   select: "selezione", pan: "sposta vista", line: "linea", rect: "rettangolo", circle: "cerchio", arc: "arco",
   tri: "triangolo", arrow: "freccia", text: "testo", port: "porta", place: "inserisci",
 };
-const KIND: Record<Item["t"], string> = { line: "Linea", rect: "Rettangolo", circle: "Cerchio", poly: "Poligono", text: "Testo", arc: "Arco", port: "Porta" };
+const KIND: Record<Item["t"], string> = { arrow: "Freccia", line: "Linea", rect: "Rettangolo", circle: "Cerchio", poly: "Poligono", text: "Testo", arc: "Arco", port: "Porta" };
 const KEY_TOOL: Record<string, Tool> = { v: "select", l: "line", r: "rect", c: "circle", o: "arc", g: "tri", a: "arrow", t: "text", p: "port" };
 /** ordine in cui si propongono i numeri delle porte nuove */
 const PORT_ORDER = ["1", "2", "4", "3", "5", "14", "12", "10", "A", "B", "21", "22", "23", "24", "81", "82", "84", "L"];
@@ -191,9 +191,10 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
       lastDown = { id, t: dbl ? -1e9 : now };
       const hitIt = dbl ? doc.items.find((i) => i.id === id) : undefined;
       if (hitIt?.t === "text") { e.preventDefault(); sel = new Set([hitIt.id]); startText([hitIt.x, hitIt.y], hitIt); return; }
-      if (id !== null) {
-        if (e.shiftKey) { if (sel.has(id)) sel.delete(id); else sel.add(id); }
-        else if (!sel.has(id)) { sel.clear(); sel.add(id); }
+      if (id !== null) { // un elemento unico (gruppo) si seleziona tutto
+        const unit = withGroups(doc.items, [id]);
+        if (e.shiftKey) { if (sel.has(id)) for (const u of unit) sel.delete(u); else for (const u of unit) sel.add(u); }
+        else if (!sel.has(id)) sel = unit;
         pushH(); drag = { k: "move", last: p, moved: false };
       } else {
         if (!e.shiftKey) sel.clear();
@@ -201,7 +202,7 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
       }
       panels(); draw(); return;
     }
-    if (tool === "place" && pending) { pushH(); insert(buildElement(pending, p[0], p[1])); setTool("select"); panels(); return; }
+    if (tool === "place" && pending) { pushH(); insert(buildElement(pending, p[0], p[1], doc.items)); setTool("select"); panels(); return; }
     if (tool === "line") { // clic: un punto; doppio clic (o Invio) chiude la linea
       if (!draft || draft.t !== "line") draft = { t: "line", pts: [] };
       const lp = draft.pts[draft.pts.length - 1];
@@ -248,13 +249,15 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
       if (draft.t === "rect" && p[0] !== a[0] && p[1] !== a[1]) items = [rect(Math.min(a[0], p[0]), Math.min(a[1], p[1]), Math.abs(p[0] - a[0]), Math.abs(p[1] - a[1]))];
       else if (draft.t === "circle" && Math.hypot(p[0] - a[0], p[1] - a[1]) > 0) items = [circle(a[0], a[1], R2(Math.hypot(p[0] - a[0], p[1] - a[1])))];
       else if (draft.t === "tri" && (p[0] !== a[0] || p[1] !== a[1])) items = [poly(triPts(a, p))];
-      else if (draft.t === "arrow" && (p[0] !== a[0] || p[1] !== a[1])) items = arrowItems(a, p);
+      else if (draft.t === "arrow" && (p[0] !== a[0] || p[1] !== a[1])) items = [arrow(a, p)];
       if (items.length) { pushH(); insert(items); }
       draft = null; panels();
     }
     if (drag?.k === "marq" && draft?.t === "marquee") {
       const a = draft.a, x0 = Math.min(a[0], wx), x1 = Math.max(a[0], wx), y0 = Math.min(a[1], wy), y1 = Math.max(a[1], wy);
-      for (const i of doc.items) { const b = bbox(i); if (b[0] >= x0 && b[2] <= x1 && b[1] >= y0 && b[3] <= y1) sel.add(i.id); }
+      const inside = new Set<number>();
+      for (const i of doc.items) { const b = bbox(i); if (b[0] >= x0 && b[2] <= x1 && b[1] >= y0 && b[3] <= y1) inside.add(i.id); }
+      for (const id of wholeGroups(doc.items, inside)) sel.add(id); // un elemento unico entra solo se è dentro tutto
       draft = null; panels();
     }
     if (drag?.k === "move" && !drag.moved) hist.pop();
@@ -301,7 +304,7 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
   function dup() {
     if (!sel.size) return;
     pushH();
-    insert(selected().map((i) => translate(i, 1, 1)));
+    insert(regroup(selected().map((i) => translate(i, 1, 1)), doc.items));
     refresh();
   }
   function xform(kind: "h" | "v" | "r") {
@@ -331,7 +334,10 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
         `<option value="" ${mvNow === "" ? "selected" : ""}>fermo</option>` +
         (Object.entries(MOTION_LABEL) as [Motion, string][]).map(([k, t]) => `<option value="${k}" ${mvNow === k ? "selected" : ""}>${t}</option>`).join("") +
         `</select></div>` : "";
-      h += `<div class="se-box"><b>${its.length} selezionat${its.length > 1 ? "e" : "a"}</b><div class="se-actions"><button data-x="h">Specchia ↔</button> <button data-x="v">Specchia ↕</button> <button data-x="r">Ruota 90°</button> <button data-x="d">Duplica</button> <button data-x="x" class="danger">Elimina</button></div>${mvSel}</div>`;
+      const gs = new Set(shapes.map((i) => i.g ?? 0));
+      const oneUnit = shapes.length > 1 && gs.size === 1 && !gs.has(0) && its.length === shapes.length;
+      const title = oneUnit ? `Elemento unico (${shapes.length} forme)` : `${its.length} selezionat${its.length > 1 ? "e" : "a"}`;
+      h += `<div class="se-box"><b>${title}</b><div class="se-actions"><button data-x="h">Specchia ↔</button> <button data-x="v">Specchia ↕</button> <button data-x="r">Ruota 90°</button> <button data-x="d">Duplica</button> <button data-x="x" class="danger">Elimina</button></div>${mvSel}</div>`;
       if (its.length === 1) {
         const i = its[0]!, rec = i as unknown as Record<string, unknown>;
         const f = (k: string, l: string, t = "number", st = 0.25) =>
@@ -340,6 +346,13 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
         if (i.t === "rect") h += f("x", "x (M)") + f("y", "y (M)") + f("w", "larghezza (M)") + f("h", "altezza (M)") + f("rx", "raggio angoli");
         if (i.t === "circle") h += f("x", "centro x") + f("y", "centro y") + f("r", "raggio (M)");
         if (i.t === "arc") h += f("x", "centro x") + f("y", "centro y") + f("r", "raggio (M)") + f("a0", "angolo inizio °", "number", 5) + f("a1", "angolo fine °", "number", 5);
+        if (i.t === "arrow") {
+          const fa = (k: string, l: string, v: number, st = 0.25) => `<div class="se-row"><label>${l}</label><input data-k="${k}" type="number" step="${st}" value="${v}"></div>`;
+          h += fa("ax", "coda x", i.a[0]) + fa("ay", "coda y", i.a[1]) + fa("bx", "punta x", i.b[0]) + fa("by", "punta y", i.b[1]) +
+            fa("len", "lunghezza (M)", arrowLength(i)) + fa("hl", "altezza punta (M)", i.hl) +
+            `<div class="se-row"><label>punta</label><select data-k="head"><option value="solid" ${i.head === "solid" ? "selected" : ""}>piena</option><option value="none" ${i.head !== "solid" ? "selected" : ""}>vuota</option></select></div>` +
+            `<div class="se-row"><label>doppia punta</label><input data-k="both" type="checkbox" ${i.both ? "checked" : ""}></div>`;
+        }
         if (i.t === "text") h += f("s", "testo", "text") + f("x", "x") + f("y", "y") + f("size", "altezza (M)");
         if (i.t === "port") {
           const sel = (k: string, l: string, opts: [string, string][], v: string) =>
@@ -372,8 +385,8 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
         const v = el instanceof HTMLInputElement && el.type === "checkbox" ? el.checked
           : el instanceof HTMLInputElement && el.type === "number" ? (Number.isFinite(parseFloat(el.value)) ? parseFloat(el.value) : 0) : el.value;
         pushH();
-        doc.items = doc.items.map((i) => (i.id === id ? ({ ...i, [k]: v } as Item) : i));
-        draw();
+        doc.items = doc.items.map((i) => (i.id !== id ? i : i.t === "arrow" ? setArrowField(i, k, v) : ({ ...i, [k]: v } as Item)));
+        if (its[0]!.t === "arrow") refresh(); else draw();
       }));
     }
   }

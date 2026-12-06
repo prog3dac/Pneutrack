@@ -5,7 +5,7 @@
  * dal punto di inserimento (x;y) descritto nella nota; y verso il basso. Dove la figura è incompleta o
  * non ha tutte le quote, la nota lo dice («Approssimato»).
  */
-import { DASH, type Dash, type Fill, type Item, type Pt, arc, arcPts, arrowItems, circle, line, poly, rect, text } from "./model";
+import { DASH, type Dash, type Fill, type Item, type Pt, arc, arcPts, arrow as arrowItem, asElement, circle, line, poly, rect, text } from "./model";
 
 export interface IsoElement {
   /** clausola della norma, es. 8.2.9 */
@@ -28,7 +28,8 @@ const RC = (x: number, y: number, w: number, h: number, o: { rx?: number; fill?:
 const CI = (x: number, y: number, r: number, o: { fill?: Fill; dash?: Dash } = {}) => push(circle(x, y, r, o));
 const PG = (pts: readonly (readonly number[])[], o: { fill?: Fill; dash?: Dash } = {}) => push(poly(pts, o.fill ?? "none", o.dash ?? false));
 const TX = (x: number, y: number, s: string) => push(text(x, y, s));
-const arrow = (a: readonly number[], b: readonly number[], o: { hl?: number; hw?: number; hollow?: boolean; dash?: Dash } = {}) => { for (const it of arrowItems(a, b, o)) push(it); };
+/** freccia: un solo oggetto (vedi ArrowItem); both = punta anche sulla coda */
+const arrow = (a: readonly number[], b: readonly number[], o: { hl?: number; hw?: number; hollow?: boolean; both?: boolean; dash?: Dash } = {}) => push(arrowItem(a, b, o));
 /** triangolo equilatero di lato s con la base in x e la punta nella direzione dir (gradi, 0 = destra, 90 = giù) */
 const tri = (x: number, y: number, s: number, dir: number, o: { fill?: Fill } = {}) => {
   const h = s * Math.sqrt(3) / 2, a = dir * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
@@ -76,8 +77,8 @@ be('8.2.12','F037V1','Rubinetto a tre vie (cerchio Ø 3M, T interna)',(x,y)=>{CI
 // 8.3 percorsi e direzione del flusso (casella 4M)
 be('8.3.1','F026V1','Percorso del flusso, rettilineo (freccia 4M)',(x,y)=>arrow([x,y+4],[x,y]));
 be('8.3.2','F027V1','Percorso del flusso, diagonale (2M x 4M)',(x,y)=>arrow([x+2,y],[x,y+4]));
-be('8.3.3','F028V1','Percorso del flusso nei due versi (freccia 4M)',(x,y)=>{arrow([x,y+2],[x,y]);arrow([x,y+2],[x,y+4])});
-be('8.3.4','F029V1','Flusso diagonale nei due versi (2M x 4M)',(x,y)=>{arrow([x+1,y+2],[x+2,y]);arrow([x+1,y+2],[x,y+4])});
+be('8.3.3','F028V1','Percorso del flusso nei due versi (freccia 4M)',(x,y)=>arrow([x,y+4],[x,y],{both:true}));
+be('8.3.4','F029V1','Flusso diagonale nei due versi (2M x 4M)',(x,y)=>arrow([x,y+4],[x+2,y],{both:true}));
 be('8.3.5','F030V1','Percorso interno ad L (2M x 2M)',(x,y)=>L([[x+2,y],[x+2,y+2],[x,y+2]]));
 be('8.3.6','F031V1','Percorso interno ad U rovesciata (2M)',(x,y)=>L([[x,y+2],[x,y],[x+2,y],[x+2,y+2]]));
 be('8.3.7','F032V1','Percorso interno a U con derivazione (4M)',(x,y)=>{L([[x,y],[x,y+2],[x+4,y+2],[x+4,y]]);DOT(x+2,y+2,.35);L([[x+2,y+2],[x+2,y+4]])});
@@ -89,7 +90,7 @@ be('8.3.12','243V1','Forza idraulica, grande (triangolo pieno, lato 2M)',(x,y)=>
 be('8.3.13','244V2','Forza pneumatica, piccolo (triangolo vuoto, lato 1M)',(x,y)=>tri(x,y,1,0));
 be('8.3.14','244V1','Forza pneumatica, grande (triangolo vuoto, lato 2M)',(x,y)=>tri(x,y,2,0));
 be('8.3.15','241V1','Movimento lineare (freccia 3M)',(x,y)=>arrow([x,y],[x+3,y]));
-be('8.3.16','245V1','Movimento lineare nei due versi (3M)',(x,y)=>{arrow([x+1.5,y],[x,y]);arrow([x+1.5,y],[x+3,y])});
+be('8.3.16','245V1','Movimento lineare nei due versi (3M)',(x,y)=>arrow([x,y],[x+3,y],{both:true}));
 be('8.3.17','255V1','Rotazione oraria (arco 60° su Ø 9M)',(x,y)=>{const p=arcPts(x,y,4.5,-30,30);L(p);const q=p[p.length-1]!,q2=p[p.length-3]!;arrow(q2,q)},{note:'Arco di raggio 4,5M, 60°'});
 be('8.3.18','255V2','Rotazione antioraria (arco 60° su Ø 9M)',(x,y)=>{const p=arcPts(x,y,4.5,30,-30);L(p);arrow(p[p.length-3]!,p[p.length-1]!)});
 be('8.3.19','256V1','Rotazione nei due versi (arco 60° su Ø 9M)',(x,y)=>{const p=arcPts(x,y,4.5,-30,30);L(p);arrow(p[2]!,p[0]!);arrow(p[p.length-3]!,p[p.length-1]!)});
@@ -250,11 +251,14 @@ ISO_ELEMENTS.sort((a, b) => {
   return 0;
 });
 
-/** le forme dell'elemento con il punto di inserimento in (x;y); id 0, da assegnare con addItems */
-export function buildElement(e: IsoElement, x = 0, y = 0): Item[] {
+/**
+ * Le forme dell'elemento con il punto di inserimento in (x;y); id 0, da assegnare con addItems.
+ * Se l'elemento ha più forme, sono un gruppo (un elemento unico) con un numero libero rispetto a `existing`.
+ */
+export function buildElement(e: IsoElement, x = 0, y = 0, existing: readonly Item[] = []): Item[] {
   const keep = out;
   out = [];
-  try { e.f(x, y); return out; } finally { out = keep; }
+  try { e.f(x, y); return asElement(out, existing); } finally { out = keep; }
 }
 
 /** titoli delle parti della sezione 8 */

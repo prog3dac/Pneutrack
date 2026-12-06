@@ -3,6 +3,13 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.54.0 · 2026-12-06
+
+- **Editor dei simboli: ogni segno base è un oggetto unico.** La freccia (strumento `A` ed elementi ISO) è ora una forma sola: si seleziona, sposta, ruota, specchia, duplica ed elimina tutta insieme. In *Proprietà* si cambiano coda, punta, lunghezza, altezza della punta, punta piena o vuota e doppia punta. Le frecce nei due versi (8.3.3, 8.3.4, 8.3.16) sono una freccia con doppia punta.
+- Gli elementi ISO fatti di più forme (per esempio rotazioni, coppia, molle, contatti, silenziatore) diventano un **elemento unico**: un clic su una parte lo seleziona tutto, e la selezione a riquadro lo prende solo se è dentro per intero. Non si scompongono: per cambiarne una parte si elimina e si ridisegna.
+- Linee, rettangoli, cerchi, archi, triangoli e testi disegnati a mano restano forme separate, come prima. Le porte non fanno mai parte di un elemento.
+- **Simboli e schemi salvati prima** si aprono senza perdite: le frecce fatte di linea più punta diventano da sole una freccia unica, con la stessa geometria. Gli altri elementi ISO inseriti prima restano forme separate, perché il file non dice quali andavano insieme. Nello schema i simboli personalizzati si disegnano come prima.
+
 ## 0.53.0 · 2026-12-06
 
 - **Archivio dei segni base.** Una pagina nuova, da *File* → «Archivio dei segni base ↗» o dall'editor dei simboli grafici, raccoglie per la consultazione i 178 segni elementari della ISO 1219-1, sezione 8 (linee, collegamenti, frecce del flusso, cornici e parti, comandi, regolazioni, altri elementi). Per ciascuno ci sono il disegno, la clausola, il codice di registro, le quote, il significato e l'uso, e il punto di inserimento.
