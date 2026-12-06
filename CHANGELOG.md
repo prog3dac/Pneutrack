@@ -3,6 +3,11 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.53.0 · 2026-12-06
+
+- **Archivio dei segni base.** Una pagina nuova, da *File* → «Archivio dei segni base ↗» o dall'editor dei simboli grafici, raccoglie per la consultazione i 178 segni elementari della ISO 1219-1, sezione 8 (linee, collegamenti, frecce del flusso, cornici e parti, comandi, regolazioni, altri elementi). Per ciascuno ci sono il disegno, la clausola, il codice di registro, le quote, il significato e l'uso, e il punto di inserimento.
+- Si cerca per clausola, codice, nome o uso (anche più parole, es. «molla cilindro»). La pagina funziona anche senza rete. È solo consultazione: schemi, simboli e simulazione non cambiano.
+
 ## 0.52.0 · 2026-12-06
 
 - **Scala del foglio.** Nella finestra *Schema e foglio* si sceglie la scala del disegno rispetto al foglio: 50, 100, 150 o 200 %, oppure un valore libero (da 10 a 1000 %, anche come rapporto 1:2). Simboli, linee, tubi e griglia si rimpiccioliscono o si ingrandiscono rispetto al foglio, e l'aggancio segue la griglia; sigle, numeri delle porte, testi, cornice e cartiglio restano della loro misura. Con 50 % nello stesso foglio entra il doppio di schema per lato.
