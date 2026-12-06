@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.52.0**.
+Aggiornato alla versione **0.53.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -164,6 +164,12 @@ comportamento in simulazione.
   errore sulle porte non si salva. Lo stesso nome sostituisce il simbolo di prima. La scheda *Archivio*
   riapre o toglie i simboli, e con *Esporta archivio…* / *Importa archivio…* li porta su un altro computer
   (all'importazione lo stesso nome sostituisce).
+- **Archivio dei segni base** (in alto, o *File* → «Archivio dei segni base ↗» nell'editor degli schemi) apre
+  in un'altra scheda una pagina di sola consultazione con gli stessi 178 elementi della scheda *Elementi ISO*,
+  divisi per parte della sezione 8. Per ciascuno: disegno, clausola, codice di registro, quote in M, significato
+  e uso, e in grigio il punto di inserimento e le scelte di disegno. La casella in alto cerca per clausola,
+  codice, nome o uso; con più parole mostra i segni che le contengono tutte. Per inserire un segno nel disegno
+  si usa la scheda *Elementi ISO*.
 - *Salva JSON* scarica il disegno per riaprirlo con *Apri…* (si aprono anche i file del prototipo
   dell'editor, con le loro porte). *Esporta SVG* scarica il simbolo in millimetri reali, da usare in
   un CAD o in un documento. Il disegno in corso resta anche nel browser e si ritrova riaprendo la pagina.

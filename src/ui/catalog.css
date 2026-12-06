@@ -23,3 +23,18 @@ body.catalog { overflow: auto; padding: 0 24px 48px; max-width: 1280px; margin: 
 .cat-sigla { margin: 2px 0 4px; font-size: 12px; color: var(--muted); }
 .cat-sigla b { color: var(--text); }
 .cat-also { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
+
+/* Archivio dei segni base (segni-base.html) */
+.seg-search { display: flex; align-items: center; gap: 10px; }
+.seg-search input { flex: 0 1 460px; padding: 6px 8px; font: inherit; }
+.seg-search span { color: var(--muted); font-size: 13px; }
+.seg-intro { margin: 0 0 8px; color: var(--muted); max-width: 900px; }
+.seg-card { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; }
+.seg-card h3 { font-size: 14px; margin: 6px 0 4px; }
+.seg-symbol { display: flex; justify-content: center; align-items: center; height: 120px; padding: 6px;
+  background: var(--sheet); color: var(--ink, #111); border-radius: 4px; }
+.seg-symbol svg { width: 100%; height: 100%; }
+.seg-ref { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
+.seg-ref b { color: var(--text); }
+.seg-meaning { margin: 2px 0 4px; }
+.seg-note { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
