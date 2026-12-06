@@ -512,6 +512,44 @@ for (let i = dxfLines.indexOf("ENTITIES"); i < dxfLines.length - 1; i += 2) {
   if (dxfLines[i] === "20") ys.push(Number(dxfLines[i + 1]));
 }
 assert.ok(Math.min(...xs) >= -0.01 && Math.max(...xs) <= 420.01 && Math.min(...ys) >= -0.01 && Math.max(...ys) <= 297.01);
+// 9d-bis. scala del foglio: 50 % raddoppia il foglio in unità dello schema, i testi restano della stessa misura sulla carta
+const paperW = async () => Number(await page.getAttribute("#sheet .paper", "width"));
+const fontOf = (sel) => page.evaluate((q) => parseFloat(getComputedStyle(document.querySelector(q)).fontSize), sel);
+const w100 = await paperW(), label100 = await fontOf("#labels .label"), title100 = await fontOf("#sheet .tb-title");
+// TEXT: … 40 / altezza / 1 / testo
+const dxfC1 = (txt) => { const l = txt.split("\r\n"), i = l.indexOf("C1"); assert.equal(l[i - 3], "40"); return Number(l[i - 2]); };
+const c1Height100 = dxfC1(dxfText);
+await page.dblclick("#canvas", { position: { x: 40, y: 40 } });
+await page.click(`${D} .scale-presets button[data-scale="0.5"]`);
+await settled();
+assert.equal((await state()).doc.sheet.scale, 0.5);
+assert.ok(Math.abs(await paperW() - 2 * w100) < 1e-6, "a 50 % il foglio contiene il doppio di schema per lato");
+assert.ok(Math.abs(await fontOf("#labels .label") - 2 * label100) < 0.01, "sigle a misura fissa sulla carta");
+assert.ok(Math.abs(await fontOf("#sheet .tb-title") - 2 * title100) < 0.01, "cartiglio a misura fissa sulla carta");
+assert.match(await page.textContent("#sheet"), /A3 orizzontale · 1:2/);
+await okProps();
+const [svgHalf] = await Promise.all([page.waitForEvent("download", { timeout: 30000 }), menuAct("export-svg")]);
+const svgHalfText = Buffer.concat(await (await svgHalf.createReadStream()).toArray()).toString();
+assert.match(svgHalfText, /width="420mm" height="297mm"/, "il foglio esce sempre nella sua misura");
+assert.match(svgHalfText, new RegExp(`viewBox="[-\\d.]+ [-\\d.]+ ${2 * w100} `), "con il doppio di schema dentro");
+const [dxfHalf] = await Promise.all([page.waitForEvent("download", { timeout: 30000 }), menuAct("export-dxf")]);
+const dxfHalfText = Buffer.concat(await (await dxfHalf.createReadStream()).toArray()).toString("latin1");
+assert.ok(Math.abs(dxfC1(dxfHalfText) - c1Height100) < 0.05, "nel DXF la sigla ha la stessa altezza in mm");
+const hx = [], hy = [];
+const hl = dxfHalfText.split("\r\n");
+for (let i = hl.indexOf("ENTITIES"); i < hl.length - 1; i += 2) {
+  if (hl[i] === "10") hx.push(Number(hl[i + 1]));
+  if (hl[i] === "20") hy.push(Number(hl[i + 1]));
+}
+assert.ok(Math.min(...hx) >= -0.01 && Math.max(...hx) <= 420.01 && Math.min(...hy) >= -0.01 && Math.max(...hy) <= 297.01, "DXF dentro l'A3 anche a 50 %");
+// valore libero come rapporto: 1:1 torna a 100 % e la chiave sparisce dal file
+await page.dblclick("#canvas", { position: { x: 40, y: 40 } });
+await page.fill(`${D} input[name="sheet-scale"]`, "1:1");
+await page.press(`${D} input[name="sheet-scale"]`, "Tab");
+await settled();
+assert.equal((await state()).doc.sheet.scale, undefined);
+assert.ok(Math.abs(await paperW() - w100) < 1e-6);
+await okProps();
 // doppio clic sul vuoto: la finestra dello schema e del foglio
 await page.dblclick("#canvas", { position: { x: 40, y: 40 } });
 await page.selectOption(`${D} select[name="sheet-format"]`, "");

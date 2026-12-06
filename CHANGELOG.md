@@ -3,6 +3,12 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.52.0 · 2026-12-06
+
+- **Scala del foglio.** Nella finestra *Schema e foglio* si sceglie la scala del disegno rispetto al foglio: 50, 100, 150 o 200 %, oppure un valore libero (da 10 a 1000 %, anche come rapporto 1:2). Simboli, linee, tubi e griglia si rimpiccioliscono o si ingrandiscono rispetto al foglio, e l'aggancio segue la griglia; sigle, numeri delle porte, testi, cornice e cartiglio restano della loro misura. Con 50 % nello stesso foglio entra il doppio di schema per lato.
+- La scala vale per tutto il foglio (ogni foglio del progetto ha la sua), compare nel cartiglio accanto al formato e viene rispettata da stampa, PDF, SVG e DXF. *Formato adatto al disegno* tiene conto della scala.
+- È solo grafica: la simulazione non cambia. Gli schemi salvati prima si aprono a 100 %, come prima.
+
 ## 0.51.1 · 2026-12-04
 
 - **Editor dei simboli, elemento ISO 8.5.25** (comando diretto da aree contrapposte di diversa grandezza, 2177V1) corretto come nella figura della norma: due **rettangoli chiusi** fuori dalla valvola, appoggiati ai suoi lati e allineati al bordo basso, 1M × 3M a sinistra e 1M × 1,5M a destra. Prima erano due staffe aperte in basso, appese in alto. Ora il punto di inserimento è l'angolo basso sinistro della valvola. I simboli già disegnati non cambiano.

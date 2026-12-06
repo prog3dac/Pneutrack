@@ -43,7 +43,8 @@ import { bomToPdf, sheetSvg, svgsToPdf } from "./pdf";
 import { BOM_HEADERS, billOfMaterials, bomCells, bomCsv } from "../model/bom";
 import { dxfBytes, sheetsToDxf } from "./dxf";
 import {
-  centeredOrigin, drawingArea, FRAME, SHEET_FORMATS, sheetRect, sheetSizeMm, smallestFormat, TITLE_BLOCK, UNITS_PER_MM,
+  centeredOrigin, drawingArea, FRAME, formatScale, parseSheetScale, scaleRatio, SCALE_PRESETS, SHEET_FORMATS, sheetRect,
+  sheetScale, sheetSizeMm, smallestFormat, textFactor, TITLE_BLOCK, unitsPerMm,
   type Orientation, type Rect, type SheetData, type SheetFormat,
 } from "../model/sheet";
 import { exportFile, newProjectId, openStore, type ProjectSummary, type Store } from "./storage";
@@ -226,7 +227,12 @@ function selectionOf(ids: string[], anns: string[] = []): Selection {
 const compPos = (id: string): APt | null => { const l = byId(id) && doc.layout[id]; return l ? [l.x, l.y] : null; };
 /** Ingombri misurati nell'ultimo disegno (il testo si misura solo nel browser). */
 const annMeasured = new Map<string, Box>();
-const annBoxOf = (a: AnnotationData): Box => annMeasured.get(a.id) ?? annBox(a, compPos);
+const annBoxOf = (a: AnnotationData): Box => annMeasured.get(a.id) ?? annBox(a, compPos, textK());
+/**
+ * Fattore dei testi alla scala del foglio (1 / scala): sigle, numeri delle porte, annotazioni e cartiglio
+ * restano della stessa misura sulla carta, mentre simboli, linee e griglia seguono la scala.
+ */
+const textK = () => textFactor(doc.sheet);
 
 /** Linee selezionate (indici dei collegamenti). */
 function selectedLines(): number[] {
@@ -501,6 +507,8 @@ function render() {
   const focused = (document.activeElement as Element | null)?.closest?.("#components [data-component]")
     ?.getAttribute("data-component");
   viewport.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`);
+  // testi e tratti della cornice a misura fissa sulla carta (style.css: calc(… * var(--text-k)))
+  viewport.style.setProperty("--text-k", String(textK()));
   $("#grid-pattern").setAttribute("patternTransform", `translate(${view.x},${view.y}) scale(${view.k})`);
 
   refTargets = referenceTargets(pages);
@@ -741,7 +749,8 @@ function positionSelbar() {
 function compBox(id: string): Rect {
   const c = byId(id)!, l = layoutOf(id), g = geometry(c);
   const [hw, hh] = (l.rot || 0) % 2 ? [g.h / 2, g.w / 2] : [g.w / 2, g.h / 2];
-  return { x: l.x - hw, y: l.y - hh - 22, w: 2 * hw, h: 2 * hh + 22 };
+  const lab = 22 * textK();
+  return { x: l.x - hw, y: l.y - hh - lab, w: 2 * hw, h: 2 * hh + lab };
 }
 
 /** Riquadri tratteggiati dei blocchi, con nome (e descrizione nel suggerimento). */
@@ -813,7 +822,7 @@ function renderAnnotations() {
       if (a.fill && a.fill !== "none") shape.classList.add("ann-fill");
       hit(shape);
       if (a.kind === "rect" && a.title) {
-        const fs = fontUnits(DEFAULT_TEXT_SIZE), pos = a.titlePos ?? "tl";
+        const fs = fontUnits(DEFAULT_TEXT_SIZE, textK()), pos = a.titlePos ?? "tl";
         const right = pos.endsWith("r"), bottom = pos.startsWith("b");
         const t = el("text", { x: right ? a.x + a.w - 8 : a.x + 8, y: bottom ? a.y + a.h - 8 : a.y + fs + 4, class: "ann-text" });
         t.setAttribute("style", `fill:${color};font-size:${fs}px;font-weight:600;text-anchor:${right ? "end" : "start"}`);
@@ -831,7 +840,7 @@ function renderAnnotations() {
       terminal(a.start, pts[1]!, pts[0]!);
       terminal(a.end, pts[pts.length - 2]!, pts[pts.length - 1]!);
     } else {
-      const fs = fontUnits(a.size ?? DEFAULT_TEXT_SIZE);
+      const fs = fontUnits(a.size ?? DEFAULT_TEXT_SIZE, textK());
       const rot = a.rot ?? 0;
       const inner = el("g", rot ? { transform: `rotate(${-90 * rot} ${a.x} ${a.y})` } : {});
       g.append(inner);
@@ -960,7 +969,7 @@ function renderSheet() {
   g.replaceChildren();
   const sheet = currentSheet();
   if (!sheet) return;
-  const u = UNITS_PER_MM;
+  const u = unitsPerMm(sheet);
   const r = sheetRect(sheet);
   g.append(el("rect", { x: r.x, y: r.y, width: r.w, height: r.h, class: "paper" }));
   g.append(el("rect", { x: r.x, y: r.y, width: r.w, height: r.h, class: "paper-grid", fill: "url(#grid-pattern-sheet)" }));
@@ -982,7 +991,8 @@ function renderSheet() {
   } else cells.push([tx, ty, tw, "Titolo", doc.name || "Senza nome"]);
   let y = ty + rows[0]!;
   cells.push([tx, y, w1, "Disegnato da", sheet.author ?? ""], [tx + w1, y, w2, "Data", today()],
-             [tx + w1 + w2, y, w3, "Formato", `${sheet.format} ${sheet.orientation === "portrait" ? "verticale" : "orizzontale"}`]);
+             [tx + w1 + w2, y, w3, "Formato e scala",
+              `${sheet.format} ${sheet.orientation === "portrait" ? "verticale" : "orizzontale"} · ${scaleRatio(sheetScale(sheet))}`]);
   y += rows[1]!;
   cells.push([tx, y, w1, "Numero disegno", sheet.number ?? ""], [tx + w1, y, w2, "Revisione", sheet.revision ?? ""],
              [tx + w1 + w2, y, w3, "Programma", `Pneutrack v${APP_VERSION}`]);
@@ -1000,7 +1010,7 @@ function renderSheet() {
 
 /** Distinta sopra il cartiglio (ISO 7573): intestazione in basso, posizioni crescenti verso l'alto. */
 function renderSheetBom(g: Element, tx: number, ty: number) {
-  const u = UNITS_PER_MM, rh = 6 * u, pad = 1.5 * u, charW = 4.5;
+  const u = unitsPerMm(doc.sheet), rh = 6 * u, pad = 1.5 * u, charW = 4.5 * textK();
   const cols: [number, number][] = [[10, 0], [30, 1], [85, 2], [45, 4], [10, 5]]; // mm, colonna di bomCells
   const fit = (t: string, w: number) => {
     const n = Math.floor((w - 2 * pad) / charW);
@@ -1123,6 +1133,7 @@ function renderSheetFields(panel: HTMLElement) {
     fitView();
   });
   panel.append(field("Orientamento", ori, FIELD_HELP["sheet-orientation"]));
+  panel.append(field("Scala", scaleInput(), FIELD_HELP["sheet-scale"]));
   for (const [key, label] of [["author", "Disegnato da"], ["number", "Numero disegno"], ["revision", "Revisione"]] as const) {
     const inp = document.createElement("input");
     inp.name = `sheet-${key}`; inp.value = doc.sheet[key] ?? "";
@@ -1157,12 +1168,60 @@ function renderSheetFields(panel: HTMLElement) {
   panel.append(actions);
 }
 
+/**
+ * Campo della scala del foglio: valori proposti (50, 100, 150, 200 %) o liberi, in percentuale o come
+ * rapporto (1:2). Cambia solo la misura del disegno sulla carta; il foglio si ricentra sul disegno.
+ */
+function scaleInput(): HTMLElement {
+  const wrap = document.createElement("span");
+  wrap.className = "scale-field";
+  const inp = document.createElement("input");
+  inp.name = "sheet-scale"; inp.inputMode = "decimal"; inp.autocomplete = "off";
+  inp.value = formatScale(sheetScale(doc.sheet));
+  const list = document.createElement("datalist");
+  list.id = "sheet-scale-presets";
+  for (const k of SCALE_PRESETS) { const o = document.createElement("option"); o.value = formatScale(k); list.append(o); }
+  inp.setAttribute("list", list.id);
+  const apply = (k: number) => {
+    if (k === sheetScale(doc.sheet)) { inp.value = formatScale(k); return; }
+    setSheetScale(k);
+  };
+  inp.addEventListener("change", () => {
+    const k = parseSheetScale(inp.value);
+    if (k === null) { toast("Scala non valida: scrivi una percentuale tra 10 e 1000 (per esempio 50 %) o un rapporto come 1:2"); inp.value = formatScale(sheetScale(doc.sheet)); return; }
+    apply(k);
+  });
+  const presets = document.createElement("span");
+  presets.className = "scale-presets";
+  for (const k of SCALE_PRESETS) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = formatScale(k); b.dataset.scale = String(k);
+    if (k === sheetScale(doc.sheet)) b.classList.add("active");
+    b.addEventListener("click", (e) => { e.preventDefault(); apply(k); });
+    presets.append(b);
+  }
+  wrap.append(inp, list, presets);
+  return wrap;
+}
+
+/** Cambia la scala del foglio aperto (1 non si scrive nel file) e ricentra il foglio sul disegno. */
+function setSheetScale(k: number) {
+  if (!doc.sheet) return;
+  mutate(() => {
+    const next: SheetData = { ...doc.sheet! };
+    if (k === 1) delete next.scale; else next.scale = k;
+    next.origin = centeredOrigin(next, contentBox() ?? { x: 0, y: 0, w: 0, h: 0 });
+    doc.sheet = next;
+  });
+  fitView();
+}
+
 /** Il formato più piccolo che contiene il disegno, centrato. */
 function fitSheetToDrawing() {
   const box = contentBox() ?? { x: 0, y: 0, w: 0, h: 0 };
   const orientation = doc.sheet?.orientation ?? (box.h > box.w ? "portrait" : "landscape");
   mutate(() => {
-    const next: SheetData = { ...(doc.sheet ?? {}), format: smallestFormat(box, orientation), orientation };
+    const next: SheetData = { ...(doc.sheet ?? {}), format: smallestFormat(box, orientation, sheetScale(doc.sheet)), orientation };
     next.origin = centeredOrigin(next, box);
     doc.sheet = next;
   });
@@ -3017,7 +3076,7 @@ function addAnnotation(key: string, at: { x: number; y: number }) {
   const a = annFromPreset(key, nextAnnId(doc.annotations), { x: snap(at.x), y: snap(at.y) });
   if (!a) return;
   // più inserimenti nello stesso punto: ognuno scala di 20, per non finire uno sopra l'altro
-  const same = (x: AnnotationData) => { const p = annBox(x, compPos), q = annBox(a, compPos); return p.x === q.x && p.y === q.y; };
+  const same = (x: AnnotationData) => { const p = annBox(x, compPos, textK()), q = annBox(a, compPos, textK()); return p.x === q.x && p.y === q.y; };
   for (let i = 0; i < 20 && doc.annotations?.some(same); i++) moveAnn(a, 2 * GRID, 2 * GRID);
   mutate(() => { (doc.annotations ??= []).push(a); });
   select({ kind: "annotation", id: a.id });
@@ -5830,7 +5889,7 @@ async function exportDxf() {
   const formats: string[] = [];
   const text = sheetsToDxf(list.length, (k, emit) => withPrintView((vp, sheet) => {
     formats.push(sheet.format);
-    emit(vp, sheetRect(sheet));
+    emit(vp, sheetRect(sheet), unitsPerMm(sheet));
   }, list[k]!));
   const name = `${exportBase()}.dxf`;
   try {

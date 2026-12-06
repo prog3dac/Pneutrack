@@ -202,7 +202,14 @@ La chiave facoltativa `sheet` descrive il foglio di disegno (`src/model/sheet.ts
 ```
 
 `format` va da `A4` ad `A0` (ISO 216) più i formati allungati `A4x3` (297 × 630 mm) e `A4x5` (297 × 1050 mm); la cornice sta a 10 mm dal bordo su tutti i lati; `origin` è l'angolo in alto a sinistra in unità dello
-schema, con 3 unità per millimetro di carta. Come `layout`, il foglio non conta per il modello.
+schema, con 3 unità per millimetro di carta alla scala 1. Come `layout`, il foglio non conta per il modello.
+
+`scale` (facoltativo, da 0,1 a 10; assente = 1) è la scala del disegno rispetto al foglio, per esempio
+`"scale": 0.5` per 1:2 (50 %). Le coordinate dello schema non cambiano: cambia solo quante unità stanno in
+un millimetro di carta, `3 / scale`. Simboli, linee e griglia escono quindi `scale` volte la loro misura;
+testi, cornice e cartiglio restano della loro misura in mm. La scala 1 non si scrive, così un file senza
+`scale` è identico a quello delle versioni precedenti e si apre a scala 1. Con più fogli ogni voce di
+`sheets` ha la sua scala dentro il suo `sheet`.
 
 ## Più fogli
 
