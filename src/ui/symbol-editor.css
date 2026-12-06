@@ -11,7 +11,8 @@ body.symbol-editor {
 .se-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 4px; }
 .se-snap { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 13px; }
 .se-msg { color: var(--warning); font-size: 13px; }
-.se-back { margin-left: auto; color: var(--accent); }
+.se-back { margin-left: auto; }
+.se-bar > a { color: var(--accent); }
 .se-tools { grid-area: tools; display: flex; flex-direction: column; gap: 4px; padding: 8px;
   background: var(--panel); border-right: 1px solid var(--border); overflow: auto; }
 .se-tools button { text-align: left; }

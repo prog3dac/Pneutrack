@@ -120,7 +120,7 @@ describe("segni base ISO: un elemento unico", () => {
   });
 });
 
-describe("file salvati prima della 0.53.0", () => {
+describe("file salvati prima della 0.54.0", () => {
   it("linea + punta della vecchia freccia diventano una freccia sola, con la stessa geometria", () => {
     const old = [...legacyArrow([0, 0], [4, 0]), ...legacyArrow([1, 3], [2.5, -1], { hollow: true }), ...legacyArrow([0, 0], [0.884, -0.884], { hl: 0.75, hw: 0.2 })];
     const merged = mergeArrows(old);

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pneutrack · Archivio dei segni base</title>
+  <link rel="manifest" href="%BASE_URL%manifest.webmanifest">
+  <meta name="theme-color" content="#2563eb">
+</head>
+<body class="catalog">
+<header class="cat-header">
+  <h1>Archivio dei segni base</h1>
+  <p>I segni elementari con cui si compongono i simboli pneumatici: le 178 figure della ISO 1219-1:2006, sezione 8. Per ciascuno ci sono il disegno, la clausola,
+    il codice di registro, le quote in M (1M = 2 mm), il significato e l'uso; la nota in grigio dice il punto di inserimento e le scelte di disegno.
+    Sono gli stessi della scheda «Elementi ISO» dell'editor dei simboli, da cui si inseriscono nel disegno.
+    <a href="editor-simboli.html">Editor dei simboli grafici</a> · <a href="./">Torna all'editor</a></p>
+  <p class="seg-search"><input id="seg-q" type="search" placeholder="Cerca: clausola, codice, nome o uso (es. molla, 2172V1, pilotaggio)" aria-label="Cerca un segno"> <span id="seg-count" role="status"></span></p>
+</header>
+<main id="seg-list"></main>
+<script type="module" src="/src/segni-main.ts"></script>
+</body>
+</html>

@@ -481,7 +481,7 @@ export function loadDoc(data: unknown): SymbolDoc {
 }
 
 /**
- * Compatibilità con i file salvati prima della versione 0.53.0: la freccia era una linea seguita da un
+ * Compatibilità con i file salvati prima della versione 0.54.0: la freccia era una linea seguita da un
  * triangolo (la punta). Le coppie linea + punta disegnate così, una dopo l'altra, diventano una freccia sola,
  * con la stessa geometria (entro 0,005M). Le altre forme restano come sono.
  */
