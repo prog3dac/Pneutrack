@@ -3,6 +3,13 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.53.0 · 2026-12-06
+
+- **Editor dei simboli: ogni segno base è un oggetto unico.** La freccia (strumento `A` ed elementi ISO) è ora una forma sola: si seleziona, sposta, ruota, specchia, duplica ed elimina tutta insieme. In *Proprietà* si cambiano coda, punta, lunghezza, altezza della punta, punta piena o vuota e doppia punta. Le frecce nei due versi (8.3.3, 8.3.4, 8.3.16) sono una freccia con doppia punta.
+- Gli elementi ISO fatti di più forme (per esempio rotazioni, coppia, molle, contatti, silenziatore) diventano un **elemento unico**: un clic su una parte lo seleziona tutto, e la selezione a riquadro lo prende solo se è dentro per intero. Non si scompongono: per cambiarne una parte si elimina e si ridisegna.
+- Linee, rettangoli, cerchi, archi, triangoli e testi disegnati a mano restano forme separate, come prima. Le porte non fanno mai parte di un elemento.
+- **Simboli e schemi salvati prima** si aprono senza perdite: le frecce fatte di linea più punta diventano da sole una freccia unica, con la stessa geometria. Gli altri elementi ISO inseriti prima restano forme separate, perché il file non dice quali andavano insieme. Nello schema i simboli personalizzati si disegnano come prima.
+
 ## 0.52.0 · 2026-12-06
 
 - **Scala del foglio.** Nella finestra *Schema e foglio* si sceglie la scala del disegno rispetto al foglio: 50, 100, 150 o 200 %, oppure un valore libero (da 10 a 1000 %, anche come rapporto 1:2). Simboli, linee, tubi e griglia si rimpiccioliscono o si ingrandiscono rispetto al foglio, e l'aggancio segue la griglia; sigle, numeri delle porte, testi, cornice e cartiglio restano della loro misura. Con 50 % nello stesso foglio entra il doppio di schema per lato.

@@ -100,6 +100,47 @@ const lines = (await items()).filter((i) => i.t === "line");
 assert.equal(lines.length, lines0 + 1, "linea chiusa col doppio clic");
 assert.equal(lines.at(-1).pts.length, 3, "tre punti");
 
+// freccia: un solo oggetto, con lunghezza e punta nelle Proprietà
+await page.click('#se-tools [data-t="arrow"]');
+const nArr = (await items()).length;
+await page.mouse.move(...at(-200, -150));
+await page.mouse.down();
+await page.mouse.move(...at(-96, -150), { steps: 4 });
+await page.mouse.up();
+let all = await items();
+assert.equal(all.length, nArr + 1, "la freccia è una forma sola");
+assert.equal(all.at(-1).t, "arrow");
+await page.click('#se-tools [data-t="select"]');
+await page.click('#se-tabs [data-p="se-prop"]');
+await page.fill('#se-prop [data-k="len"]', "6");
+await page.dispatchEvent('#se-prop [data-k="len"]', "change");
+const arr = (await items()).find((i) => i.t === "arrow");
+assert.equal(Math.hypot(arr.b[0] - arr.a[0], arr.b[1] - arr.a[1]), 6, "lunghezza cambiata dal campo");
+
+// segno base ISO con più forme: un clic lo seleziona tutto, si sposta ed elimina tutto insieme
+await page.click('#se-tabs [data-p="se-lib"]');
+await page.fill("#se-q", "F024V1");
+await page.click("#se-list .se-el");
+await page.mouse.click(...at(150, -150));
+await page.fill("#se-q", "");
+all = await items();
+const unit = all.slice(-3);
+assert.ok(unit.every((i) => i.g && i.g === unit[0].g), "coppia 8.3.21 = un elemento unico");
+await page.keyboard.press("Escape");
+const axis = await page.locator(`#se-cv [data-id="${unit[0].id}"]`).boundingBox();
+await page.mouse.click(axis.x + axis.width / 2, axis.y + axis.height / 2);
+await page.click('#se-tabs [data-p="se-prop"]');
+assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#se-cv g.sel")].map((g) => Number(g.dataset.id)).sort((a, b) => a - b)),
+  unit.map((i) => i.id).sort((a, b) => a - b), "clic su una parte seleziona tutto l'elemento");
+assert.match(await page.textContent("#se-prop"), /Elemento unico \(3 forme\)/);
+await page.keyboard.press("ArrowRight");
+const movedUnit = (await items()).filter((i) => i.g === unit[0].g);
+assert.equal(movedUnit.length, 3);
+assert.equal(movedUnit[0].pts[0][0], unit[0].pts[0][0] + 0.5, "si sposta tutto insieme");
+assert.equal(movedUnit[1].a[0], unit[1].a[0] + 0.5);
+await page.keyboard.press("Delete");
+assert.equal((await items()).filter((i) => i.g === unit[0].g).length, 0, "si elimina tutto insieme");
+
 // salvataggio JSON e SVG, poi riapertura del JSON
 const n = (await items()).length;
 const [json] = await Promise.all([page.waitForEvent("download"), page.click("#se-save")]);
