@@ -3,6 +3,24 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.55.0 · 2026-12-09
+
+- **Editor dei simboli: rotazione di 45°.** In *Proprietà* c'è il pulsante «Ruota 45°» accanto a «Ruota 90°»: gira la selezione in senso orario attorno al suo centro. Un rettangolo ruotato di 45° diventa un poligono con la stessa campitura e lo stesso tratteggio; cerchi e testi si spostano senza cambiare forma; una porta prende il lato più vicino.
+- **Segni base ISO 1219-1 riverificati sulle figure della norma**, uno per uno. Corretti quelli dove erano state prese per disegno le linee di quota o mancava una parte:
+  - 8.4.32 pinza, presa dall'esterno (F009V1): le griffe sono rettangoli 3M × 1M chiusi, con la tacca a V sulla faccia interna (prima solo le facce interne).
+  - 8.4.44 otturatore di cartuccia a sede attiva (F014V1): coperchio rettangolare chiuso 6M × 1M (prima due alette aperte di 0,75M).
+  - 8.4.46 coperchio di comando senza attacchi (F016V1): lato basso aperto per 4M a 14M dal bordo sinistro (prima rettangolo chiuso).
+  - 8.4.55 limitatore meccanico di corsa (F020V1): barra di 2,5M con lo stelo, senza pareti laterali (le pareti erano linee di quota).
+  - 8.4.60 molla per inserti (2002V2): zig-zag da bordo a bordo in 9 tratti, come nella figura.
+  - 8.5.7 blocco del fermo (F041V1): solo il trattino di 1M, 0,5M sopra il collegamento (prima con una linea di 3M che era di quota).
+  - 8.5.8 posizione non bloccabile (658V1): solo il trattino di 0,5M che scende dalla linea del collegamento.
+  - 8.5.15 chiave (687V1): profilo a toppa chiuso, testa Ø 1M e gambo a cuneo di 20° largo 0,75M in basso (prima gambo a lati paralleli, aperto).
+  - 8.5.17 pedale (689V1) e 8.5.18 pedale a bilanciere (690V1): pedana di 2M inclinata di 75° con piede di 0,5M in basso (il pedale) o ai due estremi (il bilanciere); prima una piastra spessa 2M, fatta in realtà di linee di quota, uguale per i due.
+  - 8.5.19 dispositivo che limita l'accesso (692V1): le linee interne si fermano alla barra; prima correvano per tutta la lunghezza dei rebbi.
+  - 8.5.23 molla (2002V1): punte con la stessa pendenza, il primo e l'ultimo tratto partono dall'asse.
+  - 8.7.27 separatore con scarico manuale (F064V1) e 8.7.28 separatore (F074V1): triangoli con i lati a 45° che riempiono l'angolo basso del filtro, 2M × 1M e 5M × 2,5M (prima equilateri, più stretti).
+- I simboli e gli schemi già disegnati non cambiano: le correzioni valgono per gli elementi inseriti da ora in poi.
+
 ## 0.54.1 · 2026-12-09
 
 - **Editor dei simboli, elemento ISO 8.5.25** (comando diretto da aree contrapposte, 2177V1): i due rettangoli tornano **forme separate**, così la loro posizione si cambia uno per uno (trascinando o con le quote in *Proprietà*) per adattarla alla larghezza della valvola. Gli altri elementi ISO restano oggetti unici. Anche gli 8.5.25 già inseriti con la 0.54.0 si riaprono con i due rettangoli separati, senza cambiare le quote.

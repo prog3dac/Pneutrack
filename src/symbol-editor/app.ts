@@ -5,7 +5,7 @@
  */
 import {
   type Item, type Motion, type PortItem, type Pt, type SymbolDoc, type TextItem, MOTION_LABEL, PORT_DIR_LABEL, defaultStep, motionOffset, PORT_KIND_LABEL, PORT_NAMES, R2, nearestSide, port, TEXT_SIZE, addItems, arc, arcPts, bbox, bboxAll,
-  checks, circle, emptyDoc, esc, line, loadDoc, mapItem, poly, rect, saveDoc, shapeSvg, svgString, text, thumbSvg,
+  checks, circle, emptyDoc, esc, line, loadDoc, mapItem, poly, rect, rotateItem, saveDoc, shapeSvg, svgString, text, thumbSvg,
   translate, triPts, unwrap, arrow, arrowLength, regroup, setArrowField, wholeGroups, withGroups,
 } from "./model";
 import { ISO_ELEMENTS, ISO_SECTIONS, type IsoElement, buildElement } from "./iso-elements";
@@ -307,14 +307,12 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     insert(regroup(selected().map((i) => translate(i, 1, 1)), doc.items));
     refresh();
   }
-  function xform(kind: "h" | "v" | "r") {
+  function xform(kind: "h" | "v" | "r" | "r45") {
     if (!sel.size) return;
     pushH();
     const b = bboxAll(selected()), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
-    const f = kind === "h" ? (x: number, y: number): Pt => [2 * cx - x, y]
-      : kind === "v" ? (x: number, y: number): Pt => [x, 2 * cy - y]
-      : (x: number, y: number): Pt => [cx - (y - cy), cy + (x - cx)];
-    replaceSelected((i) => mapItem(i, f));
+    if (kind === "r" || kind === "r45") replaceSelected((i) => rotateItem(i, kind === "r" ? 90 : 45, cx, cy));
+    else replaceSelected((i) => mapItem(i, kind === "h" ? (x: number, y: number): Pt => [2 * cx - x, y] : (x: number, y: number): Pt => [x, 2 * cy - y]));
     refresh();
   }
 
@@ -337,7 +335,7 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
       const gs = new Set(shapes.map((i) => i.g ?? 0));
       const oneUnit = shapes.length > 1 && gs.size === 1 && !gs.has(0) && its.length === shapes.length;
       const title = oneUnit ? `Elemento unico (${shapes.length} forme)` : `${its.length} selezionat${its.length > 1 ? "e" : "a"}`;
-      h += `<div class="se-box"><b>${title}</b><div class="se-actions"><button data-x="h">Specchia ↔</button> <button data-x="v">Specchia ↕</button> <button data-x="r">Ruota 90°</button> <button data-x="d">Duplica</button> <button data-x="x" class="danger">Elimina</button></div>${mvSel}</div>`;
+      h += `<div class="se-box"><b>${title}</b><div class="se-actions"><button data-x="h">Specchia ↔</button> <button data-x="v">Specchia ↕</button> <button data-x="r">Ruota 90°</button> <button data-x="r45">Ruota 45°</button> <button data-x="d">Duplica</button> <button data-x="x" class="danger">Elimina</button></div>${mvSel}</div>`;
       if (its.length === 1) {
         const i = its[0]!, rec = i as unknown as Record<string, unknown>;
         const f = (k: string, l: string, t = "number", st = 0.25) =>
@@ -376,7 +374,7 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     $<HTMLInputElement>("#se-diso").onchange = (e) => { pushH(); doc.meta.iso = (e.target as HTMLInputElement).value; };
     p.querySelectorAll<HTMLButtonElement>("[data-x]").forEach((b) => (b.onclick = () => {
       const x = b.dataset.x;
-      if (x === "h" || x === "v" || x === "r") xform(x); else if (x === "d") dup(); else delSel();
+      if (x === "h" || x === "v" || x === "r" || x === "r45") xform(x); else if (x === "d") dup(); else delSel();
     }));
     if (its.length === 1) {
       const id = its[0]!.id;
