@@ -6,12 +6,13 @@
 import {
   type Item, type Motion, type PortItem, type Pt, type SymbolDoc, type TextItem, MOTION_LABEL, PORT_DIR_LABEL, defaultStep, motionOffset, PORT_KIND_LABEL, PORT_NAMES, R2, nearestSide, port, TEXT_SIZE, addItems, arc, arcPts, bbox, bboxAll,
   checks, circle, emptyDoc, esc, line, loadDoc, mapItem, poly, rect, saveDoc, shapeSvg, svgString, text, thumbSvg,
-  translate, triPts, unwrap, arrow, arrowLength, regroup, setArrowField, wholeGroups, withGroups,
+  translate, triPts, unwrap, arrow, arrowLength, regroup, setArrowField, wholeGroups, withGroups, rotateItems,
 } from "./model";
 import { ISO_ELEMENTS, ISO_SECTIONS, type IsoElement, buildElement } from "./iso-elements";
 import { type SavedSymbol, SYMBOL_LIBRARY_KEY, libraryFile, mergeLibrary, parseLibrary, readLibrary, upsertSymbol, writeLibrary } from "./library";
 
 export const STORAGE_KEY = "pneutrack-editor-simboli";
+const R45_PORTS = "Le porte non si ruotano di 45°: stanno sui nodi della griglia ed escono in orizzontale o in verticale. Togli le porte dalla selezione.";
 
 type Tool = "select" | "pan" | "line" | "rect" | "circle" | "arc" | "tri" | "arrow" | "text" | "port" | "place";
 type Draft =
@@ -318,6 +319,15 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     refresh();
   }
 
+  /** ruota la selezione di 45° in senso orario; le porte non si ruotano di 45° (stanno sulla griglia, escono in orizzontale o verticale) */
+  function rot45() {
+    if (!sel.size || selected().some((i) => i.t === "port")) return;
+    pushH();
+    const rot = new Map(rotateItems(selected(), 45).map((i) => [i.id, i]));
+    replaceSelected((i) => rot.get(i.id) ?? i);
+    refresh();
+  }
+
   /* ===== Pannelli ===== */
   function refresh() { panels(); draw(); }
   function panels() { propPanel(); chkPanel(); }
@@ -336,8 +346,9 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
         `</select></div>` : "";
       const gs = new Set(shapes.map((i) => i.g ?? 0));
       const oneUnit = shapes.length > 1 && gs.size === 1 && !gs.has(0) && its.length === shapes.length;
+      const hasPort = its.some((i) => i.t === "port");
       const title = oneUnit ? `Elemento unico (${shapes.length} forme)` : `${its.length} selezionat${its.length > 1 ? "e" : "a"}`;
-      h += `<div class="se-box"><b>${title}</b><div class="se-actions"><button data-x="h">Specchia ↔</button> <button data-x="v">Specchia ↕</button> <button data-x="r">Ruota 90°</button> <button data-x="d">Duplica</button> <button data-x="x" class="danger">Elimina</button></div>${mvSel}</div>`;
+      h += `<div class="se-box"><b>${title}</b><div class="se-actions"><button data-x="h">Specchia ↔</button> <button data-x="v">Specchia ↕</button> <button data-x="r">Ruota 90°</button> <button data-x="r45"${hasPort ? ` disabled title="${R45_PORTS}"` : ` title="Ruota di 45° in senso orario"`}>Ruota 45°</button> <button data-x="d">Duplica</button> <button data-x="x" class="danger">Elimina</button></div>${mvSel}</div>`;
       if (its.length === 1) {
         const i = its[0]!, rec = i as unknown as Record<string, unknown>;
         const f = (k: string, l: string, t = "number", st = 0.25) =>
@@ -376,7 +387,7 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     $<HTMLInputElement>("#se-diso").onchange = (e) => { pushH(); doc.meta.iso = (e.target as HTMLInputElement).value; };
     p.querySelectorAll<HTMLButtonElement>("[data-x]").forEach((b) => (b.onclick = () => {
       const x = b.dataset.x;
-      if (x === "h" || x === "v" || x === "r") xform(x); else if (x === "d") dup(); else delSel();
+      if (x === "h" || x === "v" || x === "r") xform(x); else if (x === "r45") rot45(); else if (x === "d") dup(); else delSel();
     }));
     if (its.length === 1) {
       const id = its[0]!.id;

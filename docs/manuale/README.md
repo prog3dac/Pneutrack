@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.54.0**.
+Aggiornato alla versione **0.55.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -160,8 +160,16 @@ comportamento in simulazione.
   cambiarne una parte lo si elimina e si ridisegna con gli strumenti. Le forme disegnate a mano restano
   separate. Nei disegni salvati prima della versione 0.54.0 le frecce fatte di linea più punta diventano da
   sole una freccia unica; gli altri elementi inseriti allora restano forme separate.
-- **Proprietà** cambia quote, tratteggio e riempimento della forma selezionata, e specchia, ruota di 90°,
-  duplica (`Ctrl+D`) o elimina (`Canc`). **Controlli** segnala le quote fuori dalla griglia di 0,125M e i
+- **Proprietà** cambia quote, tratteggio e riempimento della forma selezionata, e specchia, ruota di 90° o
+  di 45°, duplica (`Ctrl+D`) o elimina (`Canc`).
+- **Ruota 45°** gira la selezione di 45° in senso orario attorno al centro del suo ingombro, che resta fermo:
+  due clic fanno 90°, otto riportano il disegno com'era (entro 0,005M per gli archi già spezzati). Un
+  rettangolo ruotato diventa un **poligono** con lo stesso contorno (gli angoli arrotondati diventano tratti)
+  e resta poligono anche se lo si riporta dritto: per tenerlo rettangolo si usa *Ruota 90°*. Archi e cerchi
+  restano archi e cerchi; i testi restano orizzontali e si sposta il loro centro. Le quote ruotate non sono
+  più sulla griglia (per esempio 1,414M): *Controlli* lo segnala, ed è normale. Con una **porta** nella
+  selezione il pulsante è spento, perché le porte stanno sui nodi di 1M ed escono solo in orizzontale o in
+  verticale: si ruota il disegno e poi si rimettono le porte. **Controlli** segnala le quote fuori dalla griglia di 0,125M e i
   testi di altezza diversa da 2,5 mm: aiuta, ma non sostituisce la verifica sulla norma.
 - **Porte** (`P`): un clic sul foglio mette una porta sul nodo di 1M più vicino. È il punto da cui partono le
   linee dello schema. Il numero (ISO 5599: 1, 2, 3, 4, 5, 10, 12, 14, 81, 82, 84; per gli attuatori A, B, L)

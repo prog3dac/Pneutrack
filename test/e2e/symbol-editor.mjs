@@ -138,6 +138,22 @@ const movedUnit = (await items()).filter((i) => i.g === unit[0].g);
 assert.equal(movedUnit.length, 3);
 assert.equal(movedUnit[0].pts[0][0], unit[0].pts[0][0] + 0.5, "si sposta tutto insieme");
 assert.equal(movedUnit[1].a[0], unit[1].a[0] + 0.5);
+// rotazione di 45°: l'elemento ruota tutto insieme e resta unico; otto volte torna com'era; Ctrl+Z annulla
+const r45 = () => page.click('#se-prop [data-x="r45"]');
+await r45();
+const rotUnit = (await items()).filter((i) => i.g === unit[0].g);
+assert.equal(rotUnit.length, 3, "ruotato, resta un elemento unico");
+assert.notDeepEqual(rotUnit[1].a, movedUnit[1].a, "la freccia ruota");
+const dir0 = [movedUnit[1].b[0] - movedUnit[1].a[0], movedUnit[1].b[1] - movedUnit[1].a[1]];
+const dir1 = [rotUnit[1].b[0] - rotUnit[1].a[0], rotUnit[1].b[1] - rotUnit[1].a[1]];
+const ang = (v) => Math.atan2(v[1], v[0]) * 180 / Math.PI;
+assert.ok(Math.abs(((ang(dir1) - ang(dir0) + 540) % 360) - 180 - 45) < 0.5, "45° in senso orario");
+for (let k = 0; k < 7; k++) await r45();
+const back = (await items()).filter((i) => i.g === unit[0].g);
+assert.ok(Math.abs(back[1].a[0] - movedUnit[1].a[0]) < 0.01 && Math.abs(back[1].b[1] - movedUnit[1].b[1]) < 0.01, "otto rotazioni: torna com'era");
+for (let k = 0; k < 8; k++) await page.keyboard.press("Control+z");
+assert.deepEqual((await items()).filter((i) => i.g === unit[0].g), movedUnit, "Ctrl+Z annulla le rotazioni");
+await page.mouse.click(axis.x + axis.width / 2 + 13, axis.y + axis.height / 2);
 await page.keyboard.press("Delete");
 assert.equal((await items()).filter((i) => i.g === unit[0].g).length, 0, "si elimina tutto insieme");
 
@@ -181,6 +197,7 @@ await page.mouse.click(...S(0, -3));
 let ports = (await items()).filter((i) => i.t === "port");
 assert.deepEqual(ports.map((p) => [p.name, p.x, p.y, p.dir, p.kind]), [["1", 0, 3, "down", "supply"], ["2", 0, -3, "up", "work"]]);
 assert.equal(await page.locator("#se-cv g.port text").allTextContents().then((t) => t.join(",")), "1,2", "numeri delle porte sul foglio");
+assert.ok(await page.locator('#se-prop [data-x="r45"]').isDisabled(), "le porte non si ruotano di 45°");
 // numero doppio: errore nei controlli e il simbolo non si salva
 await page.selectOption('#se-prop select[data-k="name"]', "1");
 await page.click('#se-tabs [data-p="se-chk"]');

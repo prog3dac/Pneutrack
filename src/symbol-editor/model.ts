@@ -249,8 +249,10 @@ export function bbox(it: Item): BBox {
     }
     case "rect": return [it.x, it.y, it.x + it.w, it.y + it.h];
     case "circle": return [it.x - it.r, it.y - it.r, it.x + it.r, it.y + it.r];
-    case "arc": {
-      const p = arcPts(it.x, it.y, it.r, it.a0, it.a1, 24), xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
+    case "arc": { // esatto: gli estremi più i punti a 0°, 90°, 180°, 270° che stanno sull'arco
+      const lo = Math.min(it.a0, it.a1), hi = Math.max(it.a0, it.a1), p = [...arcPts(it.x, it.y, it.r, lo, hi, 1)];
+      for (let k = Math.ceil(lo / 90) * 90; k <= hi && hi - lo < 360 + 90; k += 90) p.push([it.x + it.r * Math.cos(k * Math.PI / 180), it.y + it.r * Math.sin(k * Math.PI / 180)]);
+      const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
       return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
     }
     case "arrow": return bboxAll(arrowParts(it));
@@ -297,6 +299,78 @@ export function mapItem(it: Item, f: (x: number, y: number) => Pt): Item {
 }
 
 export const translate = (it: Item, dx: number, dy: number): Item => mapItem(it, (x, y) => [x + dx, y + dy]);
+
+/** porta sulla griglia di 0,125M i valori che ne distano meno di 0,002M (toglie l'errore di arrotondamento delle rotazioni) */
+const snap8 = (v: number): number => { const g = Math.round(v * 8) / 8; return (Math.abs(v - g) < 0.002 ? g : R2(v)) + 0; };
+const snapPt = (p: readonly number[]): Pt => [snap8(p[0] ?? 0), snap8(p[1] ?? 0)];
+const extraOf = (it: Item) => ({ ...("mv" in it && it.mv ? { mv: it.mv } : {}), ...(it.g ? { g: it.g } : {}) });
+
+/** contorno di un rettangolo come elenco di punti (con gli angoli arrotondati se rx > 0) */
+export function rectPts(it: RectItem): Pt[] {
+  const { x, y, w, h } = it, r = Math.max(0, Math.min(it.rx, w / 2, h / 2));
+  if (!r) return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+  const c = (cx: number, cy: number, a0: number) => arcPts(cx, cy, r, a0, a0 + 90, 6);
+  return [...c(x + w - r, y + r, -90), ...c(x + w - r, y + h - r, 0), ...c(x + r, y + h - r, 90), ...c(x + r, y + r, 180)];
+}
+
+/**
+ * Ruota una forma di `deg` gradi attorno a (cx; cy); angoli positivi in senso orario (y verso il basso),
+ * come «Ruota 90°». Per gli angoli che non sono multipli di 90°:
+ * - un rettangolo diventa un poligono (con gli angoli arrotondati approssimati da 6 tratti per angolo) e resta
+ *   poligono anche se lo si riporta dritto: le sue quote si vedono come punti;
+ * - archi e cerchi restano archi e cerchi (si spostano il centro e gli angoli);
+ * - i testi restano orizzontali, leggibili: si sposta il loro centro;
+ * - una porta prende il lato più vicino alla direzione ruotata (le porte vanno solo in su, giù, destra, sinistra).
+ * Le quote si arrotondano al millesimo di M; quelle a meno di 0,002M dalla griglia di 0,125M vi tornano.
+ */
+export function rotateItem(it: Item, deg: number, cx: number, cy: number, shift: Pt = [0, 0], exact = false): Item {
+  const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  const sn = exact ? (v: number) => v : snap8;
+  const f = (x: number, y: number): Pt => {
+    const q: Pt = [cx + shift[0] + (x - cx) * c - (y - cy) * s, cy + shift[1] + (x - cx) * s + (y - cy) * c];
+    return exact ? q : snapPt(q);
+  };
+  const right = Math.abs(Math.sin(2 * a)) < 1e-9; // multiplo di 90°
+  switch (it.t) {
+    case "arrow": return { ...it, a: f(it.a[0], it.a[1]), b: f(it.b[0], it.b[1]) };
+    case "rect": {
+      if (right) {
+        const p = f(it.x, it.y), q = f(it.x + it.w, it.y + it.h);
+        return { ...it, x: Math.min(p[0], q[0]), y: Math.min(p[1], q[1]), w: sn(Math.abs(p[0] - q[0])), h: sn(Math.abs(p[1] - q[1])) };
+      }
+      return { t: "poly", id: it.id, fill: it.fill, dash: it.dash, ...extraOf(it), pts: rectPts(it).map((p) => f(p[0], p[1])) };
+    }
+    case "line": case "poly": return { ...it, pts: it.pts.map((p) => f(p[0], p[1])) };
+    case "arc": {
+      const p = f(it.x, it.y);
+      const k = 360 * Math.floor((it.a0 + deg) / 360); // a0 resta tra 0° e 360°
+      return { ...it, x: p[0], y: p[1], a0: sn(it.a0 + deg - k), a1: sn(it.a1 + deg - k) };
+    }
+    case "circle": { const p = f(it.x, it.y); return { ...it, x: p[0], y: p[1] }; }
+    case "text": {
+      const w = textWidth(it), p = f(it.x + w / 2, it.y - it.size / 2);
+      return { ...it, x: sn(p[0] - w / 2), y: sn(p[1] + it.size / 2) };
+    }
+    case "port": {
+      const p = f(it.x, it.y), v = dirVec(it.dir);
+      return { ...it, x: p[0], y: p[1], dir: dirOf([v[0] * c - v[1] * s, v[0] * s + v[1] * c]) };
+    }
+  }
+}
+
+/**
+ * Ruota un gruppo di forme di `deg` gradi (orario) attorno al centro del loro ingombro, poi le riporta con il
+ * centro dell'ingombro dove era: così la selezione resta al suo posto, e otto rotazioni di 45° (o due di 45° e
+ * una di −90°) riportano il disegno com'era.
+ */
+export function rotateItems(items: readonly Item[], deg: number): Item[] {
+  if (!items.length) return [];
+  const b = bboxAll(items), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+  // prima senza arrotondare, per trovare lo spostamento che riporta il centro dell'ingombro al suo posto
+  const n = bboxAll(items.map((i) => rotateItem(i, deg, cx, cy, [0, 0], true)));
+  const d: Pt = [cx - (n[0] + n[2]) / 2, cy - (n[1] + n[3]) / 2];
+  return items.map((i) => rotateItem(i, deg, cx, cy, d));
+}
 
 /** aggiunge forme al disegno con id nuovi; restituisce gli id */
 export function addItems(doc: SymbolDoc, items: readonly Item[]): number[] {

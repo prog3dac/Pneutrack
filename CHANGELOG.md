@@ -3,6 +3,12 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.55.0 · 2026-12-09
+
+- **Editor dei simboli: rotazione di 45°.** In *Proprietà* c'è il pulsante *Ruota 45°*: gira la selezione (anche un elemento ISO intero) di 45° in senso orario attorno al centro del suo ingombro, che resta fermo. Due clic equivalgono a *Ruota 90°*, otto riportano il disegno com'era.
+- Un rettangolo ruotato di 45° diventa un poligono con lo stesso contorno (gli angoli arrotondati diventano tratti); archi e cerchi restano archi e cerchi; i testi restano orizzontali. Le porte non si ruotano di 45°: con una porta selezionata il pulsante è spento.
+- L'ingombro degli archi ora è esatto (prima era stimato su 24 punti): cambia di poco (meno dell'1 % del raggio) la selezione e i margini dell'SVG esportato con archi. I simboli e gli schemi salvati prima si aprono come prima: il formato del file non cambia.
+
 ## 0.54.0 · 2026-12-06
 
 - **Editor dei simboli: ogni segno base è un oggetto unico.** La freccia (strumento `A` ed elementi ISO) è ora una forma sola: si seleziona, sposta, ruota, specchia, duplica ed elimina tutta insieme. In *Proprietà* si cambiano coda, punta, lunghezza, altezza della punta, punta piena o vuota e doppia punta. Le frecce nei due versi (8.3.3, 8.3.4, 8.3.16) sono una freccia con doppia punta.
