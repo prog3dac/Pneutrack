@@ -1,6 +1,6 @@
 // Segni base ISO 1219-1 sez. 8 riverificati sulle figure della norma (0.55.0) e rotazione di 45° nell'editor dei simboli.
 import { describe, expect, it } from "vitest";
-import { type Item, type Pt, bboxAll, circle, line, port, rect, rotateItem, text } from "../src/symbol-editor/model";
+import { type Item, type Pt, bboxAll, circle, line, lineLength, port, rect, rotateItem, setLineField, text } from "../src/symbol-editor/model";
 import { ISO_ELEMENTS, buildElement } from "../src/symbol-editor/iso-elements";
 
 const el = (cl: string, id: string) => {
@@ -95,5 +95,38 @@ describe("rotazione di 45°", () => {
     let l: Item = line([[1, 0], [3, 1]]);
     for (let k = 0; k < 8; k++) l = rotateItem(l, 45, 0, 0);
     expect(ptsOf(l).map((q) => q.map((v) => Math.round(v * 100) / 100 + 0))).toEqual([[1, 0], [3, 1]]);
+  });
+});
+
+describe("lunghezza delle linee (8.1.1, 8.1.2, 8.1.3)", () => {
+  const ln = (cl: string) => {
+    const it = buildElement(ISO_ELEMENTS.find((x) => x.cl === cl)!)[0]!;
+    if (it.t !== "line") throw new Error(cl);
+    return it;
+  };
+  it("la lunghezza sposta la fine lungo la linea; tratteggio e inizio restano", () => {
+    for (const cl of ["8.1.1", "8.1.2", "8.1.3"]) {
+      const l = ln(cl), m = setLineField(l, "len", 12);
+      expect(lineLength(m), cl).toBe(12);
+      expect(m.pts[0]).toEqual(l.pts[0]);
+      expect(m.pts[1]).toEqual([12, 0]);
+      expect(m.dash).toEqual(l.dash);
+    }
+  });
+  it("estremi modificabili; lunghezze non valide ignorate", () => {
+    const l = line([[0, 0], [3, 4]]);
+    expect(lineLength(l)).toBe(5);
+    expect(setLineField(l, "len", 10).pts[1]).toEqual([6, 8]);
+    expect(setLineField(l, "bx", 0).pts[1]).toEqual([0, 4]);
+    expect(setLineField(l, "ay", -1).pts[0]).toEqual([0, -1]);
+    expect(setLineField(l, "len", 0)).toBe(l);
+    expect(setLineField(l, "len", Number.NaN)).toBe(l);
+  });
+  it("su una polilinea cambia solo l'ultimo tratto", () => {
+    const p = line([[0, 0], [2, 0], [2, 2]]), m = setLineField(p, "len", 7);
+    expect(lineLength(m)).toBe(7);
+    expect(m.pts.slice(0, 2)).toEqual([[0, 0], [2, 0]]);
+    expect(m.pts[2]).toEqual([2, 5]);
+    expect(setLineField(p, "len", 2)).toBe(p); // l'ultimo tratto si annullerebbe
   });
 });

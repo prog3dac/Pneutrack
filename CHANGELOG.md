@@ -3,6 +3,10 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.56.0 · 2026-12-09
+
+- **Editor dei simboli: lunghezza delle linee.** Selezionando una linea, in *Proprietà* ci sono inizio, fine e **lunghezza (M)**. Cambiando la lunghezza l'inizio e la direzione restano e si sposta la fine; il tratteggio non cambia. Vale per le linee ISO 8.1.1 (continua), 8.1.2 (tratteggiata) e 8.1.3 (tratto-punto) e per tutte le linee disegnate. Su una linea a più punti la lunghezza è quella totale e cambia l'ultimo tratto.
+
 ## 0.55.0 · 2026-12-09
 
 - **Editor dei simboli: rotazione di 45°.** In *Proprietà* c'è il pulsante «Ruota 45°» accanto a «Ruota 90°»: gira la selezione in senso orario attorno al suo centro. Un rettangolo ruotato di 45° diventa un poligono con la stessa campitura e lo stesso tratteggio; cerchi e testi si spostano senza cambiare forma; una porta prende il lato più vicino.

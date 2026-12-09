@@ -6,7 +6,7 @@
 import {
   type Item, type Motion, type PortItem, type Pt, type SymbolDoc, type TextItem, MOTION_LABEL, PORT_DIR_LABEL, defaultStep, motionOffset, PORT_KIND_LABEL, PORT_NAMES, R2, nearestSide, port, TEXT_SIZE, addItems, arc, arcPts, bbox, bboxAll,
   checks, circle, emptyDoc, esc, line, loadDoc, mapItem, poly, rect, rotateItem, saveDoc, shapeSvg, svgString, text, thumbSvg,
-  translate, triPts, unwrap, arrow, arrowLength, regroup, setArrowField, wholeGroups, withGroups,
+  translate, triPts, unwrap, arrow, arrowLength, lineLength, regroup, setArrowField, setLineField, wholeGroups, withGroups,
 } from "./model";
 import { ISO_ELEMENTS, ISO_SECTIONS, type IsoElement, buildElement } from "./iso-elements";
 import { type SavedSymbol, SYMBOL_LIBRARY_KEY, libraryFile, mergeLibrary, parseLibrary, readLibrary, upsertSymbol, writeLibrary } from "./library";
@@ -363,6 +363,14 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
         }
         if (i.t !== "text" && i.t !== "port") h += `<div class="se-row"><label>tratteggio</label><input data-k="dash" type="checkbox" ${i.dash ? "checked" : ""}></div>`;
         if (i.t === "rect" || i.t === "circle" || i.t === "poly") h += `<div class="se-row"><label>riempimento</label><select data-k="fill"><option value="none" ${i.fill !== "solid" ? "selected" : ""}>nessuno</option><option value="solid" ${i.fill === "solid" ? "selected" : ""}>pieno</option></select></div>`;
+        if (i.t === "line") {
+          const fl = (k: string, l: string, v: number) => `<div class="se-row"><label>${l}</label><input data-k="${k}" type="number" step="0.25" value="${v}"></div>`;
+          const a = i.pts[0]!, b = i.pts[i.pts.length - 1]!, two = i.pts.length === 2;
+          h += fl("ax", two ? "inizio x" : "primo punto x", a[0]) + fl("ay", two ? "inizio y" : "primo punto y", a[1]) +
+            fl("bx", two ? "fine x" : "ultimo punto x", b[0]) + fl("by", two ? "fine y" : "ultimo punto y", b[1]) +
+            fl("len", two ? "lunghezza (M)" : "lunghezza totale (M)", lineLength(i)) +
+            (two ? "" : `<small>La lunghezza cambia l'ultimo tratto.</small><br>`);
+        }
         if (i.t === "line" || i.t === "poly") h += `<small>${i.pts.length} punti: ${i.pts.map((q) => `(${q[0]}; ${q[1]})`).join(" ")}</small>`;
         h += "</div>";
       }
@@ -383,8 +391,9 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
         const v = el instanceof HTMLInputElement && el.type === "checkbox" ? el.checked
           : el instanceof HTMLInputElement && el.type === "number" ? (Number.isFinite(parseFloat(el.value)) ? parseFloat(el.value) : 0) : el.value;
         pushH();
-        doc.items = doc.items.map((i) => (i.id !== id ? i : i.t === "arrow" ? setArrowField(i, k, v) : ({ ...i, [k]: v } as Item)));
-        if (its[0]!.t === "arrow") refresh(); else draw();
+        doc.items = doc.items.map((i) => (i.id !== id ? i : i.t === "arrow" ? setArrowField(i, k, v)
+          : i.t === "line" && k !== "dash" ? setLineField(i, k, v) : ({ ...i, [k]: v } as Item)));
+        if (its[0]!.t === "arrow" || its[0]!.t === "line") refresh(); else draw();
       }));
     }
   }

@@ -182,6 +182,35 @@ export function setArrowField(it: ArrowItem, k: string, v: number | string | boo
   }
 }
 
+/** lunghezza di una linea: somma dei suoi tratti */
+export const lineLength = (it: LineItem): number =>
+  R2(it.pts.slice(1).reduce((s, q, k) => s + Math.hypot(q[0] - it.pts[k]![0], q[1] - it.pts[k]![1]), 0));
+
+/**
+ * Cambia un campo di una linea dalle Proprietà: primo punto (ax, ay), ultimo punto (bx, by) e lunghezza (len).
+ * La lunghezza è quella totale: il primo punto e la direzione restano, si allunga o accorcia l'ultimo tratto.
+ * Una lunghezza che annullerebbe l'ultimo tratto viene ignorata.
+ */
+export function setLineField(it: LineItem, k: string, v: number | string | boolean): LineItem {
+  const n = typeof v === "number" ? v : parseFloat(String(v)), last = it.pts.length - 1;
+  if (!Number.isFinite(n) || last < 1) return it;
+  const at = (j: number, p: Pt): LineItem => ({ ...it, pts: it.pts.map((q, m) => (m === j ? p : q)) });
+  switch (k) {
+    case "ax": return at(0, [R2(n), it.pts[0]![1]]);
+    case "ay": return at(0, [it.pts[0]![0], R2(n)]);
+    case "bx": return at(last, [R2(n), it.pts[last]![1]]);
+    case "by": return at(last, [it.pts[last]![0], R2(n)]);
+    case "len": {
+      const a = it.pts[last - 1]!, b = it.pts[last]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const rest = lineLength(it) - l, nl = n - rest;
+      if (nl <= 0) return it;
+      const u: Pt = l > 0 ? [(b[0] - a[0]) / l, (b[1] - a[1]) / l] : [1, 0];
+      return at(last, [R2(a[0] + u[0] * nl), R2(a[1] + u[1] * nl)]);
+    }
+    default: return it;
+  }
+}
+
 /* ===== Elementi unici (gruppi) ===== */
 
 /** gli id delle forme selezionate più quelli delle forme dello stesso gruppo: un gruppo si seleziona tutto */
