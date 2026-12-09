@@ -3,6 +3,10 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.54.1 · 2026-12-09
+
+- **Editor dei simboli, elemento ISO 8.5.25** (comando diretto da aree contrapposte, 2177V1): i due rettangoli tornano **forme separate**, così la loro posizione si cambia uno per uno (trascinando o con le quote in *Proprietà*) per adattarla alla larghezza della valvola. Gli altri elementi ISO restano oggetti unici. Anche gli 8.5.25 già inseriti con la 0.54.0 si riaprono con i due rettangoli separati, senza cambiare le quote.
+
 ## 0.54.0 · 2026-12-06
 
 - **Editor dei simboli: ogni segno base è un oggetto unico.** La freccia (strumento `A` ed elementi ISO) è ora una forma sola: si seleziona, sposta, ruota, specchia, duplica ed elimina tutta insieme. In *Proprietà* si cambiano coda, punta, lunghezza, altezza della punta, punta piena o vuota e doppia punta. Le frecce nei due versi (8.3.3, 8.3.4, 8.3.16) sono una freccia con doppia punta.

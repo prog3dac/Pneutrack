@@ -18,6 +18,11 @@ export interface IsoElement {
   note?: string;
   /** disegna l'elemento con il punto di inserimento in (x;y) */
   f: (x: number, y: number) => void;
+  /**
+   * forme indipendenti: si inseriscono come forme separate invece che come elemento unico, perché la loro
+   * posizione reciproca dipende dal simbolo (es. 8.5.25: i due rettangoli seguono la larghezza della valvola)
+   */
+  free?: boolean;
 }
 
 /* Le funzioni di disegno scrivono nell'elenco "out", che buildElement prepara e raccoglie. */
@@ -52,8 +57,8 @@ const perpBar = (x0: number, y0: number, x1: number, y1: number, len: number) =>
 void arc; // gli archi della libreria sono polilinee (si specchiano e ruotano senza perdere la forma)
 
 export const ISO_ELEMENTS: IsoElement[] = [];
-const be = (cl: string, id: string, n: string, f: (x: number, y: number) => void, o: { note?: string } = {}) =>
-  { ISO_ELEMENTS.push({ cl, id, n, f, ...(o.note ? { note: o.note } : {}) }); };
+const be = (cl: string, id: string, n: string, f: (x: number, y: number) => void, o: { note?: string; free?: boolean } = {}) =>
+  { ISO_ELEMENTS.push({ cl, id, n, f, ...(o.note ? { note: o.note } : {}), ...(o.free ? { free: true } : {}) }); };
 
 /* eslint-disable */
 // prettier-ignore
@@ -185,7 +190,7 @@ be('8.5.21','2005V1','Collegamento a giunto rotante (cerchio Ø 1M)',(x,y)=>CI(x
 be('8.5.22','712V1','Rullo (Ø 1,5M con punto Ø 0,5M)',(x,y)=>{CI(x,y,.75);DOT(x,y,.5)},{note:'Punto = centro, sul bordo della cornice'});
 be('8.5.23','2002V1','Molla (2,5M x 2M)',(x,y)=>{const p=[[x-2.5,y]];for(let i=1;i<7;i++)p.push([x-2.5+2.5*i/7,y+(i%2?-1:1)]);p.push([x,y]);L(p)},{note:'Altezza totale 2M'});
 be('8.5.24','F042V1','Molla con meccanismo di comando (linea 2,5M + molla 1,5M)',(x,y)=>{L([[x-4,y],[x-1.5,y]]);const p=[[x-1.5,y]];for(let i=1;i<6;i++)p.push([x-1.5+1.5*i/6,y+(i%2?-.5:.5)]);p.push([x,y]);L(p)},{note:'Punto = bordo della cornice, asse del comando. Molla alta 1M'});
-be('8.5.25','2177V1','Comando diretto da aree contrapposte di diversa grandezza (rettangoli 1M x 3M e 1M x 1,5M)',(x,y)=>{RC(x-1,y-3,1,3);RC(x+8,y-1.5,1,1.5)},{note:'Punto = angolo basso sinistro della valvola. Le due aree sono rettangoli chiusi fuori dalla valvola, appoggiati ai suoi lati e allineati al bordo basso: quella grande a sinistra, quella piccola a destra. Distanza tra le aree 8M (valvola a 2 caselle da 4M); per altre larghezze sposta l\'area piccola'});
+be('8.5.25','2177V1','Comando diretto da aree contrapposte di diversa grandezza (rettangoli 1M x 3M e 1M x 1,5M)',(x,y)=>{RC(x-1,y-3,1,3);RC(x+8,y-1.5,1,1.5)},{note:'Punto = angolo basso sinistro della valvola. Le due aree sono rettangoli chiusi fuori dalla valvola, appoggiati ai suoi lati e allineati al bordo basso: quella grande a sinistra, quella piccola a destra. Distanza tra le aree 8M (valvola a 2 caselle da 4M); per altre larghezze sposta l\'area piccola. I due rettangoli sono forme separate: si spostano uno per uno per adattarli alla larghezza della valvola',free:true});
 be('8.5.26','211V1','Regolabilità a gradini (gradino 1,5M, alzate 0,5M)',(x,y)=>L([[x-.75,y+1.5],[x-.75,y+1],[x+.75,y+1],[x+.75,y+.5]]),{note:'Punto = centro del cerchio F002V1 (Ø 4M), sotto la lettera M'});
 be('8.5.26','F019V2','Lettera M per motore dentro il cerchio Ø 4M (1,5M)',(x,y)=>L([[x-.75,y],[x-.75,y-1.5],[x,y-.75],[x+.75,y-1.5],[x+.75,y]]),{note:'Punto = centro del cerchio F002V1 (Ø 4M)'});
 be('8.5.27','F043V1','Pilotaggio idraulico diretto (triangolo pieno, punta a 2M)',(x,y)=>{const t=x-2-Math.sqrt(3);tri(t,y,2,0,{fill:'solid'});L([[t-1.5,y],[t,y]],{dash:DSH});L([[x-2,y],[x,y]],{dash:DSH})},{note:'Punto = bordo della cornice; la punta del triangolo è a 2M'});
@@ -253,12 +258,13 @@ ISO_ELEMENTS.sort((a, b) => {
 
 /**
  * Le forme dell'elemento con il punto di inserimento in (x;y); id 0, da assegnare con addItems.
- * Se l'elemento ha più forme, sono un gruppo (un elemento unico) con un numero libero rispetto a `existing`.
+ * Se l'elemento ha più forme, sono un gruppo (un elemento unico) con un numero libero rispetto a `existing`,
+ * salvo gli elementi con forme indipendenti (`free`).
  */
 export function buildElement(e: IsoElement, x = 0, y = 0, existing: readonly Item[] = []): Item[] {
   const keep = out;
   out = [];
-  try { e.f(x, y); return asElement(out, existing); } finally { out = keep; }
+  try { e.f(x, y); return e.free ? out : asElement(out, existing); } finally { out = keep; }
 }
 
 /** titoli delle parti della sezione 8 */

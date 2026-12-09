@@ -91,13 +91,30 @@ describe("segni base ISO: un elemento unico", () => {
     for (const e of ISO_ELEMENTS) {
       const items = buildElement(e);
       const gs = new Set(items.map((i) => i.g));
-      if (items.length > 1) { multi++; expect(gs, e.id).toEqual(new Set([1])); }
+      if (e.free) expect(gs, e.id).toEqual(new Set([undefined]));
+      else if (items.length > 1) { multi++; expect(gs, e.id).toEqual(new Set([1])); }
       else expect(items[0]!.g, e.id).toBeUndefined();
     }
     expect(multi).toBeGreaterThan(40);
     // 8.3.21 coppia: asse e due frecce, un elemento solo
     const c = buildElement(el("F024V1"));
     expect(c.map((i) => i.t)).toEqual(["line", "arrow", "arrow"]);
+  });
+  it("8.5.25: i due rettangoli sono forme separate, per spostarli secondo la larghezza della valvola", () => {
+    const e = el("2177V1");
+    expect(e.free).toBe(true);
+    const items = buildElement(e);
+    expect(items.map((i) => i.t)).toEqual(["rect", "rect"]);
+    expect(items.every((i) => i.g === undefined)).toBe(true);
+    const ids = items.map((i, k) => ({ ...i, id: k + 1 }));
+    expect([...withGroups(ids, [1])]).toEqual([1]);
+    expect(ISO_ELEMENTS.filter((x) => x.free).map((x) => x.id)).toEqual(["2177V1"]);
+  });
+  it("8.5.25 inserito con la 0.54.0 (elemento unico) si apre con i rettangoli separati, stesse quote", () => {
+    const old = [{ ...rect(-1, -3, 1, 3), id: 1, g: 4 }, { ...rect(8, -1.5, 1, 1.5), id: 2, g: 4 }, { ...line([[0, 0], [1, 0]]), id: 3, g: 5 }, { ...rect(0, 0, 1, 3), id: 4, g: 5 }];
+    const d = loadDoc({ items: old });
+    expect(d.items.map((i) => i.g)).toEqual([undefined, undefined, 5, 5]);
+    expect(d.items[1]).toMatchObject({ x: 8, y: -1.5, w: 1, h: 1.5 });
   });
   it("il gruppo di un elemento nuovo è diverso da quelli già nel disegno", () => {
     const first = buildElement(el("F024V1")).map((i, k) => ({ ...i, id: k + 1 }));
