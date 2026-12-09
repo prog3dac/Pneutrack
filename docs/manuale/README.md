@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.54.0**.
+Aggiornato alla versione **0.54.1**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -158,7 +158,8 @@ comportamento in simulazione.
   seleziona tutto (in *Proprietà* compare «Elemento unico»), e si sposta, ruota, specchia, duplica ed elimina
   tutto insieme; la selezione a riquadro lo prende solo se è dentro per intero. Non si scompone: per
   cambiarne una parte lo si elimina e si ridisegna con gli strumenti. Le forme disegnate a mano restano
-  separate. Nei disegni salvati prima della versione 0.54.0 le frecce fatte di linea più punta diventano da
+  separate. Unica eccezione l'8.5.25 (aree contrapposte, 2177V1): i due rettangoli si inseriscono come forme
+  separate, perché la loro posizione segue la larghezza della valvola e va adattata uno per uno. Nei disegni salvati prima della versione 0.54.0 le frecce fatte di linea più punta diventano da
   sole una freccia unica; gli altri elementi inseriti allora restano forme separate.
 - **Proprietà** cambia quote, tratteggio e riempimento della forma selezionata, e specchia, ruota di 90°,
   duplica (`Ctrl+D`) o elimina (`Canc`). **Controlli** segnala le quote fuori dalla griglia di 0,125M e i

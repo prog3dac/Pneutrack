@@ -465,7 +465,7 @@ export function loadDoc(data: unknown): SymbolDoc {
   const root = data && typeof data === "object" && "editor" in data ? (data as { editor: unknown }).editor : data;
   if (!root || typeof root !== "object" || !Array.isArray((root as { items?: unknown }).items)) throw new Error("file non valido: manca l'elenco delle forme");
   const r = root as { name?: unknown; items: unknown[]; nid?: unknown; meta?: { iso?: unknown; note?: unknown }; anim?: unknown };
-  const items = mergeArrows(r.items.map(itemIn).filter((i): i is Item => i !== null));
+  const items = splitOpposedAreas(mergeArrows(r.items.map(itemIn).filter((i): i is Item => i !== null)));
   const seen = new Set<number>();
   let next = Math.max(num(r.nid, 1), ...items.map((i) => i.id + 1), 1);
   for (const it of items) {
@@ -512,6 +512,23 @@ function arrowOf(l: LineItem, h: PolyItem): ArrowItem | null {
   if (l.mv) it.mv = l.mv;
   if (l.g) it.g = l.g;
   return it;
+}
+
+/**
+ * Dalla 0.54.1 i due rettangoli dell'elemento ISO 8.5.25 (2177V1, aree contrapposte 1M × 3M e 1M × 1,5M) sono
+ * forme separate. Nei disegni fatti con la 0.54.0 erano un elemento unico: un gruppo fatto solo di questi due
+ * rettangoli torna separato. Le quote non cambiano.
+ */
+export function splitOpposedAreas(items: Item[]): Item[] {
+  const byG = new Map<number, Item[]>();
+  for (const i of items) if (i.g) byG.set(i.g, [...(byG.get(i.g) ?? []), i]);
+  const split = new Set<number>();
+  for (const [g, its] of byG) {
+    const sizes = its.map((i) => (i.t === "rect" ? `${i.w}x${i.h}` : "")).sort();
+    if (its.length === 2 && sizes[0] === "1x1.5" && sizes[1] === "1x3") split.add(g);
+  }
+  if (!split.size) return items;
+  return items.map((i) => { if (!i.g || !split.has(i.g)) return i; const c = { ...i } as Item; delete c.g; return c; });
 }
 
 export const saveDoc = (doc: SymbolDoc): string => JSON.stringify({ editor: doc }, null, 1);
