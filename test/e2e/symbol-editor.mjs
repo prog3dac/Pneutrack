@@ -90,6 +90,18 @@ await page.mouse.move(...at(-120, 160), { steps: 4 });
 await page.mouse.up();
 assert.ok((await items()).some((i) => i.t === "rect"), "rettangolo disegnato");
 
+// rotazione di 45°: il rettangolo selezionato diventa un poligono di 4 vertici; annulla lo riporta
+{
+  const id = (await items()).find((i) => i.t === "rect").id;
+  await page.click('#se-tabs [data-p="se-prop"]');
+  await page.click('#se-prop [data-x="r45"]');
+  const p = (await items()).find((i) => i.id === id);
+  assert.equal(p.t, "poly", "rettangolo ruotato di 45°");
+  assert.equal(p.pts.length, 4);
+  await page.keyboard.press("Control+z");
+  assert.equal((await items()).find((i) => i.id === id).t, "rect", "annulla la rotazione");
+}
+
 // linea a più punti: clic, clic, doppio clic
 await page.click('#se-tools [data-t="line"]');
 const lines0 = (await items()).filter((i) => i.t === "line").length;

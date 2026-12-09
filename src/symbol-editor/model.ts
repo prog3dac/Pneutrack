@@ -298,6 +298,37 @@ export function mapItem(it: Item, f: (x: number, y: number) => Pt): Item {
 
 export const translate = (it: Item, dx: number, dy: number): Item => mapItem(it, (x, y) => [x + dx, y + dy]);
 
+/** contorno di un rettangolo (con gli angoli arrotondati se rx > 0), in senso orario da in alto a sinistra */
+export function rectOutline(it: RectItem): Pt[] {
+  const r = Math.min(it.rx, it.w / 2, it.h / 2), x0 = it.x, y0 = it.y, x1 = it.x + it.w, y1 = it.y + it.h;
+  if (r <= 0) return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  return [
+    ...arcPts(x1 - r, y0 + r, r, 270, 360, 6), ...arcPts(x1 - r, y1 - r, r, 0, 90, 6),
+    ...arcPts(x0 + r, y1 - r, r, 90, 180, 6), ...arcPts(x0 + r, y0 + r, r, 180, 270, 6),
+  ];
+}
+
+/**
+ * Ruota una forma di `deg` gradi (positivo = orario sullo schermo, y verso il basso) attorno a (cx;cy).
+ * Con multipli di 90° le forme restano quelle che sono. Con altri angoli (es. 45°) un rettangolo diventa un poligono
+ * con la stessa campitura e lo stesso tratteggio, perché i rettangoli dell'editor sono sempre allineati agli assi;
+ * cerchi e testi si spostano senza cambiare forma; una porta prende il lato più vicino (a 45° quello successivo nel verso
+ * della rotazione).
+ */
+export function rotateItem(it: Item, deg: number, cx: number, cy: number): Item {
+  const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  const snap = (v: number) => (Math.abs(v - Math.round(v)) < 1e-12 ? Math.round(v) : v);
+  const f = (x: number, y: number): Pt => [cx + snap(c) * (x - cx) - snap(s) * (y - cy), cy + snap(s) * (x - cx) + snap(c) * (y - cy)];
+  if (it.t === "rect" && Math.abs(deg % 90) > 1e-9) {
+    return { t: "poly", id: it.id, ...(it.g ? { g: it.g } : {}), ...(it.mv ? { mv: it.mv } : {}), fill: it.fill, dash: it.dash, pts: rectOutline(it).map((p) => pt(f(p[0], p[1]))) };
+  }
+  if (it.t === "port") { // la porta prende il lato più vicino; a metà strada (45°) va avanti nel verso della rotazione
+    const a0 = { right: 0, down: 90, left: 180, up: 270 }[it.dir], q = ((Math.round((a0 + deg) / 90) % 4) + 4) % 4, p = f(it.x, it.y);
+    return { ...it, x: R2(p[0]), y: R2(p[1]), dir: (["right", "down", "left", "up"] as const)[q]! };
+  }
+  return mapItem(it, f);
+}
+
 /** aggiunge forme al disegno con id nuovi; restituisce gli id */
 export function addItems(doc: SymbolDoc, items: readonly Item[]): number[] {
   const ids: number[] = [];

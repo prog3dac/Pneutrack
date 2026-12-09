@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.54.1**.
+Aggiornato alla versione **0.55.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -161,8 +161,8 @@ comportamento in simulazione.
   separate. Unica eccezione l'8.5.25 (aree contrapposte, 2177V1): i due rettangoli si inseriscono come forme
   separate, perché la loro posizione segue la larghezza della valvola e va adattata uno per uno. Nei disegni salvati prima della versione 0.54.0 le frecce fatte di linea più punta diventano da
   sole una freccia unica; gli altri elementi inseriti allora restano forme separate.
-- **Proprietà** cambia quote, tratteggio e riempimento della forma selezionata, e specchia, ruota di 90°,
-  duplica (`Ctrl+D`) o elimina (`Canc`). **Controlli** segnala le quote fuori dalla griglia di 0,125M e i
+- **Proprietà** cambia quote, tratteggio e riempimento della forma selezionata, e specchia, ruota di 90° o di 45°
+  (in senso orario, attorno al centro della selezione), duplica (`Ctrl+D`) o elimina (`Canc`). **Controlli** segnala le quote fuori dalla griglia di 0,125M e i
   testi di altezza diversa da 2,5 mm: aiuta, ma non sostituisce la verifica sulla norma.
 - **Porte** (`P`): un clic sul foglio mette una porta sul nodo di 1M più vicino. È il punto da cui partono le
   linee dello schema. Il numero (ISO 5599: 1, 2, 3, 4, 5, 10, 12, 14, 81, 82, 84; per gli attuatori A, B, L)
