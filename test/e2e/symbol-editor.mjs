@@ -153,6 +153,25 @@ assert.equal(movedUnit[1].a[0], unit[1].a[0] + 0.5);
 await page.keyboard.press("Delete");
 assert.equal((await items()).filter((i) => i.g === unit[0].g).length, 0, "si elimina tutto insieme");
 
+// linea ISO 8.1.2: la lunghezza si cambia dalle Proprietà, il tratteggio resta
+await page.click('#se-tabs [data-p="se-lib"]');
+await page.fill("#se-q", "422V1");
+await page.click("#se-list .se-el");
+await page.mouse.click(...at(150, -150));
+await page.fill("#se-q", "");
+await page.keyboard.press("Escape");
+const dashed = (await items()).at(-1);
+assert.equal(dashed.t, "line");
+const dl = await page.locator(`#se-cv [data-id="${dashed.id}"]`).boundingBox();
+await page.mouse.click(dl.x + dl.width / 2, dl.y + dl.height / 2);
+await page.click('#se-tabs [data-p="se-prop"]');
+await page.fill('#se-prop [data-k="len"]', "10");
+await page.dispatchEvent('#se-prop [data-k="len"]', "change");
+const dashed2 = (await items()).find((i) => i.id === dashed.id);
+assert.equal(dashed2.pts[1][0] - dashed2.pts[0][0], 10, "linea lunga 10M");
+assert.equal(dashed2.dash, dashed.dash, "tratteggio invariato");
+await page.keyboard.press("Delete");
+
 // salvataggio JSON e SVG, poi riapertura del JSON
 const n = (await items()).length;
 const [json] = await Promise.all([page.waitForEvent("download"), page.click("#se-save")]);
