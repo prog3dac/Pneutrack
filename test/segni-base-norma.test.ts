@@ -36,11 +36,11 @@ describe("segni base corretti sulla norma", () => {
     expect(segLen(bil[0]!, bil[1]!)).toBeCloseTo(0.5, 2);
     expect(segLen(bil[2]!, bil[3]!)).toBeCloseTo(0.5, 2);
   });
-  it("8.5.19: una sola linea, le facce interne finiscono alla barra", () => {
+  it("8.5.19: staffa sola (barra 2M, gradini 0,5M), senza le linee orizzontali lunghe", () => {
     const its = el("8.5.19", "692V1");
     expect(its).toHaveLength(1);
-    expect(box(its)).toEqual([-4.5, -1.5, -0.5, 1.5]);
-    expect(ptsOf(its[0]!).filter((q) => R(q[1]) === -1).map((q) => R(q[0]))).toEqual([-0.5, -1]);
+    expect(box(its)).toEqual([-1, -1.5, -0.5, 1.5]);
+    expect(ptsOf(its[0]!).map((q) => [R(q[0]), R(q[1])])).toEqual([[-0.5, -1.5], [-0.5, -1], [-1, -1], [-1, 1], [-0.5, 1], [-0.5, 1.5]]);
   });
   it("8.5.7 e 8.5.8: solo il trattino, senza linea orizzontale", () => {
     expect(ptsOf(el("8.5.7", "F041V1")[0]!)).toEqual([[0, -0.5], [0, -1.5]]);

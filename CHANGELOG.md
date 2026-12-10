@@ -3,6 +3,10 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.56.1 · 2026-12-10
+
+- **Segno base 8.5.19, dispositivo che limita l'accesso al comando (692V1):** tolte le due linee orizzontali lunghe, che nella figura della norma sono linee di riferimento della quota 3M. Resta la staffa: barra di 2M con i gradini di 0,5M alle estremità. I simboli già salvati non cambiano.
+
 ## 0.56.0 · 2026-12-09
 
 - **Editor dei simboli: lunghezza delle linee.** Selezionando una linea, in *Proprietà* ci sono inizio, fine e **lunghezza (M)**. Cambiando la lunghezza l'inizio e la direzione restano e si sposta la fine; il tratteggio non cambia. Vale per le linee ISO 8.1.1 (continua), 8.1.2 (tratteggiata) e 8.1.3 (tratto-punto) e per tutte le linee disegnate. Su una linea a più punti la lunghezza è quella totale e cambia l'ultimo tratto.
