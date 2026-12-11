@@ -900,6 +900,58 @@ await page.keyboard.press("Control+z");
 await settled();
 assert.deepEqual((await state()).doc.layout, beforeAlign, "annulla rimette le posizioni");
 
+// 16c. allinea alla griglia: schema con i simboli fuori griglia (come un file vecchio), senza selezione
+// vale per tutto il foglio; poi rotazione e specchiatura di un simbolo fuori griglia lo riportano sui nodi
+const onGridFile = await page.evaluate(() => JSON.parse(JSON.stringify(window.pneutrack.file)));
+const shifted = structuredClone(onGridFile);
+for (const l of Object.values(shifted.layout)) { l.x += 3; l.y += 7; }
+await page.evaluate((d) => window.pneutrack.loadDoc(d, { fit: false }), shifted);
+await settled();
+await page.click("#canvas", { position: { x: 40, y: 40 } });
+assert.equal(await page.locator('#edit-menu [data-act="snap-grid"]').isDisabled(), false, "senza selezione vale per tutto il foglio");
+assert.match(await page.textContent('#edit-menu [data-act="snap-grid"]'), /Allinea tutto alla griglia/);
+await menuAct("snap-grid", "#edit-menu");
+await settled();
+s = await state();
+assert.ok(s.doc.components.every((c) => s.doc.layout[c.id].x % 10 === 0 && s.doc.layout[c.id].y % 10 === 0), "tutti sulla griglia");
+await page.keyboard.press("Control+z");
+await settled();
+s = await state();
+assert.ok(s.doc.components.every((c) => s.doc.layout[c.id].x % 10 === 3), "annulla rimette le posizioni fuori griglia");
+// rotazione (R) e specchiatura (H) di un simbolo fuori griglia: torna sui nodi
+const rotId = s.doc.components.find((c) => c.type === "directional_valve").id;
+await page.click(`[data-component="${rotId}"] .halo`, { force: true });
+// in un blocco il primo clic prende il blocco, il secondo il componente
+if ((await page.evaluate(() => window.pneutrack.selection?.kind)) !== "component") {
+  await page.waitForTimeout(700); // non un doppio clic, che aprirebbe i dati
+  await page.click(`[data-component="${rotId}"] .halo`, { force: true });
+}
+assert.equal(await page.evaluate(() => window.pneutrack.selection?.id), rotId);
+await page.keyboard.press("r");
+await settled();
+s = await state();
+assert.deepEqual([s.doc.layout[rotId].x % 10, s.doc.layout[rotId].y % 10], [0, 0], "ruotando torna sulla griglia");
+// tasto G e voce del menu tasto destro sulla selezione
+await page.keyboard.press("Control+z");
+await settled();
+await page.keyboard.press("h");
+await settled();
+s = await state();
+assert.deepEqual([s.doc.layout[rotId].x % 10, s.doc.layout[rotId].y % 10], [0, 0], "specchiando torna sulla griglia");
+await page.keyboard.press("Control+z");
+await settled();
+await page.keyboard.press("g");
+await settled();
+s = await state();
+assert.deepEqual([s.doc.layout[rotId].x % 10, s.doc.layout[rotId].y % 10], [0, 0], "tasto G");
+const otherId = s.doc.components.find((c) => c.id !== rotId && s.doc.layout[c.id].x % 10 !== 0).id;
+assert.equal(s.doc.layout[otherId].x % 10, 3, "G muove solo la selezione");
+await page.keyboard.press("Control+z");
+await page.keyboard.press("Control+z");
+await settled();
+assert.deepEqual((await state()).doc.layout, beforeAlign, "annulla torna allo schema di prima");
+s = await state();
+
 // 17. ogni campo da compilare ha una descrizione al passaggio del mouse
 const C = s.doc.components.find((c) => c.type === "double_acting_cylinder").id;
 await page.click("#canvas", { position: { x: 40, y: 40 } });

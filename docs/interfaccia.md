@@ -54,6 +54,9 @@ dei problemi.
 - **Linee**: trascina una linea per piegarla dove vuoi (nasce un punto di piega, agganciato alla
   griglia); trascina i punti per spostarli, doppio clic su un punto per toglierlo. Tutte le porte dei
   simboli cadono sui nodi della griglia, quindi due porte allineate si collegano con un tratto dritto.
+  Un simbolo fuori griglia (schemi vecchi o importati) torna sul nodo con *Allinea alla griglia* (tasto
+  *G*, menu *Modifica*, barra della selezione, tasto destro; senza selezione vale per tutto il foglio),
+  ruotandolo o specchiandolo.
   Dopo ogni spostamento la linea perde da sola i gradini di un passo e le pieghe superflue;
   *Raddrizza linea* toglie anche i gradini di due passi, *Togli le pieghe* torna al percorso automatico.
 - **Tubi**: seleziona una linea e scegli la misura (Ø4×2,5, Ø6×4, Ø8×5, Ø10×6,5, Ø12×8 o

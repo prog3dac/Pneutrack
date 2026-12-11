@@ -3,6 +3,11 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.57.0 · 2026-12-11
+
+- **Allinea alla griglia.** Nuovo comando che porta il centro dei simboli sul nodo più vicino della griglia di aggancio (1M): con il centro sul nodo anche tutte le porte cadono sui nodi, quindi le linee tornano dritte. Vale per i simboli selezionati o, senza selezione, per tutti i simboli del foglio. Si trova nel menu *Modifica*, nella barra sopra la selezione, nel pannello di più componenti, nel menu del tasto destro e con il tasto *G*; *Ctrl+Z* lo annulla. Le pieghe delle linee tra i simboli mossi seguono, quelle verso gli altri simboli si raddrizzano. Utile per gli schemi salvati prima o importati, che si aprono come sempre.
+- **Rotazione e specchiatura sulla griglia.** Un simbolo fuori griglia, ruotato o specchiato, torna con il centro e le porte sui nodi; per un gruppo specchiato le distanze tra i simboli non cambiano.
+
 ## 0.56.1 · 2026-12-10
 
 - **Segno base 8.5.19, dispositivo che limita l'accesso al comando (692V1):** tolte le due linee orizzontali lunghe, che nella figura della norma sono linee di riferimento della quota 3M. Resta la staffa: barra di 2M con i gradini di 0,5M alle estremità. I simboli già salvati non cambiano.

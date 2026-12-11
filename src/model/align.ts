@@ -60,3 +60,40 @@ export function alignComponents(doc: CircuitDoc, ids: string[], mode: AlignMode,
   // gli ordinamenti cambiano l'ordine: si conta confrontando per componente
   return list.filter((id, i) => doc.layout[id]!.x !== before[i]![0] || doc.layout[id]!.y !== before[i]![1]).length;
 }
+
+/**
+ * Porta sulla griglia `grid` la posizione dei componenti `ids` (arrotondamento al nodo più vicino).
+ *
+ * Ogni porta di ogni simbolo dista dal centro un multiplo del passo, in ogni rotazione e
+ * specchiatura (vedi test/grid-ports.test.ts): con il centro sul nodo cadono sul nodo anche le porte.
+ * Le pieghe delle linee che hanno entrambi i capi tra i componenti mossi si arrotondano allo stesso
+ * modo, così i tratti che erano dritti restano dritti (stessa coordinata → stesso arrotondamento,
+ * e le porte si spostano quanto il loro centro). Le linee verso componenti non mossi si raddrizzano
+ * dopo, nell'editor, come quando si sposta un componente a mano. Restituisce quanti componenti ha mosso.
+ */
+export function snapToGrid(doc: CircuitDoc, ids: Iterable<string>, grid = 10): number {
+  const set = new Set([...ids].filter((id) => doc.components.some((c) => c.id === id) && doc.layout[id]));
+  const snap = (v: number) => Math.round(v / grid) * grid || 0;
+  let moved = 0;
+  for (const id of set) {
+    const l = doc.layout[id]!;
+    const x = snap(l.x), y = snap(l.y);
+    if (x !== l.x || y !== l.y) { l.x = x; l.y = y; moved++; }
+  }
+  const compOf = (ref: string) => ref.slice(0, ref.lastIndexOf("."));
+  for (const c of doc.connections) {
+    if (!c.points?.length || !set.has(compOf(c.from)) || !set.has(compOf(c.to))) continue;
+    c.points = c.points.map(([x, y]) => [snap(x), snap(y)]);
+  }
+  return moved;
+}
+
+/** Quanti dei componenti `ids` sono fuori dalla griglia. */
+export function offGrid(doc: CircuitDoc, ids: Iterable<string>, grid = 10): number {
+  let n = 0;
+  for (const id of ids) {
+    const l = doc.layout[id];
+    if (l && (l.x % grid !== 0 || l.y % grid !== 0)) n++;
+  }
+  return n;
+}

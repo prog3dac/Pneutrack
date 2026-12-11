@@ -14,6 +14,7 @@ export type MenuAct =
   | "align-dist-h" | "align-dist-v"
   | "split-block" | "save-block"
   | "leader-add" | "leader-remove" | "lock" | "front" | "back"
+  | "snap-grid"
   | "paste-here" | "select-all" | "fit" | "schema" | "undo" | "redo"
   | "tune";
 
@@ -34,7 +35,7 @@ export type MenuTarget =
   | { kind: "multi"; components: number; annotations: number; linesBetween: number; linked: boolean }
   | { kind: "block"; linked: boolean }
   | { kind: "annotation"; text: boolean; leader: boolean; locked: boolean; first: boolean; last: boolean }
-  | { kind: "empty"; canPaste: boolean; canUndo: boolean; canRedo: boolean }
+  | { kind: "empty"; canPaste: boolean; canUndo: boolean; canRedo: boolean; hasComponents: boolean }
   | { kind: "sim"; name: string | null; tunable: boolean };
 
 const SEP: MenuEntry = { sep: true };
@@ -49,6 +50,11 @@ const mirror = (): MenuEntry[] => [
   { act: "mirror-h", label: "Specchia ↔", key: "H" },
   { act: "mirror-v", label: "Specchia ↕", key: "V" },
 ];
+
+const snapGrid = (label = "Allinea alla griglia"): MenuEntry => ({
+  act: "snap-grid", label, key: "G",
+  title: "Porta il centro sul nodo più vicino della griglia: le porte cadono sui nodi e le linee si raddrizzano",
+});
 
 const straightenLinked = (linked: boolean): MenuEntry => ({
   act: "straighten-linked", label: "Raddrizza le linee collegate", disabled: !linked,
@@ -80,7 +86,7 @@ export function contextMenuItems(t: MenuTarget): MenuEntry[] {
       if (t.configure === "valve") out.push({ act: "configure-valve", label: "Configura valvola…" });
       if (t.configure === "cylinder") out.push({ act: "configure-cylinder", label: "Configura cilindro…" });
       if (t.sensors) out.push({ act: "sensors", label: "Sensori e finecorsa…" });
-      out.push(SEP, { act: "rotate", label: "Ruota", key: "R" }, ...mirror(), straightenLinked(t.linked), SEP, ...clipboard(), SEP);
+      out.push(SEP, { act: "rotate", label: "Ruota", key: "R" }, ...mirror(), snapGrid(), straightenLinked(t.linked), SEP, ...clipboard(), SEP);
       if (t.inBlock) out.push({ act: "select-block", label: "Seleziona il blocco" });
       out.push({ act: "delete", label: "Elimina", key: "Canc", danger: true });
       return out;
@@ -119,8 +125,9 @@ export function contextMenuItems(t: MenuTarget): MenuEntry[] {
       return [
         { act: "merge", label: "Unisci in un blocco", key: "Ctrl+G", disabled: !comps },
         { act: "select-lines-between", label: "Seleziona le linee tra questi", disabled: !t.linesBetween },
-        { submenu: "Allinea", items: ALIGN_ENTRIES.map(([act, label]): MenuEntry => ({
-          act, label, disabled: t.components < (act.startsWith("align-dist") ? 3 : 2) })) },
+        { submenu: "Allinea", items: [{ ...snapGrid("Alla griglia"), disabled: !comps }, SEP,
+          ...ALIGN_ENTRIES.map(([act, label]): MenuEntry => ({
+            act, label, disabled: t.components < (act.startsWith("align-dist") ? 3 : 2) }))] },
         SEP,
         ...mirror().map((e) => ({ ...e, disabled: !comps })),
         straightenLinked(t.linked),
@@ -132,7 +139,7 @@ export function contextMenuItems(t: MenuTarget): MenuEntry[] {
       return [
         { act: "split-block", label: "Dividi", key: "Ctrl+Maiusc+G" },
         { act: "save-block", label: "Salva nella libreria" },
-        SEP, ...mirror(), straightenLinked(t.linked), SEP, ...clipboard(), SEP,
+        SEP, ...mirror(), snapGrid(), straightenLinked(t.linked), SEP, ...clipboard(), SEP,
         { act: "delete", label: "Elimina", key: "Canc", danger: true },
       ];
     case "annotation": {
@@ -152,6 +159,8 @@ export function contextMenuItems(t: MenuTarget): MenuEntry[] {
       return [
         { act: "paste-here", label: "Incolla qui", key: "Ctrl+V", disabled: !t.canPaste },
         { act: "select-all", label: "Seleziona tutto", key: "Ctrl+A" },
+        { ...snapGrid("Allinea tutto alla griglia"), disabled: !t.hasComponents,
+          title: "Porta tutti i simboli del foglio sul nodo più vicino della griglia" },
         SEP,
         { act: "fit", label: "Adatta la vista", key: "F" },
         { act: "schema", label: "Dati dello schema e del foglio…" },
