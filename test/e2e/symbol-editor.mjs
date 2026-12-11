@@ -102,6 +102,25 @@ assert.ok((await items()).some((i) => i.t === "rect"), "rettangolo disegnato");
   assert.equal((await items()).find((i) => i.id === id).t, "rect", "annulla la rotazione");
 }
 
+// allinea alla griglia: il rettangolo spostato fuori griglia torna sul nodo senza cambiare misura; annulla
+{
+  const r0 = (await items()).find((i) => i.t === "rect");
+  await page.evaluate((id) => {
+    const it = window.symbolEditor.doc.items.find((i) => i.id === id);
+    it.x += 0.3; it.y += 0.2;
+  }, r0.id);
+  await page.click('#se-prop [data-x="g"]');
+  const r1 = (await items()).find((i) => i.id === r0.id);
+  assert.deepEqual([r1.x % 0.5, r1.y % 0.5, r1.w, r1.h], [0, 0, r0.w, r0.h], "rettangolo sulla griglia, stessa misura");
+  await page.keyboard.press("Control+z");
+  assert.equal((await items()).find((i) => i.id === r0.id).x, r0.x + 0.3, "annulla l'allineamento");
+  // annulla toglie la selezione: Maiusc+G e il pulsante del pannello valgono per tutto il disegno
+  assert.ok(await page.locator('#se-prop [data-x="g"]', { hasText: "Allinea tutto" }).count(), "senza selezione: tutto il disegno");
+  await page.keyboard.press("Shift+G");
+  assert.equal((await items()).find((i) => i.id === r0.id).x % 0.5, 0, "Maiusc+G");
+  await page.keyboard.press("Control+z");
+}
+
 // linea a più punti: clic, clic, doppio clic
 await page.click('#se-tools [data-t="line"]');
 const lines0 = (await items()).filter((i) => i.t === "line").length;

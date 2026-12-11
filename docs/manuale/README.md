@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.57.0**.
+Aggiornato alla versione **0.58.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -182,8 +182,20 @@ comportamento in simulazione.
 - **Proprietà** cambia quote, tratteggio e riempimento della forma selezionata (di una linea, come le
   8.1.1, 8.1.2 e 8.1.3, gli estremi e la **lunghezza**: l'inizio e la direzione restano, si sposta la fine;
   su una linea a più punti cambia l'ultimo tratto), e specchia, ruota di 90° o di 45°
-  (in senso orario, attorno al centro della selezione), duplica (`Ctrl+D`) o elimina (`Canc`). **Controlli** segnala le quote fuori dalla griglia di 0,125M e i
+  (in senso orario, attorno al centro della selezione), allinea alla griglia, duplica (`Ctrl+D`) o elimina (`Canc`). **Controlli** segnala le quote fuori dalla griglia di 0,125M e i
   testi di altezza diversa da 2,5 mm: aiuta, ma non sostituisce la verifica sulla norma.
+- **Allinea alla griglia** (*Proprietà*, o `Maiusc+G`): sposta le forme selezionate sul nodo più vicino del
+  *Passo griglia* scelto in alto; senza selezione, «Allinea tutto alla griglia» vale per tutto il disegno.
+  Le forme **si spostano senza deformarsi**: ognuna, o ogni elemento ISO inserito (le sue forme insieme), si
+  sposta del poco che porta sul nodo il suo punto di riferimento (il primo punto di una linea o di una
+  freccia, l'angolo in alto a sinistra di un rettangolo, il centro di cerchi e archi, l'inizio di un testo).
+  Le quote della norma restano quindi quelle; un cerchio di raggio 1,5M, per esempio, ha il centro sul nodo
+  e non il bordo. Le porte vanno sempre sui nodi di 1M, anche con un passo più fine. Un solo passo di
+  *Ctrl+Z*.
+- **Rotazione di 90° e specchiatura sulla griglia**: il centro attorno a cui si ruota è il nodo più vicino al
+  centro della selezione (per lo specchio basta il mezzo passo), quindi ciò che era sui nodi resta sui nodi;
+  con porte selezionate si usa la griglia di 1M. La selezione può spostarsi di mezzo passo al massimo. La
+  rotazione di 45° gira attorno al centro esatto, perché a 45° i nodi non tornano comunque sui nodi.
 - **Porte** (`P`): un clic sul foglio mette una porta sul nodo di 1M più vicino. È il punto da cui partono le
   linee dello schema. Il numero (ISO 5599: 1, 2, 3, 4, 5, 10, 12, 14, 81, 82, 84; per gli attuatori A, B, L)
   è proposto in ordine e si cambia in **Proprietà**, con il tipo (alimentazione, utilizzo, scarico,

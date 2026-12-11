@@ -6,7 +6,7 @@
 import {
   type Item, type Motion, type PortItem, type Pt, type SymbolDoc, type TextItem, MOTION_LABEL, PORT_DIR_LABEL, defaultStep, motionOffset, PORT_KIND_LABEL, PORT_NAMES, R2, nearestSide, port, TEXT_SIZE, addItems, arc, arcPts, bbox, bboxAll,
   checks, circle, emptyDoc, esc, line, loadDoc, mapItem, poly, rect, rotateItem, saveDoc, shapeSvg, svgString, text, thumbSvg,
-  translate, triPts, unwrap, arrow, arrowLength, lineLength, regroup, setArrowField, setLineField, wholeGroups, withGroups,
+  translate, triPts, unwrap, gridCenter, snapItems, arrow, arrowLength, lineLength, regroup, setArrowField, setLineField, wholeGroups, withGroups,
 } from "./model";
 import { ISO_ELEMENTS, ISO_SECTIONS, type IsoElement, buildElement } from "./iso-elements";
 import { type SavedSymbol, SYMBOL_LIBRARY_KEY, libraryFile, mergeLibrary, parseLibrary, readLibrary, upsertSymbol, writeLibrary } from "./library";
@@ -292,6 +292,7 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
       else if (k === "enter") { const s = selected(); if (s.length === 1 && s[0]!.t === "text") startText([s[0]!.x, s[0]!.y], s[0] as TextItem); }
       return;
     }
+    if (k === "g" && e.shiftKey && !mod && !e.altKey) { snapSel(); e.preventDefault(); return; }
     const t = KEY_TOOL[k];
     if (t && !mod && !e.altKey) { setTool(t); return; }
     const st = e.shiftKey ? 1 : snap;
@@ -310,10 +311,29 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
   function xform(kind: "h" | "v" | "r" | "r45") {
     if (!sel.size) return;
     pushH();
-    const b = bboxAll(selected()), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+    const b = bboxAll(selected());
+    let cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+    // centro sulla griglia (sul mezzo passo per lo specchio): ciò che è sui nodi resta sui nodi; le porte su 1M
+    if (kind !== "r45") {
+      const q = selected().some((i) => i.t === "port") ? Math.max(1, snap) : snap;
+      cx = gridCenter(cx, q, kind !== "r"); cy = gridCenter(cy, q, kind !== "r");
+    }
     if (kind === "r" || kind === "r45") replaceSelected((i) => rotateItem(i, kind === "r" ? 90 : 45, cx, cy));
     else replaceSelected((i) => mapItem(i, kind === "h" ? (x: number, y: number): Pt => [2 * cx - x, y] : (x: number, y: number): Pt => [x, 2 * cy - y]));
     refresh();
+  }
+
+  /** Allinea alla griglia le forme selezionate (senza selezione tutte), spostandole senza deformarle. */
+  function snapSel() {
+    if (!doc.items.length) return;
+    const ids = sel.size ? new Set(withGroups(doc.items, sel)) : undefined;
+    const next = snapItems(doc.items, snap, ids);
+    const moved = next.filter((i, n) => i !== doc.items[n]).length;
+    if (!moved) { status(sel.size ? "La selezione è già sulla griglia" : "Il disegno è già sulla griglia"); return; }
+    pushH();
+    doc.items = next;
+    refresh();
+    status(`${moved} ${moved > 1 ? "forme allineate" : "forma allineata"} alla griglia di ${String(snap).replace(".", ",")} M`);
   }
 
   /* ===== Pannelli ===== */
@@ -323,7 +343,8 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     const p = $("#se-prop"), its = selected();
     let h = `<div class="se-row"><label for="se-dname">Nome simbolo</label><input type="text" id="se-dname" value="${esc(doc.name)}"></div>` +
       `<div class="se-row"><label for="se-diso">Rif. ISO</label><input type="text" id="se-diso" value="${esc(doc.meta.iso)}" placeholder="es. 8.5.29 212V1"></div>`;
-    if (!its.length) h += `<p><small>Nessuna forma selezionata. Clic su una forma per modificarla; trascina sul vuoto per selezionarne più di una. Doppio clic su un testo per cambiarlo.</small></p>`;
+    if (!its.length) h += `<p><small>Nessuna forma selezionata. Clic su una forma per modificarla; trascina sul vuoto per selezionarne più di una. Doppio clic su un testo per cambiarlo.</small></p>` +
+      (doc.items.length ? `<div class="se-actions"><button data-x="g" title="Sposta tutte le forme sul nodo più vicino del passo griglia, senza deformarle (Maiusc+G)">Allinea tutto alla griglia</button></div>` : "");
     else {
       const shapes = its.filter((i) => i.t !== "port");
       const mvNow = shapes.length && shapes.every((i) => i.mv === shapes[0]!.mv) ? (shapes[0]!.mv ?? "") : shapes.length ? "mixed" : "";
@@ -335,7 +356,7 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
       const gs = new Set(shapes.map((i) => i.g ?? 0));
       const oneUnit = shapes.length > 1 && gs.size === 1 && !gs.has(0) && its.length === shapes.length;
       const title = oneUnit ? `Elemento unico (${shapes.length} forme)` : `${its.length} selezionat${its.length > 1 ? "e" : "a"}`;
-      h += `<div class="se-box"><b>${title}</b><div class="se-actions"><button data-x="h">Specchia ↔</button> <button data-x="v">Specchia ↕</button> <button data-x="r">Ruota 90°</button> <button data-x="r45">Ruota 45°</button> <button data-x="d">Duplica</button> <button data-x="x" class="danger">Elimina</button></div>${mvSel}</div>`;
+      h += `<div class="se-box"><b>${title}</b><div class="se-actions"><button data-x="h">Specchia ↔</button> <button data-x="v">Specchia ↕</button> <button data-x="r">Ruota 90°</button> <button data-x="r45">Ruota 45°</button> <button data-x="g" title="Sposta le forme sul nodo più vicino del passo griglia, senza deformarle (Maiusc+G)">Allinea alla griglia</button> <button data-x="d">Duplica</button> <button data-x="x" class="danger">Elimina</button></div>${mvSel}</div>`;
       if (its.length === 1) {
         const i = its[0]!, rec = i as unknown as Record<string, unknown>;
         const f = (k: string, l: string, t = "number", st = 0.25) =>
@@ -382,7 +403,7 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     $<HTMLInputElement>("#se-diso").onchange = (e) => { pushH(); doc.meta.iso = (e.target as HTMLInputElement).value; };
     p.querySelectorAll<HTMLButtonElement>("[data-x]").forEach((b) => (b.onclick = () => {
       const x = b.dataset.x;
-      if (x === "h" || x === "v" || x === "r" || x === "r45") xform(x); else if (x === "d") dup(); else delSel();
+      if (x === "h" || x === "v" || x === "r" || x === "r45") xform(x); else if (x === "g") snapSel(); else if (x === "d") dup(); else delSel();
     }));
     if (its.length === 1) {
       const id = its[0]!.id;
