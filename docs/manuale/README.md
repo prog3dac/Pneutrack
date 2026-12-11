@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.56.1**.
+Aggiornato alla versione **0.57.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -52,25 +52,43 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    *Menu* o *Maiusc+F10* sulla selezione, e si usa con frecce, *Invio* ed *Esc*. Il menu contiene solo
    comandi: sigle, parametri, tubi e stili restano nel pannello e nella finestra dei dati.
    - *Componente*: dati del componente, *Configura valvola…* / *Configura cilindro…* / *Sensori e
-     finecorsa…* dove esistono, ruota, specchia, *Raddrizza le linee collegate*, taglia, copia, duplica,
+     finecorsa…* dove esistono, ruota, specchia, *Allinea alla griglia*, *Raddrizza le linee collegate*, taglia, copia, duplica,
      *Seleziona il blocco* (se ne fa parte), elimina.
    - *Linea*: *Aggiungi punto di connessione qui* (nel punto del clic, agganciato alla griglia, mentre il
      pulsante del pannello lo mette a metà del tratto più lungo), raddrizza, togli le pieghe,
      *Partenza* e *Arrivo* sulla retta della porta o di lato (la voce dice dove andrà il tratto), seleziona
      le linee con lo stesso tubo, elimina. Più linee selezionate: raddrizza o togli le pieghe di tutte.
    - *Più oggetti*: unisci in un blocco, seleziona le linee tra loro, *Allinea ▸* (sottomenu), specchia,
-     raddrizza le linee collegate, appunti, elimina. *Blocco*: dividi, salva nella libreria, specchia,
+     raddrizza le linee collegate, appunti, elimina (il sottomenu ha anche *Alla griglia*). *Blocco*: dividi,
+     salva nella libreria, specchia, allinea alla griglia,
      appunti, elimina.
    - *Annotazione*: richiamo e ruota (testi), *Blocca posizione*, *Porta in primo piano* / *Porta sullo
      sfondo* (cambia l'ordine tra le annotazioni dello stesso strato: i testi restano sopra i simboli, le
      forme sotto), appunti, elimina.
-   - *Foglio vuoto*: *Incolla qui* (nel punto del clic), seleziona tutto, adatta la vista, dati dello
+   - *Foglio vuoto*: *Incolla qui* (nel punto del clic), seleziona tutto, *Allinea tutto alla griglia*, adatta la vista, dati dello
      schema e del foglio, annulla, ripeti.
    - In *simulazione* lo schema non si modifica: il menu offre solo *Regola…* per i componenti con
      regolazioni e *Adatta la vista*.
 
    Ogni comando è lo stesso della tastiera, della barra sopra la selezione o del pannello, con lo stesso
    passo di *Ctrl+Z*. Il menu non cambia il formato del file.
+   **Allinea alla griglia.** Porta il centro dei simboli sul nodo più vicino della griglia di aggancio
+   (passo 1M = 10 unità dello schema; i puntini visibili sono ogni 2M). Ogni porta di ogni simbolo dista dal
+   centro un multiplo di 1M, in ogni rotazione e specchiatura, quindi con il centro sul nodo **anche le porte
+   cadono sui nodi** e due porte allineate si collegano con un tratto dritto. Agisce sui simboli selezionati
+   (uno, più, un blocco); **senza selezione su tutti i simboli del foglio corrente** (gli altri fogli non
+   cambiano). Le pieghe delle linee tra i simboli mossi si arrotondano allo stesso modo, quindi i tratti
+   dritti restano dritti; le linee verso i simboli non mossi perdono i gradini di un passo, come dopo uno
+   spostamento a mano. Testi, forme e numeri delle porte non si spostano (i testi usano il mezzo passo).
+   Si trova nel menu *Modifica* («Allinea alla griglia», o «Allinea tutto alla griglia» senza selezione),
+   nella barra sopra la selezione (`#`), nel pannello di più componenti, nel menu del tasto destro
+   (componente, blocco, *Allinea ▸* di più oggetti, foglio vuoto per tutto il foglio) e con il tasto *G*.
+   È un solo passo di *Ctrl+Z*. Serve soprattutto per gli schemi salvati con versioni precedenti o importati,
+   dove un simbolo può essere fuori griglia: trascinare o spostare con le frecce sposta di passi interi e
+   quindi conserva lo scarto. Il file non cambia formato e la simulazione non cambia.
+   **Rotazione e specchiatura** tengono la griglia: un simbolo ruota e si specchia attorno al suo centro e le
+   porte restano sui nodi; se il simbolo era fuori griglia, dopo la rotazione o la specchiatura il centro
+   torna sul nodo più vicino (anche per un gruppo specchiato, senza cambiare le distanze tra i simboli).
    **Foglio di disegno.** Nella finestra *Schema e foglio* si sceglie il formato: A4, A3, A2, A1, A0
    (ISO 216) o i formati allungati **A4x3** (297 × 630 mm) e **A4x5** (297 × 1050 mm), che hanno la
    larghezza di un A4 e servono per schemi lunghi e bassi. La cornice (squadratura) sta a 10 mm dal

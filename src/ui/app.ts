@@ -15,7 +15,7 @@ import {
   type AnnotationData, type Box, type Pt as APt, type Terminal,
 } from "../model/annotations";
 import { mirrorComponents, type Axis } from "../model/mirror";
-import { ALIGN_LABELS, alignComponents, type AlignMode } from "../model/align";
+import { ALIGN_LABELS, alignComponents, snapToGrid, type AlignMode } from "../model/align";
 import { applyPart, partByCode, partsFor } from "../model/parts";
 import { dissolveJunction, isJunctionType, joinConnection, JUNCTION, JUNCTION_PORT, splitConnection, WIRE_JUNCTION } from "../model/junctions";
 import { touching, touchingPairs, type PlacedPort } from "../model/direct";
@@ -735,7 +735,7 @@ function positionSelbar() {
   bar.hidden = false;
   const one = selection?.kind === "annotation" ? annById(selection.id) : undefined;
   $<HTMLButtonElement>('#selbar [data-act="rotate"]').disabled = selection?.kind !== "component" && one?.kind !== "text";
-  for (const b of document.querySelectorAll<HTMLButtonElement>('#selbar [data-act^="mirror"]')) b.disabled = !ids.length;
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#selbar [data-act^="mirror"], #selbar [data-act="snap-grid"]')) b.disabled = !ids.length;
   $<HTMLElement>('#selbar [data-act="props"]').hidden = selection?.kind !== "component";
   const w = bar.offsetWidth, h = bar.offsetHeight;
   const cx = ((x0 + x1) / 2) * view.k + view.x;
@@ -2250,6 +2250,8 @@ function renderProperties() {
     alignHead.textContent = "Allinea";
     const align = document.createElement("div");
     align.className = "actions align-grid";
+    align.append(button("# Alla griglia", snapSelectionToGrid,
+      "Porta i centri, e con loro le porte, sui nodi della griglia (G)", "snap-grid"));
     for (const mode of Object.keys(ALIGN_LABELS) as AlignMode[]) {
       const b = button(ALIGN_LABELS[mode].label, () => alignSelection(mode), ALIGN_LABELS[mode].title, `align-${mode}`);
       if (mode.startsWith("dist") && selection.ids.length < 3) b.disabled = true;
@@ -3041,6 +3043,9 @@ function renderStatus() {
   for (const b of document.querySelectorAll<HTMLButtonElement>('#edit-menu [data-act^="align-"]')) {
     b.disabled = !!sim || count < (b.dataset.act!.startsWith("align-dist") ? 3 : 2);
   }
+  const snapBtn = $<HTMLButtonElement>('#edit-menu [data-act="snap-grid"]');
+  snapBtn.disabled = !!sim || (selection ? !count : !doc.components.length);
+  snapBtn.firstChild!.textContent = selection ? "Allinea alla griglia " : "Allinea tutto alla griglia ";
   $("#doc-name").textContent = doc.name || "Senza nome";
   renderSaveState();
 }
@@ -3179,12 +3184,33 @@ function alignSelection(mode: AlignMode) {
   toastJoined(joined);
 }
 
+/**
+ * Porta sulla griglia (passo dell'aggancio, 1M) i simboli selezionati; senza selezione tutti quelli del foglio.
+ * Con il centro sul nodo anche le porte cadono sui nodi; le pieghe delle linee tra i simboli mossi si
+ * arrotondano allo stesso modo e le linee verso gli altri si raddrizzano. Un solo passo di Ctrl+Z.
+ */
+function snapSelectionToGrid() {
+  if (sim) return;
+  const all = !selection;
+  const ids = all ? doc.components.map((c) => c.id) : selectedIds().filter((id) => byId(id));
+  if (!ids.length) { toast(all ? "Nessun simbolo sul foglio" : "Nessun simbolo nella selezione"); return; }
+  let moved = 0;
+  let joined: [string, string][] = [];
+  mutate(() => {
+    moved = snapToGrid(doc, ids, GRID);
+    if (moved) { straightenLines(ids); joined = joinTouching(ids); }
+  });
+  toast(moved ? `${moved} ${moved > 1 ? "simboli portati" : "simbolo portato"} sulla griglia${all ? " (tutto il foglio)" : ""}`
+    : `I simboli${all ? " del foglio" : ""} sono già sulla griglia`);
+  toastJoined(joined);
+}
+
 /** Specchia la selezione: un componente sul posto, più componenti attorno al centro del gruppo. */
 function mirrorSelection(axis: Axis) {
   const ids = selectedIds();
   if (!ids.length || sim) return;
   let joined: [string, string][] = [];
-  mutate(() => { mirrorComponents(doc, ids, axis); straightenLines(ids); joined = joinTouching(ids); });
+  mutate(() => { mirrorComponents(doc, ids, axis); snapToGrid(doc, ids, GRID); straightenLines(ids); joined = joinTouching(ids); });
   toastJoined(joined);
 }
 
@@ -3198,7 +3224,14 @@ function rotateSelection() {
   if (sel?.kind !== "component") return;
   // ruotando cambiano i lati delle porte: il testo torna nella posizione automatica
   let joined: [string, string][] = [];
-  mutate(() => { const l = layoutOf(sel.id); l.rot = ((l.rot || 0) + 1) % 4; delete l.label; joined = joinTouching([sel.id]); });
+  mutate(() => {
+    const l = layoutOf(sel.id);
+    l.rot = ((l.rot || 0) + 1) % 4;
+    delete l.label;
+    // le porte ruotano attorno al centro: con il centro sulla griglia restano sui nodi
+    if (snapToGrid(doc, [sel.id], GRID)) straightenLines([sel.id]);
+    joined = joinTouching([sel.id]);
+  });
   toastJoined(joined);
 }
 
@@ -5239,7 +5272,8 @@ function ctxTarget(): MenuTarget {
     return { kind: "multi", components: sel.ids.length, annotations: sel.anns?.length ?? 0, linesBetween: between,
              linked: hasLinks(sel.ids) };
   }
-  return { kind: "empty", canPaste: !!storedClip(), canUndo: history.past.length > 0, canRedo: history.future.length > 0 };
+  return { kind: "empty", canPaste: !!storedClip(), canUndo: history.past.length > 0, canRedo: history.future.length > 0,
+    hasComponents: doc.components.length > 0 };
 }
 
 /** Pulsanti di un elenco di voci (anche del sottomenu). */
@@ -5438,6 +5472,7 @@ function runCtx(act: MenuAct) {
       break;
     }
     case "select-all": selectAll(); break;
+    case "snap-grid": snapSelectionToGrid(); break;
     case "fit": fitView(); break;
     case "schema": openPropsDialog({ kind: "schema" }); break;
     case "undo": undo(); break;
@@ -5532,6 +5567,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelection(); }
   else if (key === "r" && !mod) rotateSelection();
   else if (key === "x" && !mod && selection?.kind === "connection") { if (toggleSideKey()) e.preventDefault(); }
+  else if (key === "g" && !mod && !e.altKey) snapSelectionToGrid();
   else if (key === "h" && !mod) mirrorSelection("h");
   else if (key === "v" && !mod) mirrorSelection("v");
   else if (e.key === "Escape") select(null);
@@ -6117,6 +6153,7 @@ $("#selbar").addEventListener("click", (e) => {
     case "rotate": rotateSelection(); break;
     case "mirror-h": mirrorSelection("h"); break;
     case "mirror-v": mirrorSelection("v"); break;
+    case "snap-grid": snapSelectionToGrid(); break;
     case "duplicate": duplicateSelection(); break;
     case "delete": deleteSelection(); break;
     case "props": if (selection?.kind === "component") openPropsDialog({ kind: "component", id: selection.id }); break;
@@ -6184,6 +6221,7 @@ $("#toolbar").addEventListener("click", (e) => {
     case "mode-draw": stopSim(); break;
     case "import": $("#file-input").click(); break;
     case "select-all": if (!sim) selectAll(); break;
+    case "snap-grid": snapSelectionToGrid(); break;
     case "issues": { const open = $("#issues-panel").hidden; closePopups(); showIssues(open); break; }
     case "projects": openProjects(); break;
     case "new": newDocument(); break;

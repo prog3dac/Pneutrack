@@ -23,7 +23,7 @@ const line: MenuTarget = {
 describe("menu del tasto destro: voci per tipo di oggetto", () => {
   it("componente: dati, configuratore, disposizione, appunti ed elimina in fondo", () => {
     const items = contextMenuItems(valve);
-    expect(names(items)).toEqual(["props", "configure-valve", "rotate", "mirror-h", "mirror-v", "straighten-linked",
+    expect(names(items)).toEqual(["props", "configure-valve", "rotate", "mirror-h", "mirror-v", "snap-grid", "straighten-linked",
       "cut", "copy", "duplicate", "delete"]);
     const last = items[items.length - 1]!;
     expect("act" in last && last.act === "delete" && last.danger).toBe(true);
@@ -88,6 +88,16 @@ describe("menu del tasto destro: voci per tipo di oggetto", () => {
     expect(anns["select-lines-between"]!.disabled).toBe(true);
   });
 
+  it("allinea alla griglia: componente, più oggetti (sottomenu), blocco; foglio vuoto senza simboli: grigia", () => {
+    expect(acts(contextMenuItems(valve))["snap-grid"]!.key).toBe("G");
+    const multi = acts(contextMenuItems({ kind: "multi", components: 2, annotations: 0, linesBetween: 0, linked: false }));
+    expect(multi["snap-grid"]!.label).toBe("Alla griglia");
+    expect(multi["snap-grid"]!.disabled).toBe(false);
+    expect(acts(contextMenuItems({ kind: "multi", components: 0, annotations: 2, linesBetween: 0, linked: false }))["snap-grid"]!.disabled).toBe(true);
+    expect(acts(contextMenuItems({ kind: "block", linked: false }))["snap-grid"]).toBeTruthy();
+    expect(acts(contextMenuItems({ kind: "empty", canPaste: false, canUndo: false, canRedo: false, hasComponents: false }))["snap-grid"]!.disabled).toBe(true);
+  });
+
   it("blocco: dividi e salva nella libreria", () => {
     expect(names(contextMenuItems({ kind: "block", linked: true })).slice(0, 2)).toEqual(["split-block", "save-block"]);
   });
@@ -107,8 +117,10 @@ describe("menu del tasto destro: voci per tipo di oggetto", () => {
   });
 
   it("foglio vuoto: incolla qui solo con qualcosa negli appunti, annulla e ripeti secondo la storia", () => {
-    const m = acts(contextMenuItems({ kind: "empty", canPaste: false, canUndo: true, canRedo: false }));
-    expect(Object.keys(m)).toEqual(["paste-here", "select-all", "fit", "schema", "undo", "redo"]);
+    const m = acts(contextMenuItems({ kind: "empty", canPaste: false, canUndo: true, canRedo: false, hasComponents: true }));
+    expect(Object.keys(m)).toEqual(["paste-here", "select-all", "snap-grid", "fit", "schema", "undo", "redo"]);
+    expect(m["snap-grid"]!.label).toBe("Allinea tutto alla griglia");
+    expect(m["snap-grid"]!.disabled).toBe(false);
     expect(m["paste-here"]!.disabled).toBe(true);
     expect(m.undo!.disabled).toBe(false);
     expect(m.redo!.disabled).toBe(true);
@@ -125,7 +137,7 @@ describe("menu del tasto destro: voci per tipo di oggetto", () => {
     const targets: MenuTarget[] = [valve, line, { kind: "lines", count: 2, bends: true },
       { kind: "multi", components: 2, annotations: 1, linesBetween: 0, linked: false }, { kind: "block", linked: false },
       { kind: "annotation", text: false, leader: false, locked: false, first: true, last: true },
-      { kind: "empty", canPaste: true, canUndo: false, canRedo: false }, { kind: "sim", name: null, tunable: false },
+      { kind: "empty", canPaste: true, canUndo: false, canRedo: false, hasComponents: false }, { kind: "sim", name: null, tunable: false },
       { kind: "connection", wire: true, direct: false, bends: false, tube: false, sameTube: 0, from: null, to: null }];
     for (const t of targets) {
       const items = contextMenuItems(t);
