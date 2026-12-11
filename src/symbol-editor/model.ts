@@ -358,6 +358,52 @@ export function rotateItem(it: Item, deg: number, cx: number, cy: number): Item 
   return mapItem(it, f);
 }
 
+/* ===== Griglia ===== */
+
+/** punto di riferimento di una forma per l'allineamento alla griglia: il primo punto, l'angolo o il centro */
+export function anchorOf(it: Item): Pt {
+  switch (it.t) {
+    case "line": case "poly": return it.pts[0] ?? [0, 0];
+    case "arrow": return it.a;
+    default: return [it.x, it.y];
+  }
+}
+
+const roundTo = (v: number, step: number) => R2(Math.round(R2(v / step)) * step) || 0;
+
+/**
+ * Allinea alla griglia di passo `step` (in M) le forme `ids` (tutte, senza `ids`) **spostandole senza deformarle**:
+ * ogni forma, o ogni elemento unico (stesso `g`) tutto insieme, si sposta del poco che porta il suo punto di
+ * riferimento (il primo punto della prima forma; centro per cerchi e archi, angolo per i rettangoli) sul nodo più
+ * vicino. Le quote ISO di un elemento restano quelle della norma. Le porte vanno sempre sui nodi di 1M (o del
+ * passo, se è più grande e intero), perché è lì che sullo schema si collegano le linee.
+ */
+export function snapItems(items: readonly Item[], step: number, ids?: ReadonlySet<number>): Item[] {
+  const portStep = step >= 1 && Number.isInteger(step) ? step : 1;
+  const offset = new Map<string, Pt>();
+  const unit = (i: Item) => (i.g ? `g${i.g}` : `i${i.id}`);
+  for (const i of items) {
+    if (ids && !ids.has(i.id)) continue;
+    const u = unit(i);
+    if (offset.has(u)) continue;
+    const q = i.t === "port" ? portStep : step, [x, y] = anchorOf(i);
+    offset.set(u, [R2(roundTo(x, q) - x), R2(roundTo(y, q) - y)]);
+  }
+  return items.map((i) => {
+    if (ids && !ids.has(i.id)) return i;
+    const [dx, dy] = offset.get(unit(i))!;
+    return dx || dy ? translate(i, dx, dy) : i;
+  });
+}
+
+/**
+ * Centro di rotazione o di specchiatura che tiene sulla griglia `step` ciò che già ci sta: per la rotazione di 90°
+ * il centro va su un nodo, per lo specchio basta il mezzo passo (2·c − x resta sulla griglia).
+ */
+export function gridCenter(c: number, step: number, mirror: boolean): number {
+  return roundTo(c, mirror ? step / 2 : step);
+}
+
 /** aggiunge forme al disegno con id nuovi; restituisce gli id */
 export function addItems(doc: SymbolDoc, items: readonly Item[]): number[] {
   const ids: number[] = [];

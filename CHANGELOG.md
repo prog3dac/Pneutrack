@@ -3,6 +3,11 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.58.0 · 2026-12-11
+
+- **Editor dei simboli: allinea alla griglia.** In *Proprietà* (o con *Maiusc+G*) le forme selezionate, o senza selezione tutto il disegno, vanno sul nodo più vicino del passo griglia. Si spostano senza deformarsi: ogni elemento ISO si sposta tutto insieme, quindi le quote della norma restano. Le porte vanno sempre sui nodi di 1M. *Ctrl+Z* lo annulla.
+- **Editor dei simboli: rotazione di 90° e specchiatura sulla griglia.** Il centro di rotazione è il nodo più vicino al centro della selezione, così ciò che era sui nodi resta sui nodi (la selezione si sposta al massimo di mezzo passo). La rotazione di 45° non cambia.
+
 ## 0.57.0 · 2026-12-11
 
 - **Allinea alla griglia.** Nuovo comando che porta il centro dei simboli sul nodo più vicino della griglia di aggancio (1M): con il centro sul nodo anche tutte le porte cadono sui nodi, quindi le linee tornano dritte. Vale per i simboli selezionati o, senza selezione, per tutti i simboli del foglio. Si trova nel menu *Modifica*, nella barra sopra la selezione, nel pannello di più componenti, nel menu del tasto destro e con il tasto *G*; *Ctrl+Z* lo annulla. Le pieghe delle linee tra i simboli mossi seguono, quelle verso gli altri simboli si raddrizzano. Utile per gli schemi salvati prima o importati, che si aprono come sempre.
