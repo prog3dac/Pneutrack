@@ -130,3 +130,28 @@ describe("lunghezza delle linee (8.1.1, 8.1.2, 8.1.3)", () => {
     expect(setLineField(p, "len", 2)).toBe(p); // l'ultimo tratto si annullerebbe
   });
 });
+
+// 0.58.1: i contatti elettrici avevano le linee di quota disegnate come gambi verticali
+describe("contatti elettrici 8.7.7, 8.7.10, 8.7.11, 8.7.12", () => {
+  const pts = (cl: string, id: string) => el(cl, id).map((i) => ptsOf(i).map((q) => q.map(R)));
+  const BLADE = [[0, 0], [0.5, 0], [1.75, -0.5]];
+  it("nessun tratto scende sotto la linea del tratto sinistro", () => {
+    for (const [cl, id] of [["8.7.7", "F048V1"], ["8.7.10", "F049V1"], ["8.7.11", "F050V1"], ["8.7.12", "F051V1"]] as const) {
+      expect(box(el(cl, id))[3], cl).toBe(0);
+    }
+  });
+  it("8.7.7: lama 0,35M + salita 0,35M, contatto fisso di 0,35M sulla linea", () => {
+    expect(pts("8.7.7", "F048V1")).toEqual([[[0, 0], [0.35, 0], [1.25, -0.35]], [[1.1, 0], [1.45, 0]]]);
+  });
+  it("8.7.10 NC: dente di 0,75M a 1,35M e barra fino a 1,85M", () => {
+    expect(pts("8.7.10", "F049V1")).toEqual([BLADE, [[1.35, -0.75], [1.35, 0], [1.85, 0]]]);
+  });
+  it("8.7.11 NO: solo la barra fissa di 0,5M sotto la punta", () => {
+    expect(pts("8.7.11", "F050V1")).toEqual([BLADE, [[1.35, 0], [1.85, 0]]]);
+  });
+  it("8.7.12 scambio: contatto NC più la barra alta a 1M, 0,25M sopra il dente", () => {
+    const p = pts("8.7.12", "F051V1");
+    expect(p).toEqual([BLADE, [[1.35, -0.75], [1.35, 0], [1.85, 0]], [[1.35, -1], [1.85, -1]]]);
+    expect(R(p[2]![0]![1]! - p[1]![0]![1]!)).toBe(-0.25);
+  });
+});
