@@ -3,6 +3,13 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.58.1 · 2026-12-14
+
+- **Segni base dei contatti elettrici ricontrollati sulle figure della norma.** Erano state disegnate come parte del simbolo alcune linee di quota:
+  - 8.7.7 segnale di uscita, commutazione elettrica (F048V1), 8.7.10 contatto in apertura (F049V1) e 8.7.11 contatto in chiusura (F050V1): tolto il gambo verticale di 1,25M sotto il contatto fisso.
+  - 8.7.12 contatto in scambio (F051V1): il contatto basso ha il dente di 0,75M come il contatto in apertura; il contatto alto è solo la barra di 0,5M a 1M, 0,25M sopra il dente (tolti i due tratti verticali).
+  - I simboli già salvati non cambiano.
+
 ## 0.58.0 · 2026-12-11
 
 - **Editor dei simboli: allinea alla griglia.** In *Proprietà* (o con *Maiusc+G*) le forme selezionate, o senza selezione tutto il disegno, vanno sul nodo più vicino del passo griglia. Si spostano senza deformarsi: ogni elemento ISO si sposta tutto insieme, quindi le quote della norma restano. Le porte vanno sempre sui nodi di 1M. *Ctrl+Z* lo annulla.
