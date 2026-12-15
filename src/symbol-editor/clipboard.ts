@@ -39,7 +39,7 @@ export function parseSymbolClip(text: string | null | undefined): SymbolClip | n
 }
 
 const same = (a: Item, b: Item): boolean => {
-  const { id: _a, g: _ga, ...ra } = a, { id: _b, g: _gb, ...rb } = b;
+  const { id: _a, g: _ga, u: _ua, ...ra } = a, { id: _b, g: _gb, u: _ub, ...rb } = b;
   return JSON.stringify(ra) === JSON.stringify(rb);
 };
 
@@ -48,7 +48,7 @@ const same = (a: Item, b: Item): boolean => {
  * - Le forme vanno nello stesso punto da cui sono state copiate; se lì c'è già la stessa copia (incolla nello
  *   stesso simbolo, o più volte) si scalano di 1M in basso a destra per ogni copia già presente: con passi di 1M
  *   le porte restano sui nodi della griglia.
- * - Gli elementi unici restano tali, con gruppi nuovi distinti da quelli del disegno.
+ * - Gli elementi unici e le unioni restano tali, con numeri nuovi distinti da quelli del disegno.
  * - Una porta con un numero già usato nel disegno prende il primo numero libero (ISO 5599: ogni numero una volta sola).
  */
 export function pasteItems(clip: SymbolClip, existing: readonly Item[]): { items: Item[]; dx: number; renamed: [string, string][] } {

@@ -19,6 +19,10 @@ export interface CmdState {
   canRedo: boolean;
   /** appunti pieni (per Incolla) */
   clip?: boolean;
+  /** parti distinte nella selezione: forme sole, elementi e unioni (per Unisci) */
+  units?: number;
+  /** unioni nella selezione (per Dividi) */
+  unions?: number;
 }
 
 /** tasto di un comando: `key` è `KeyboardEvent.key` in minuscolo */
@@ -46,6 +50,7 @@ export const BAR_LAYOUT: { name: string; ids: string[] }[] = [
   { name: "Cronologia", ids: ["undo", "redo"] },
   { name: "Appunti", ids: ["cut", "copy", "paste", "duplicate", "delete"] },
   { name: "Selezione", ids: ["select-all"] },
+  { name: "Unione", ids: ["merge", "split"] },
   { name: "Trasforma", ids: ["rotate90", "rotate45", "mirror-h", "mirror-v"] },
   { name: "Griglia", ids: ["snap-grid"] },
   { name: "Vista", ids: ["zoom-out", "zoom-in", "fit"] },
@@ -106,6 +111,8 @@ export const ICON = {
   rotate45: `<path d="M15.5 10A5.5 5.5 0 0 1 10 15.5M10 15.5A5.5 5.5 0 0 1 4.5 10" stroke-dasharray="1.5 1.5"/><path d="M4.5 10A5.5 5.5 0 0 1 14 6.1"/><path d="m14.6 3 .1 3.4-3.4.1"/>`,
   mirrorH: `<path d="M10 2v16" stroke-dasharray="2 1.5"/><path d="M7.5 5 2 15h5.5zM12.5 5 18 15h-5.5z"/>`,
   mirrorV: `<path d="M2 10h16" stroke-dasharray="2 1.5"/><path d="M5 7.5 15 2v5.5zM5 12.5 15 18v-5.5z"/>`,
+  merge: `<path d="M5 3H2.5v14H5M15 3h2.5v14H15"/><rect x="5" y="7" width="5" height="6"/><circle cx="12.5" cy="10" r="2.5"/>`,
+  split: `<rect x="1" y="7" width="4" height="6"/><circle cx="16.5" cy="10" r="2.5"/><path d="M10 3v14" stroke-dasharray="2 1.5"/><path d="m8.5 8-2 2 2 2M11.5 8l2 2-2 2"/>`,
   snap: `<path d="M3 3h.01M10 3h.01M17 3h.01M3 10h.01M17 10h.01M3 17h.01M10 17h.01M17 17h.01" stroke-width="2.4"/><rect x="7" y="7" width="6" height="6"/>`,
   zoomOut: `<circle cx="8.5" cy="8.5" r="5.5"/><path d="m12.5 12.5 5 5M6 8.5h5"/>`,
   zoomIn: `<circle cx="8.5" cy="8.5" r="5.5"/><path d="m12.5 12.5 5 5M6 8.5h5M8.5 6v5"/>`,

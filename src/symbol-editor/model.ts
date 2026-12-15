@@ -5,6 +5,8 @@
  * Il disegno è un elenco di forme semplici (linee, poligoni, rettangoli, cerchi, archi, frecce, testi) e di porte.
  * Le forme con lo stesso `g` formano un elemento unico (per esempio un elemento ISO inserito dalla libreria):
  * si selezionano, spostano, ruotano, copiano ed eliminano insieme.
+ * Sopra gli elementi ci sono le unioni (`u`, comando Unisci): più elementi e forme che si muovono insieme e che il
+ * comando Dividi riporta come erano. Un'unione non spezza mai un elemento ISO.
  */
 
 export const MM_PER_M = 2;
@@ -23,7 +25,16 @@ export type Fill = "none" | "solid";
  * "rod" si muove con il pistone (pistone e stelo). Le porte non si muovono mai.
  */
 export type Motion = "spool" | "rod";
-interface Base { id: number; mv?: Motion; /** gruppo: le forme con lo stesso numero sono un elemento unico */ g?: number }
+interface Base {
+  id: number; mv?: Motion;
+  /** gruppo: le forme con lo stesso numero sono un elemento unico (indivisibile, come un elemento ISO) */
+  g?: number;
+  /**
+   * unioni a cui appartiene la forma, dalla più interna alla più esterna (comando Unisci). L'ultima è quella che
+   * si seleziona; Dividi la toglie e torna la precedente. Le porte non fanno parte di unioni.
+   */
+  u?: number[];
+}
 export interface LineItem extends Base { t: "line"; pts: Pt[]; dash: Dash }
 export interface PolyItem extends Base { t: "poly"; pts: Pt[]; fill: Fill; dash: Dash }
 export interface RectItem extends Base { t: "rect"; x: number; y: number; w: number; h: number; rx: number; fill: Fill; dash: Dash }
@@ -168,7 +179,7 @@ export function arrowParts(it: ArrowItem): (LineItem | PolyItem)[] {
   const tail: Pt = it.both ? [ax + ux * k, ay + uy * k] : [ax, ay];
   const parts: (LineItem | PolyItem)[] = [line([tail, [bx - ux * k, by - uy * k]], it.dash), head(bx, by, ux, uy)];
   if (it.both) parts.push(head(ax, ay, -ux, -uy));
-  const extra = { id: it.id, ...(it.mv ? { mv: it.mv } : {}), ...(it.g ? { g: it.g } : {}) };
+  const extra = { id: it.id, ...(it.mv ? { mv: it.mv } : {}), ...(it.g ? { g: it.g } : {}), ...(it.u?.length ? { u: [...it.u] } : {}) };
   return parts.map((p) => ({ ...p, ...extra }));
 }
 
@@ -231,33 +242,89 @@ export function setLineField(it: LineItem, k: string, v: number | string | boole
 
 /* ===== Elementi unici (gruppi) ===== */
 
-/** gli id delle forme selezionate più quelli delle forme dello stesso gruppo: un gruppo si seleziona tutto */
+/**
+ * Unità di selezione di una forma: l'unione più esterna se c'è, altrimenti l'elemento unico (`g`), altrimenti
+ * la forma da sola. Tutto ciò che ha la stessa chiave si seleziona, sposta, ruota, copia ed elimina insieme.
+ */
+export function unitKey(i: Item): string {
+  const u = i.u?.length ? i.u[i.u.length - 1] : undefined;
+  return u ? `u${u}` : i.g ? `g${i.g}` : `i${i.id}`;
+}
+/** gli id delle forme selezionate più quelli delle forme della stessa unità: un elemento o un'unione si seleziona tutto */
 export function withGroups(items: readonly Item[], ids: Iterable<number>): Set<number> {
-  const out = new Set(ids), gs = new Set<number>();
-  for (const i of items) if (out.has(i.id) && i.g) gs.add(i.g);
-  for (const i of items) if (i.g && gs.has(i.g)) out.add(i.id);
+  const out = new Set(ids), keys = new Set<string>();
+  for (const i of items) if (out.has(i.id)) keys.add(unitKey(i));
+  for (const i of items) if (keys.has(unitKey(i))) out.add(i.id);
   return out;
 }
-/** solo le forme dei gruppi presi per intero (per la selezione a riquadro) */
+/** solo le forme delle unità prese per intero (per la selezione a riquadro) */
 export function wholeGroups(items: readonly Item[], ids: ReadonlySet<number>): Set<number> {
-  const out = new Set<number>();
-  for (const i of items) {
-    if (!ids.has(i.id)) continue;
-    if (!i.g || items.every((j) => j.g !== i.g || ids.has(j.id))) out.add(i.id);
-  }
+  const out = new Set<number>(), bad = new Set<string>();
+  for (const i of items) if (!ids.has(i.id)) bad.add(unitKey(i));
+  for (const i of items) if (ids.has(i.id) && !bad.has(unitKey(i))) out.add(i.id);
   return out;
 }
 /** primo numero di gruppo libero */
 export const nextGroup = (items: readonly Item[]): number => Math.max(0, ...items.map((i) => i.g ?? 0)) + 1;
-/** copia di forme con gruppi nuovi (per duplicare o inserire): ogni gruppo della copia è distinto dagli esistenti */
+/** primo numero di unione libero */
+export const nextUnion = (items: readonly Item[]): number => Math.max(0, ...items.flatMap((i) => i.u ?? [])) + 1;
+/**
+ * copia di forme con gruppi e unioni nuovi (per duplicare o inserire): ogni gruppo e ogni unione della copia è
+ * distinto da quelli esistenti, e le unioni annidate restano annidate allo stesso modo.
+ */
 export function regroup(copy: readonly Item[], existing: readonly Item[]): Item[] {
-  let next = nextGroup(existing);
-  const map = new Map<number, number>();
+  let next = nextGroup(existing), nextU = nextUnion(existing);
+  const map = new Map<number, number>(), mapU = new Map<number, number>();
   return copy.map((i) => {
-    if (!i.g) return i;
-    if (!map.has(i.g)) map.set(i.g, next++);
-    return { ...i, g: map.get(i.g)! } as Item;
+    if (!i.g && !i.u?.length) return i;
+    const c = { ...i } as Item;
+    if (i.g) { if (!map.has(i.g)) map.set(i.g, next++); c.g = map.get(i.g)!; }
+    if (i.u?.length) c.u = i.u.map((u) => { if (!mapU.has(u)) mapU.set(u, nextU++); return mapU.get(u)!; });
+    return c;
   });
+}
+
+/** unità (forme sole, elementi, unioni) presenti tra le forme `ids`, porte escluse */
+export function unitsOf(items: readonly Item[], ids: Iterable<number>): { units: number; unions: number; elements: number } {
+  const all = withGroups(items, ids), keys = new Set<string>();
+  for (const i of items) if (all.has(i.id) && i.t !== "port") keys.add(unitKey(i));
+  const k = [...keys];
+  return { units: k.length, unions: k.filter((x) => x[0] === "u").length, elements: k.filter((x) => x[0] === "g").length };
+}
+
+/**
+ * Unisci: le forme `ids` (con le loro unità intere, porte escluse) diventano un'unione nuova. Servono almeno due
+ * unità. Le forme non si spostano e non cambiano: si aggiunge solo il numero dell'unione in fondo a `u`.
+ * Restituisce null se non c'è niente da unire.
+ */
+export function mergeItems(items: readonly Item[], ids: Iterable<number>): { items: Item[]; union: number; units: number } | null {
+  const n = unitsOf(items, ids).units;
+  if (n < 2) return null;
+  const all = withGroups(items, ids), union = nextUnion(items);
+  return {
+    items: items.map((i) => (all.has(i.id) && i.t !== "port" ? ({ ...i, u: [...(i.u ?? []), union] } as Item) : i)),
+    union, units: n,
+  };
+}
+
+/**
+ * Dividi: scioglie le unioni più esterne delle forme `ids`, una sola volta (le unioni annidate tornano come
+ * erano prima dell'ultima unione). Gli elementi unici (`g`, elementi ISO) restano interi. Restituisce null se
+ * nella selezione non c'è nessuna unione.
+ */
+export function splitItems(items: readonly Item[], ids: Iterable<number>): { items: Item[]; unions: number } | null {
+  const all = withGroups(items, ids), tops = new Set<number>();
+  for (const i of items) if (all.has(i.id) && i.u?.length) tops.add(i.u[i.u.length - 1]!);
+  if (!tops.size) return null;
+  return {
+    items: items.map((i) => {
+      if (!all.has(i.id) || !i.u?.length || !tops.has(i.u[i.u.length - 1]!)) return i;
+      const c = { ...i, u: i.u.slice(0, -1) } as Item;
+      if (!c.u!.length) delete c.u;
+      return c;
+    }),
+    unions: tops.size,
+  };
 }
 /** le forme di un elemento inserito dalla libreria: se sono più di una diventano un elemento unico */
 export function asElement(items: readonly Item[], existing: readonly Item[]): Item[] {
@@ -349,7 +416,7 @@ export function mapItem(it: Item, f: (x: number, y: number) => Pt): Item {
       const shift = Math.abs(c1[0] - c0[0] - 1) < 1e-9 && Math.abs(c1[1] - c0[1]) < 1e-9 &&
         Math.abs(c2[0] - c0[0]) < 1e-9 && Math.abs(c2[1] - c0[1] - 1) < 1e-9;
       if (shift) return { ...it, x: R2(c[0]), y: R2(c[1]) };
-      return { t: "line", id: it.id, dash: it.dash, ...(it.mv ? { mv: it.mv } : {}), ...(it.g ? { g: it.g } : {}), pts: arcPts(it.x, it.y, it.r, it.a0, it.a1, 24).map((q) => pt(f(q[0], q[1]))) };
+      return { t: "line", id: it.id, dash: it.dash, ...(it.mv ? { mv: it.mv } : {}), ...(it.g ? { g: it.g } : {}), ...(it.u?.length ? { u: [...it.u] } : {}), pts: arcPts(it.x, it.y, it.r, it.a0, it.a1, 24).map((q) => pt(f(q[0], q[1]))) };
     }
     case "circle": case "text": {
       const a = f(it.x, it.y);
@@ -386,7 +453,7 @@ export function rotateItem(it: Item, deg: number, cx: number, cy: number): Item 
   const snap = (v: number) => (Math.abs(v - Math.round(v)) < 1e-12 ? Math.round(v) : v);
   const f = (x: number, y: number): Pt => [cx + snap(c) * (x - cx) - snap(s) * (y - cy), cy + snap(s) * (x - cx) + snap(c) * (y - cy)];
   if (it.t === "rect" && Math.abs(deg % 90) > 1e-9) {
-    return { t: "poly", id: it.id, ...(it.g ? { g: it.g } : {}), ...(it.mv ? { mv: it.mv } : {}), fill: it.fill, dash: it.dash, pts: rectOutline(it).map((p) => pt(f(p[0], p[1]))) };
+    return { t: "poly", id: it.id, ...(it.g ? { g: it.g } : {}), ...(it.u?.length ? { u: [...it.u] } : {}), ...(it.mv ? { mv: it.mv } : {}), fill: it.fill, dash: it.dash, pts: rectOutline(it).map((p) => pt(f(p[0], p[1]))) };
   }
   if (it.t === "port") { // la porta prende il lato più vicino; a metà strada (45°) va avanti nel verso della rotazione
     const a0 = { right: 0, down: 90, left: 180, up: 270 }[it.dir], q = ((Math.round((a0 + deg) / 90) % 4) + 4) % 4, p = f(it.x, it.y);
@@ -410,7 +477,7 @@ const roundTo = (v: number, step: number) => R2(Math.round(R2(v / step)) * step)
 
 /**
  * Allinea alla griglia di passo `step` (in M) le forme `ids` (tutte, senza `ids`) **spostandole senza deformarle**:
- * ogni forma, o ogni elemento unico (stesso `g`) tutto insieme, si sposta del poco che porta il suo punto di
+ * ogni forma, o ogni elemento unico (stesso `g`) o unione tutta insieme, si sposta del poco che porta il suo punto di
  * riferimento (il primo punto della prima forma; centro per cerchi e archi, angolo per i rettangoli) sul nodo più
  * vicino. Le quote ISO di un elemento restano quelle della norma. Le porte vanno sempre sui nodi di 1M (o del
  * passo, se è più grande e intero), perché è lì che sullo schema si collegano le linee.
@@ -418,7 +485,7 @@ const roundTo = (v: number, step: number) => R2(Math.round(R2(v / step)) * step)
 export function snapItems(items: readonly Item[], step: number, ids?: ReadonlySet<number>): Item[] {
   const portStep = step >= 1 && Number.isInteger(step) ? step : 1;
   const offset = new Map<string, Pt>();
-  const unit = (i: Item) => (i.g ? `g${i.g}` : `i${i.id}`);
+  const unit = unitKey;
   for (const i of items) {
     if (ids && !ids.has(i.id)) continue;
     const u = unit(i);
@@ -544,6 +611,11 @@ function itemIn(raw: unknown): Item | null {
   if (it && it.t !== "port" && (mv === "spool" || mv === "rod")) it.mv = mv;
   const g = (raw as { g?: unknown } | null)?.g;
   if (it && it.t !== "port" && typeof g === "number" && Number.isInteger(g) && g > 0) it.g = g;
+  const u = (raw as { u?: unknown } | null)?.u;
+  if (it && it.t !== "port" && Array.isArray(u)) {
+    const ok = u.filter((x): x is number => typeof x === "number" && Number.isInteger(x) && x > 0);
+    if (ok.length) it.u = ok;
+  }
   return it;
 }
 function shapeIn(raw: unknown): Item | null {
@@ -644,7 +716,7 @@ export function mergeArrows(items: readonly Item[]): Item[] {
   return out;
 }
 function arrowOf(l: LineItem, h: PolyItem): ArrowItem | null {
-  if (l.pts.length !== 2 || h.pts.length !== 3 || h.dash || l.mv !== h.mv || l.g !== h.g) return null;
+  if (l.pts.length !== 2 || h.pts.length !== 3 || h.dash || l.mv !== h.mv || l.g !== h.g || String(l.u ?? "") !== String(h.u ?? "")) return null;
   const [p0, p1] = l.pts as [Pt, Pt], [tip, s1, s2] = h.pts as [Pt, Pt, Pt];
   const mx = (s1[0] + s2[0]) / 2, my = (s1[1] + s2[1]) / 2, hl = Math.hypot(tip[0] - mx, tip[1] - my);
   if (hl < 1e-6) return null;
@@ -660,6 +732,7 @@ function arrowOf(l: LineItem, h: PolyItem): ArrowItem | null {
   if (Math.abs(it.hl - ARROW_HL) < 0.002 && Math.abs(it.hw - ARROW_HW) < 0.002) { it.hl = ARROW_HL; it.hw = ARROW_HW; }
   if (l.mv) it.mv = l.mv;
   if (l.g) it.g = l.g;
+  if (l.u?.length) it.u = l.u;
   return it;
 }
 
