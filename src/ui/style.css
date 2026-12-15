@@ -55,8 +55,8 @@ html, body { height: 100%; }
   display: grid; height: 100%; position: relative;
   --side-w: 320px;
   grid-template-columns: 60px 236px minmax(0, 1fr) var(--side-w);
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-areas: "bar bar bar bar" "rail pal stage side" "dock dock dock dock";
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: "bar bar bar bar" "cmd cmd cmd cmd" "rail pal stage side" "dock dock dock dock";
 }
 #app.simulating { grid-template-columns: 0 0 minmax(0, 1fr) var(--side-w); }
 /* la colonna di destra compare solo quando serve (Simula, testi e forme, linee, blocchi, più elementi) */
@@ -83,6 +83,21 @@ html, body { height: 100%; }
 .mode-switch button { border: 0; border-radius: 999px; background: none; padding: 5px 16px; font-weight: 600; color: var(--muted); }
 .mode-switch button[aria-pressed="true"] { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / .15); }
 .mode-switch #btn-sim[aria-pressed="true"] { background: var(--accent); color: #fff; }
+/* barra dei comandi con icona (stesso disegno dell'editor dei simboli); in Simula non serve */
+#cmdbar { grid-area: cmd; display: flex; align-items: center; gap: 4px; padding: 3px 8px; min-width: 0;
+  background: var(--panel); border-bottom: 1px solid var(--border); overflow-x: auto; }
+#app.simulating #cmdbar { display: none; }
+#cmdbar .se-cmd-group { display: flex; gap: 2px; }
+#cmdbar .se-cmd-sep { flex: none; width: 1px; align-self: stretch; background: var(--border); margin: 2px 4px; }
+#cmdbar button { flex: none; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 48px; padding: 3px 5px;
+  border-color: transparent; background: none; font-size: 11px; line-height: 1.1; white-space: nowrap; }
+#cmdbar button:hover:not(:disabled) { background: var(--accent-soft); }
+#cmdbar button.danger:not(:disabled) { color: var(--error); }
+#cmdbar svg, .floating button.ic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5;
+  stroke-linecap: round; stroke-linejoin: round; }
+.floating > button.ic { display: grid; place-items: center; padding: 5px 7px; }
+#selbar button.danger:not(:disabled) { color: var(--error); }
+@media (max-width: 1250px) { #cmdbar button { min-width: 0; } #cmdbar button span { display: none; } }
 .icon-btn { padding: 5px 9px; border-color: transparent; background: none; font-size: 15px; line-height: 1; }
 .group { display: flex; gap: 6px; }
 select#examples { width: 150px; flex: none; }
@@ -353,11 +368,11 @@ code { font: 11.5px ui-monospace, monospace; }
   select#examples { width: 110px; }
 }
 @media (max-width: 860px) {
-  #app { grid-template-columns: 56px 170px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) 260px auto;
-         grid-template-areas: "bar bar bar" "rail pal stage" "side side side" "dock dock dock"; }
+  #app { grid-template-columns: 56px 170px minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) 260px auto;
+         grid-template-areas: "bar bar bar" "cmd cmd cmd" "rail pal stage" "side side side" "dock dock dock"; }
   #app.simulating { grid-template-columns: 0 0 minmax(0, 1fr); }
   #app.palette-hidden:not(.simulating) { grid-template-columns: 56px 0 minmax(0, 1fr); }
-  #app.side-hidden { grid-template-rows: auto minmax(0, 1fr) 0 auto; }
+  #app.side-hidden { grid-template-rows: auto auto minmax(0, 1fr) 0 auto; }
   #side { border-left: 0; border-top: 1px solid var(--border); }
   #toolbar { flex-wrap: wrap; }
 }

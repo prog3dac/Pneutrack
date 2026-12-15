@@ -40,26 +40,6 @@
           <a class="menu-link" href="segni-base.html" target="_blank" rel="noopener" title="I segni base della ISO 1219-1 (linee, frecce, cornici, comandi…) con disegno, significato e uso">Archivio dei segni base ↗</a>
         </div>
       </details>
-      <details id="edit-menu" class="menu">
-        <summary title="Appunti e selezione">Modifica ▾</summary>
-        <div class="menu-body menu-list">
-          <button id="btn-cut" data-act="cut" title="Taglia la selezione">Taglia <kbd>Ctrl+X</kbd></button>
-          <button id="btn-copy" data-act="copy" title="Copia la selezione">Copia <kbd>Ctrl+C</kbd></button>
-          <button id="btn-paste" data-act="paste" title="Sotto il puntatore, o accanto all'originale">Incolla <kbd>Ctrl+V</kbd></button>
-          <hr>
-          <button data-act="select-all">Seleziona tutto <kbd>Ctrl+A</kbd></button>
-          <hr>
-          <button data-act="snap-grid" title="Porta i simboli selezionati (senza selezione: tutti quelli del foglio) sul nodo più vicino della griglia, con le porte e le linee collegate">Allinea alla griglia <kbd>G</kbd></button>
-          <button data-act="align-left" title="Allinea i bordi sinistri al componente più a sinistra">Allinea a sinistra</button>
-          <button data-act="align-center-x" title="Mette i centri sulla stessa verticale (es. valvola sotto il suo cilindro)">Allinea i centri in verticale</button>
-          <button data-act="align-right" title="Allinea i bordi destri al componente più a destra">Allinea a destra</button>
-          <button data-act="align-top" title="Allinea i bordi superiori al componente più in alto">Allinea in alto</button>
-          <button data-act="align-center-y" title="Mette i centri sulla stessa orizzontale (es. una fila di valvole)">Allinea i centri in orizzontale</button>
-          <button data-act="align-bottom" title="Allinea i bordi inferiori al componente più in basso">Allinea in basso</button>
-          <button data-act="align-dist-h" title="Stesso passo orizzontale tra i centri; il primo e l'ultimo restano fermi (almeno 3 componenti)">Distribuisci in orizzontale</button>
-          <button data-act="align-dist-v" title="Stesso passo verticale tra i centri; il primo e l'ultimo restano fermi (almeno 3 componenti)">Distribuisci in verticale</button>
-        </div>
-      </details>
       <span class="doc"><span id="doc-name"></span> <span id="save-state" class="save-state" role="status"></span></span>
     </div>
     <div class="mode-switch" role="group" aria-label="Modalità">
@@ -67,14 +47,14 @@
       <button id="btn-sim" data-act="sim" aria-pressed="false" title="Anima lo schema e prova i comandi delle valvole">▶ Simula</button>
     </div>
     <div class="tb-right">
-      <button id="btn-undo" class="icon-btn" data-act="undo" title="Annulla (Ctrl+Z)" aria-label="Annulla">↶</button>
-      <button id="btn-redo" class="icon-btn" data-act="redo" title="Ripeti (Ctrl+Y)" aria-label="Ripeti">↷</button>
       <select id="examples" aria-label="Esempi"><option value="">Esempi…</option></select>
       <button data-act="pdf" title="Scarica il foglio di disegno in PDF">PDF</button>
       <button id="status" class="status ok" data-act="issues" aria-expanded="false" aria-controls="issues-panel" title="Validazione: fai clic per l'elenco dei problemi">…</button>
     </div>
     <input type="file" id="file-input" accept=".json,application/json" hidden>
   </header>
+  <!-- comandi di modifica con icona: si riempie da src/ui/cmdbar.ts -->
+  <div id="cmdbar" role="toolbar" aria-label="Comandi di modifica"></div>
 
   <nav id="rail" aria-label="Sezioni della palette">
     <button data-rail="pneu" title="Componenti pneumatici"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M6 13 L10 6 L14 13 Z"/></svg>Pneum.</button>
@@ -127,7 +107,7 @@
       <button data-act="zoom-out" title="Riduci" aria-label="Riduci">−</button>
       <button id="zoom-level" data-act="zoom-reset" title="Zoom al 100%">100%</button>
       <button data-act="zoom-in" title="Ingrandisci" aria-label="Ingrandisci">+</button>
-      <button data-act="fit" title="Adatta la vista (F)">Adatta</button>
+      <button data-act="fit" title="Adatta la vista (F)" aria-label="Adatta">Adatta</button>
       <details id="view-filter" class="menu up">
         <summary title="Scegli cosa mostrare nell'area di lavoro">Mostra ▾</summary>
         <div class="menu-body" id="view-filter-body"></div>

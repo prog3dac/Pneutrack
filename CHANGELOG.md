@@ -3,6 +3,13 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.62.0 · 2026-12-15
+
+- **Editor degli schemi: barra dei comandi con icone**, come nell'editor dei simboli. Sotto l'intestazione: Annulla e Ripeti, Taglia, Copia, Incolla, Duplica, Elimina, Seleziona tutto, Dati del componente, Ruota, Specchia ↔ e ↕, Su griglia e gli otto allineamenti (bordi, centri, distribuisci). Il suggerimento dice il tasto; i pulsanti che non servono sono spenti. In Simula la barra non c'è.
+- Il menu *Modifica* e le frecce ↶ ↷ dell'intestazione non ci sono più: gli stessi comandi sono nella barra.
+- La barra sopra la selezione e i pulsanti dello zoom usano le stesse icone al posto dei caratteri.
+- Gli schemi salvati si aprono uguali.
+
 ## 0.61.0 · 2026-12-15
 
 - **Editor dei simboli: barra dei comandi in alto.** Sotto l'intestazione ci sono i comandi più usati, con icona e nome: Annulla e Ripeti, Taglia, Copia e Incolla, Duplica ed Elimina, Seleziona tutto, Ruota 90° e 45°, Specchia ↔ e ↕, Su griglia, Riduci, Ingrandisci e Adatta, e il Passo griglia. Il suggerimento dice il tasto; i pulsanti che non servono (per esempio Ruota senza selezione) sono spenti.
