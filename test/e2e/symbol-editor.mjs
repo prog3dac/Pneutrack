@@ -82,6 +82,41 @@ assert.ok((await items()).some((i) => i.t === "text" && i.s === "P1"), "annulla"
 await page.keyboard.press("Control+y");
 assert.ok((await items()).some((i) => i.t === "text" && i.s === "P2"), "ripeti");
 
+// testo su più righe: Maiusc+Invio va a capo, Invio conferma
+{
+  const b = await page.locator("#se-cv text", { hasText: "P2" }).boundingBox();
+  await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2);
+  await page.waitForSelector("#se-text:not([hidden])");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("Riga 2");
+  assert.equal(await page.isVisible("#se-text"), true, "Maiusc+Invio non chiude la casella");
+  await page.keyboard.press("Enter");
+  const t = (await items()).find((i) => i.t === "text" && i.s.startsWith("P2"));
+  assert.equal(t?.s, "P2\nRiga 2", "testo su due righe");
+  const lines = await page.locator("#se-cv text", { hasText: /^(P2|Riga 2)$/ }).evaluateAll((els) => els.map((e) => +e.getAttribute("y")));
+  assert.equal(lines.length, 2, "una riga per <text>");
+  assert.ok(Math.abs(lines[1] - lines[0] - 1.75) < 1e-6, "righe a 1,4 × 1,25M");
+  // in Proprietà: casella su più righe e allineamento
+  await page.click('#se-tools [data-t="select"]');
+  const b2 = await page.locator("#se-cv text", { hasText: "P2" }).boundingBox();
+  await page.mouse.click(b2.x + b2.width / 2, b2.y + b2.height / 2);
+  const tabBefore = await page.getAttribute("#se-tabs button.on", "data-p");
+  await page.click('#se-tabs [data-p="se-prop"]');
+  assert.equal(await page.inputValue('#se-prop textarea[data-k="s"]'), "P2\nRiga 2", "testo nel pannello");
+  await page.selectOption('#se-prop select[data-k="al"]', "middle");
+  assert.equal((await items()).find((i) => i.id === t.id)?.al, "middle", "allineamento al centro");
+  assert.equal(await page.locator("#se-cv text", { hasText: "Riga 2" }).getAttribute("text-anchor"), "middle");
+  await page.fill('#se-prop textarea[data-k="s"]', "P2");
+  await page.dispatchEvent('#se-prop textarea[data-k="s"]', "change");
+  await page.selectOption('#se-prop select[data-k="al"]', "start");
+  const back = (await items()).find((i) => i.id === t.id);
+  assert.equal(back.s, "P2", "torna su una riga");
+  assert.equal("al" in back, false, "a sinistra non si salva");
+  await page.click(`#se-tabs [data-p="${tabBefore}"]`);
+  await page.keyboard.press("Escape");
+}
+
 // rettangolo trascinando
 await page.click('#se-tools [data-t="rect"]');
 await page.mouse.move(...at(-200, 100));

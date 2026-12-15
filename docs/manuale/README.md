@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.58.1**.
+Aggiornato alla versione **0.59.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -65,6 +65,11 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    - *Annotazione*: richiamo e ruota (testi), *Blocca posizione*, *Porta in primo piano* / *Porta sullo
      sfondo* (cambia l'ordine tra le annotazioni dello stesso strato: i testi restano sopra i simboli, le
      forme sotto), appunti, elimina.
+
+   **Testi su più righe.** Nel pannello di un testo, di una nota, di un richiamo e nel *Titolo* di un
+   contorno di gruppo `Invio` va a capo. Le righe distano 1,25 volte il corpo del carattere; allineamento
+   (a sinistra, al centro, a destra) e rotazione valgono per tutto il blocco. Nel PDF, nell'SVG e nel DXF
+   ogni riga è un testo a sé. Il titolo del contorno in basso cresce verso l'alto dal bordo.
    - *Foglio vuoto*: *Incolla qui* (nel punto del clic), seleziona tutto, *Allinea tutto alla griglia*, adatta la vista, dati dello
      schema e del foglio, annulla, ripeti.
    - In *simulazione* lo schema non si modifica: il menu offre solo *Regola…* per i componenti con
@@ -167,8 +172,13 @@ comportamento in simulazione.
   cambiano coda e punta, la lunghezza (la coda resta ferma), l'altezza della punta (1M di base, apertura 30°),
   punta piena o vuota e la doppia punta (freccia nei due versi).
 - **Testo**: con lo strumento testo si fa clic sul foglio e si scrive nella casella che compare lì; `Invio`
-  o un clic altrove conferma, `Esc` annulla. Il testo è alto 1,25M (2,5 mm, come vuole la norma). Per
-  cambiarlo: doppio clic sul testo, oppure si seleziona e si preme `Invio`.
+  o un clic altrove conferma, `Maiusc+Invio` va a capo, `Esc` annulla. Il testo è alto 1,25M (2,5 mm, come
+  vuole la norma) e le righe distano 1,4 volte l'altezza (1,75M, scrittura tipo B della ISO 3098-1). Per
+  cambiarlo: doppio clic sul testo, oppure si seleziona e si preme `Invio`. In **Proprietà** il testo si
+  scrive in una casella su più righe (lì `Invio` va a capo) e l'**allineamento** mette x a sinistra, al
+  centro o alla fine delle righe; x e y sono sulla linea di base della prima riga. Ruotando o specchiando
+  il disegno il testo si sposta con il suo punto e resta orizzontale. Nello schema ogni riga del simbolo
+  personalizzato è un testo a sé (anche nel DXF).
 - La scheda **Elementi ISO** a destra ha le 178 figure della ISO 1219-1, sezione 8 (linee, cornici,
   frecce, segni di comando…), con le quote della norma e il punto di inserimento nella nota: un clic
   sull'elemento e uno sul foglio per inserirlo. Si cerca per clausola, codice (es. `2172V1`) o nome.

@@ -824,10 +824,14 @@ function renderAnnotations() {
       if (a.kind === "rect" && a.title) {
         const fs = fontUnits(DEFAULT_TEXT_SIZE, textK()), pos = a.titlePos ?? "tl";
         const right = pos.endsWith("r"), bottom = pos.startsWith("b");
-        const t = el("text", { x: right ? a.x + a.w - 8 : a.x + 8, y: bottom ? a.y + a.h - 8 : a.y + fs + 4, class: "ann-text" });
-        t.setAttribute("style", `fill:${color};font-size:${fs}px;font-weight:600;text-anchor:${right ? "end" : "start"}`);
-        t.textContent = a.title;
-        g.append(t);
+        // più righe come i testi liberi (passo 1,25 del corpo); in basso le righe salgono dal bordo
+        const lines = a.title.split("\n"), y0 = bottom ? a.y + a.h - 8 - (lines.length - 1) * fs * 1.25 : a.y + fs + 4;
+        lines.forEach((line, i) => {
+          const t = el("text", { x: right ? a.x + a.w - 8 : a.x + 8, y: y0 + i * fs * 1.25, class: "ann-text" });
+          t.setAttribute("style", `fill:${color};font-size:${fs}px;font-weight:600;text-anchor:${right ? "end" : "start"}`);
+          t.textContent = line || "\u00a0";
+          g.append(t);
+        });
       }
       annMeasured.set(a.id, { x: a.x, y: a.y, w: a.w, h: a.h });
     } else if (a.kind === "line") {
@@ -2020,8 +2024,9 @@ function renderAnnPanel(panel: HTMLElement, title: HTMLElement, id: string) {
     box.addEventListener("change", () => set("box", box.value, "none"));
     panel.append(field("Riquadro", box));
   } else if (a.kind === "rect") {
-    const t = document.createElement("input");
-    t.name = "ann-title"; t.value = a.title ?? ""; t.placeholder = "facoltativo";
+    const t = document.createElement("textarea");
+    t.name = "ann-title"; t.value = a.title ?? ""; t.placeholder = "facoltativo (Invio per andare a capo)";
+    t.rows = Math.min(4, Math.max(1, (a.title ?? "").split("\n").length));
     liveText(t, (x, v) => { if (x.kind === "rect") { if (v.trim()) x.title = v; else delete x.title; } });
     panel.append(field("Titolo", t));
     const pos = document.createElement("select");

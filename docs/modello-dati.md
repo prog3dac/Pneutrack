@@ -272,7 +272,7 @@ PDF, all'SVG e al DXF.
 | `fill` | `rect`, `ellipse`, `text` con riquadro | `none`, `tint` (colore chiaro), `white` (copre il disegno) |
 | `locked` | tutti | `true`: non si sposta trascinando |
 | `x`, `y`, `w`, `h` | `rect`, `ellipse` | riquadro in unità dello schema (3 per mm) |
-| `round`, `title`, `titlePos`, `carry` | `rect` | angoli arrotondati; titolo e angolo (`tl`, `tr`, `bl`, `br`); `carry`: spostandolo si porta dietro i componenti racchiusi |
+| `round`, `title`, `titlePos`, `carry` | `rect` | angoli arrotondati; titolo (`\n` va a capo) e angolo (`tl`, `tr`, `bl`, `br`); `carry`: spostandolo si porta dietro i componenti racchiusi |
 | `points`, `start`, `end` | `line` | punti; terminali `none`, `arrow`, `open` (triangolo vuoto, flusso ISO 1219), `dot` |
 | `x`, `y`, `text` | `text` | linea di base della prima riga sul lato dell'allineamento; `\n` va a capo |
 | `size`, `bold`, `italic`, `align`, `rot`, `box` | `text` | altezza in mm (ISO 3098); `left`/`center`/`right`; quarti di giro antiorari; `rect`, `round`, `triangle` (indice di revisione) |
@@ -453,6 +453,8 @@ cambia gli schemi già fatti.
 
 - Le misure sono in M (1M = 2 mm, 10 unità dello schema), con l'origine (la croce dell'editor) nel centro del
   componente e y verso il basso. Forme: `line`, `poly`, `rect`, `circle`, `arc`, `text`.
+- `text`: `s` è il testo (`\n` va a capo, righe a passo 1,4 × `size`), `size` l'altezza in M, `x`, `y` la linea di
+  base della prima riga; `al` (facoltativo) `middle` o `end` mette x al centro o alla fine delle righe (senza: inizio).
 - Le forme `port` sono le porte: `name` è il numero ISO 5599 (o `A`, `B`, `L` come nel catalogo), unico nel
   simbolo; `kind` è `supply`, `work`, `exhaust` o `pilot`; `dir` il lato da cui esce la linea. Stanno su nodi di
   1M, quindi sulla griglia dello schema. Nessuna porta è obbligatoria.

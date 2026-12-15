@@ -35,8 +35,26 @@ export interface ArcItem extends Base { t: "arc"; x: number; y: number; r: numbe
  * (apertura 30°), piena o vuota; `both` mette la punta anche sulla coda (freccia nei due versi).
  */
 export interface ArrowItem extends Base { t: "arrow"; a: Pt; b: Pt; head: Fill; both: boolean; hl: number; hw: number; dash: Dash }
-/** testo con la linea di base in y e l'inizio in x; size = altezza in M */
-export interface TextItem extends Base { t: "text"; x: number; y: number; s: string; size: number }
+/**
+ * Testo: (x;y) è sulla linea di base della prima riga, all'inizio, al centro o alla fine secondo `al`
+ * (senza `al` a sinistra); size = altezza in M. `s` può avere più righe separate da "\n", distanti
+ * `TEXT_LINE` volte l'altezza (ISO 3098).
+ */
+export interface TextItem extends Base { t: "text"; x: number; y: number; s: string; size: number; al?: TextAlign }
+/** allineamento delle righe rispetto a x (come text-anchor dell'SVG); "start" non si salva */
+export type TextAlign = "start" | "middle" | "end";
+export const TEXT_ALIGN_LABEL: Record<TextAlign, string> = { start: "a sinistra", middle: "al centro", end: "a destra" };
+/** passo tra le linee di base delle righe, in multipli dell'altezza (ISO 3098-1, scrittura tipo B: 14/10 h) */
+export const TEXT_LINE = 1.4;
+/** righe di un testo (anche con a capo Windows "\r\n") */
+export const textLines = (s: string): string[] => s.replace(/\r\n?/g, "\n").split("\n");
+/** testo come si salva: senza spazi in coda alle righe né righe vuote in testa e in coda (quelle in mezzo restano) */
+export const cleanText = (s: string): string => textLines(s).map((l) => l.trimEnd()).join("\n").trim();
+/** stesso testo con un altro allineamento; il punto (x;y) resta dov'è ("start" non si salva) */
+export function withAlign(it: TextItem, al: TextAlign): TextItem {
+  const { al: _old, ...rest } = it;
+  return al === "middle" || al === "end" ? { ...rest, al } : rest;
+}
 /** tipo di porta, come nel catalogo dei componenti */
 export type PortKind = "supply" | "work" | "exhaust" | "pilot";
 /** lato da cui la linea esce dalla porta */
@@ -263,8 +281,27 @@ export function unwrap(a0: number, a1: number): number {
   return a0 + d;
 }
 
-/** larghezza stimata di un testo (Arial: circa 0,6 volte l'altezza per carattere) */
-const textWidth = (it: TextItem) => it.size * 0.6 * Math.max(1, it.s.length);
+/** larghezza stimata di un testo (Arial: circa 0,6 volte l'altezza per carattere), la riga più lunga */
+const textWidth = (it: TextItem) => it.size * 0.6 * Math.max(1, ...textLines(it.s).map((l) => l.length));
+/** riquadro stimato di un testo su una o più righe: [x0, y0, x1, y1] */
+function textBBox(it: TextItem): BBox {
+  const w = textWidth(it), n = textLines(it.s).length;
+  const x0 = it.al === "middle" ? it.x - w / 2 : it.al === "end" ? it.x - w : it.x;
+  return [x0, it.y - it.size, x0 + w, it.y + (n - 1) * TEXT_LINE * it.size];
+}
+/**
+ * Testo in SVG: un elemento <text> per riga, così ogni riga resta un testo a sé anche nel DXF e nel PDF.
+ * `attrs` sono gli attributi comuni (carattere, colore…).
+ */
+export function textLinesSvg(it: Pick<TextItem, "x" | "y" | "s" | "size" | "al">, attrs: string, scale = 1, anchorStyle = false): string {
+  const k = (v: number) => +(v * scale).toFixed(3);
+  const anchor = it.al ?? "start";
+  return textLines(it.s).map((line, i) => {
+    const y = k(it.y + i * TEXT_LINE * it.size);
+    const a = anchorStyle ? "" : anchor !== "start" ? ` text-anchor="${anchor}"` : "";
+    return `<text x="${k(it.x)}" y="${y}"${a}${attrs}>${esc(line)}</text>`;
+  }).join("");
+}
 
 /* ===== Geometria ===== */
 
@@ -283,7 +320,7 @@ export function bbox(it: Item): BBox {
       return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
     }
     case "arrow": return bboxAll(arrowParts(it));
-    case "text": return [it.x, it.y - it.size, it.x + textWidth(it), it.y];
+    case "text": return textBBox(it);
     case "port": return [it.x, it.y, it.x, it.y];
   }
 }
@@ -441,9 +478,11 @@ export function shapeSvg(it: Item, sw: number, col: string, hit = false): string
     case "rect": return `<rect ${st} fill="${fl(it.fill)}" x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}"${it.rx ? ` rx="${it.rx}"` : ""}/>`;
     case "circle": return `<circle ${st} fill="${fl(it.fill)}" cx="${it.x}" cy="${it.y}" r="${it.r}"/>`;
     case "arc": return `<polyline ${st} fill="none" points="${P(arcPts(it.x, it.y, it.r, it.a0, it.a1, Math.max(8, Math.ceil(Math.abs(it.a1 - it.a0) / 6))))}"/>`;
-    case "text": return hit
-      ? `<rect x="${it.x}" y="${R2(it.y - it.size)}" width="${R2(textWidth(it))}" height="${it.size}" fill="rgba(0,0,0,0.001)"/>`
-      : `<text x="${it.x}" y="${it.y}" font-size="${it.size}" font-family="Arial, sans-serif" fill="${col}">${esc(it.s)}</text>`;
+    case "text": {
+      if (!hit) return textLinesSvg(it, ` font-size="${it.size}" font-family="Arial, sans-serif" fill="${col}"`);
+      const b = textBBox(it);
+      return `<rect x="${R2(b[0])}" y="${R2(b[1])}" width="${R2(b[2] - b[0])}" height="${R2(b[3] - b[1])}" fill="rgba(0,0,0,0.001)"/>`;
+    }
     case "port": {
       if (hit) return `<circle cx="${it.x}" cy="${it.y}" r="0.55" fill="rgba(0,0,0,0.001)"/>`;
       const v = dirVec(it.dir), l = portLabelAt(it);
@@ -523,7 +562,11 @@ function shapeIn(raw: unknown): Item | null {
       const hl = num(r.hl, ARROW_HL), hw = num(r.hw, ARROW_HW);
       return { t: "arrow", id, a: a[0]!, b: a[1]!, head: fillIn(r.head), both: r.both === true, hl: hl > 0 ? hl : ARROW_HL, hw: hw > 0 ? hw : ARROW_HW, dash: dashIn(r.dash) };
     }
-    case "text": return { t: "text", id, x: num(r.x), y: num(r.y), s: String(r.s ?? ""), size: num(r.size, TEXT_SIZE) };
+    case "text": {
+      const t: TextItem = { t: "text", id, x: num(r.x), y: num(r.y), s: textLines(String(r.s ?? "")).join("\n"), size: num(r.size, TEXT_SIZE) };
+      if (r.al === "middle" || r.al === "end") t.al = r.al;
+      return t;
+    }
     case "port": { // porta senza nome: non si può collegare, si scarta
       const name = r.name == null ? "" : String(r.name).trim();
       if (!name || typeof r.x !== "number" || typeof r.y !== "number") return null;

@@ -4,7 +4,7 @@
  * sezione 8 e si salva in JSON o SVG. I simboli non entrano negli schemi né nella simulazione.
  */
 import {
-  type Item, type Motion, type PortItem, type Pt, type SymbolDoc, type TextItem, MOTION_LABEL, PORT_DIR_LABEL, defaultStep, motionOffset, PORT_KIND_LABEL, PORT_NAMES, R2, nearestSide, port, TEXT_SIZE, addItems, arc, arcPts, bbox, bboxAll,
+  type Item, type Motion, type PortItem, type Pt, type SymbolDoc, type TextAlign, type TextItem, MOTION_LABEL, TEXT_ALIGN_LABEL, TEXT_LINE, cleanText, textLines, withAlign, PORT_DIR_LABEL, defaultStep, motionOffset, PORT_KIND_LABEL, PORT_NAMES, R2, nearestSide, port, TEXT_SIZE, addItems, arc, arcPts, bbox, bboxAll,
   checks, circle, emptyDoc, esc, line, loadDoc, mapItem, poly, rect, rotateItem, saveDoc, shapeSvg, svgString, text, thumbSvg,
   translate, triPts, unwrap, gridCenter, snapItems, arrow, arrowLength, lineLength, regroup, setArrowField, setLineField, wholeGroups, withGroups,
 } from "./model";
@@ -45,7 +45,7 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
   const $ = <T extends Element = HTMLElement>(s: string) => root.querySelector(s) as T;
   const cv = $<SVGSVGElement>("#se-cv");
   const main = $("#se-main");
-  const textBox = $<HTMLInputElement>("#se-text");
+  const textBox = $<HTMLTextAreaElement>("#se-text");
 
   let doc: SymbolDoc = emptyDoc();
   let sel = new Set<number>();
@@ -62,7 +62,7 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
   /** anteprima delle parti mobili: caselle di cui scorre la valvola e frazione di corsa del pistone */
   let preview = { shift: 0, frac: 0 };
   /** testo in modifica sul foglio: nuovo in un punto o esistente */
-  let editing: { at: Pt; id: number | null } | null = null;
+  let editing: { at: Pt; id: number | null; al: TextAlign } | null = null;
 
   const snapv = (v: number) => R2(Math.round(v / snap) * snap);
   const pushH = () => { hist.push(JSON.stringify(doc)); if (hist.length > 150) hist.shift(); redoStack.length = 0; };
@@ -117,10 +117,21 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     textBox.style.left = `${view.x + editing.at[0] * view.s}px`;
     textBox.style.top = `${view.y + editing.at[1] * view.s - size * 1.15}px`;
     textBox.style.fontSize = `${Math.max(10, size)}px`;
+    textBox.style.lineHeight = String(TEXT_LINE);
+    // la casella si allinea come il testo: x è l'inizio, il centro o la fine delle righe
+    textBox.style.textAlign = editing.al === "middle" ? "center" : editing.al === "end" ? "right" : "left";
+    textBox.style.transform = editing.al === "middle" ? "translateX(-50%)" : editing.al === "end" ? "translateX(-100%)" : "";
+    fitTextBox();
+  }
+  /** la casella cresce con le righe e con la riga più lunga */
+  function fitTextBox() {
+    const lines = textLines(textBox.value);
+    textBox.rows = Math.max(1, lines.length);
+    textBox.cols = Math.max(10, ...lines.map((l) => l.length + 1));
   }
   function startText(at: Pt, existing?: TextItem) {
     if (editing) commitText();
-    editing = { at: existing ? [existing.x, existing.y] : at, id: existing ? existing.id : null };
+    editing = { at: existing ? [existing.x, existing.y] : at, id: existing ? existing.id : null, al: existing?.al ?? "start" };
     textBox.value = existing ? existing.s : "";
     textBox.hidden = false;
     draw();
@@ -129,7 +140,8 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
   }
   function commitText() {
     if (!editing) return;
-    const e = editing, s = textBox.value.trim();
+    // si tolgono gli spazi in coda a ogni riga e le righe vuote in testa e in coda; quelle in mezzo restano
+    const e = editing, s = cleanText(textBox.value);
     editing = null;
     textBox.hidden = true;
     if (e.id === null) {
@@ -145,8 +157,10 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     refresh();
   }
   function cancelText() { if (!editing) return; editing = null; textBox.hidden = true; draw(); }
+  textBox.addEventListener("input", fitTextBox);
   textBox.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); commitText(); }
+    // Invio conferma, Maiusc+Invio (o Alt+Invio) va a capo
+    if (e.key === "Enter" && !e.shiftKey && !e.altKey) { e.preventDefault(); commitText(); }
     else if (e.key === "Escape") { e.preventDefault(); cancelText(); }
     e.stopPropagation();
   });
@@ -372,7 +386,13 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
             `<div class="se-row"><label>punta</label><select data-k="head"><option value="solid" ${i.head === "solid" ? "selected" : ""}>piena</option><option value="none" ${i.head !== "solid" ? "selected" : ""}>vuota</option></select></div>` +
             `<div class="se-row"><label>doppia punta</label><input data-k="both" type="checkbox" ${i.both ? "checked" : ""}></div>`;
         }
-        if (i.t === "text") h += f("s", "testo", "text") + f("x", "x") + f("y", "y") + f("size", "altezza (M)");
+        if (i.t === "text") {
+          h += `<div class="se-row"><label>testo</label><textarea data-k="s" rows="${Math.min(6, Math.max(2, textLines(i.s).length))}">${esc(i.s)}</textarea></div>` +
+            `<div class="se-row"><label>allineamento</label><select data-k="al">${(Object.entries(TEXT_ALIGN_LABEL) as [TextAlign, string][])
+              .map(([o, t]) => `<option value="${o}" ${o === (i.al ?? "start") ? "selected" : ""}>${t}</option>`).join("")}</select></div>` +
+            f("x", "x") + f("y", "y") + f("size", "altezza (M)") +
+            `<small>Più righe: Maiusc+Invio nella casella sul foglio, Invio qui. x e y sono sulla prima riga.</small>`;
+        }
         if (i.t === "port") {
           const sel = (k: string, l: string, opts: [string, string][], v: string) =>
             `<div class="se-row"><label>${l}</label><select data-k="${k}">${opts.map(([o, t]) => `<option value="${o}" ${o === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>`;
@@ -407,13 +427,17 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     }));
     if (its.length === 1) {
       const id = its[0]!.id;
-      p.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-k]").forEach((el) => (el.onchange = () => {
+      p.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("[data-k]").forEach((el) => (el.onchange = () => {
         const k = el.dataset.k!;
         const v = el instanceof HTMLInputElement && el.type === "checkbox" ? el.checked
           : el instanceof HTMLInputElement && el.type === "number" ? (Number.isFinite(parseFloat(el.value)) ? parseFloat(el.value) : 0) : el.value;
+        if (k === "s" && !cleanText(String(v))) { refresh(); return; } // un testo vuoto non si accetta: resta quello di prima
         pushH();
         doc.items = doc.items.map((i) => (i.id !== id ? i : i.t === "arrow" ? setArrowField(i, k, v)
-          : i.t === "line" && k !== "dash" ? setLineField(i, k, v) : ({ ...i, [k]: v } as Item)));
+          : i.t === "line" && k !== "dash" ? setLineField(i, k, v)
+          : i.t === "text" && k === "al" ? withAlign(i, v as TextAlign)
+          : i.t === "text" && k === "s" ? { ...i, s: cleanText(String(v)) }
+          : ({ ...i, [k]: v } as Item)));
         if (its[0]!.t === "arrow" || its[0]!.t === "line") refresh(); else draw();
       }));
     }
