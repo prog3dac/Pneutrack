@@ -3,6 +3,13 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.59.0 · 2026-12-15
+
+- **Editor dei simboli: testo su più righe.** Nella casella sul foglio *Maiusc+Invio* va a capo (*Invio* conferma come prima); in *Proprietà* il testo ha una casella su più righe. Le righe distano 1,4 volte l'altezza (ISO 3098-1, tipo B).
+- **Editor dei simboli: allineamento del testo** a sinistra, al centro o a destra rispetto al suo punto, in *Proprietà*.
+- **Schema: titolo del contorno di gruppo su più righe** (*Invio* va a capo nel campo *Titolo*); in basso le righe salgono dal bordo. I testi liberi, le note e i richiami andavano già a capo.
+- Nei simboli personalizzati, nel PDF, nell'SVG e nel DXF ogni riga è un testo a sé. Simboli e schemi salvati prima si aprono uguali.
+
 ## 0.58.1 · 2026-12-14
 
 - **Segni base dei contatti elettrici ricontrollati sulle figure della norma.** Erano state disegnate come parte del simbolo alcune linee di quota:
