@@ -201,6 +201,7 @@ button.link:hover { text-decoration: underline; }
 }
 /* zone di comando dei componenti con un simbolo personalizzato: trasparenti, colorate quando il lato è comandato */
 .symbol .side-hit { fill: transparent; stroke: none; }
+.symbol [data-side] .act-hit, .symbol [data-side].active .act-hit { fill: transparent; stroke: none; }
 .symbol [data-side].active .side-hit { fill: var(--accent-soft); fill-opacity: .45; stroke: none; }
 .symbol polygon.custom-poly { stroke: var(--ink); stroke-width: 1.6; fill: none; stroke-linejoin: round; }
 .symbol .fill { fill: var(--ink); stroke: none; }

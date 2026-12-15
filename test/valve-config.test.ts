@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CircuitDoc } from "../src/model/circuit";
 import { buildComponent, ParameterError, restPosition, type ComponentData } from "../src/model/components";
 import {
-  boxPaths, CELLS, formatBoxes, parseBox, parseBoxes, STANDARD_BOXES, valveBoxes, WAYS, type Ways,
+  boxPaths, CELLS, formatBoxes, parseBox, parseBoxes, sameBox, STANDARD_BOXES, valveBoxes, WAYS, type Ways,
 } from "../src/model/valveBody";
 import {
   applyValveConfig, defaultBoxes, sanitizeValve, standardFunctionFor, valveConfigOf, valveTemplate,
@@ -38,7 +38,10 @@ describe("corpo delle valvole: caselle uniche per simbolo e simulazione", () => 
       "5/3E": { "14": [["1", "4"], ["2", "3"]], "12": [["1", "2"], ["4", "5"]], "0": [["4", "5"], ["2", "3"]] },
       "5/3P": { "14": [["1", "4"], ["2", "3"]], "12": [["1", "2"], ["4", "5"]], "0": [["1", "4"], ["1", "2"]] },
     };
-    for (const [fn, paths] of Object.entries(before)) expect(boxPaths(STANDARD_BOXES[fn]!), fn).toEqual(paths);
+    // stessi passaggi, senza contare l'ordine e il verso (i centri ora sono disegnati con le giunzioni)
+    const key = (p: Partial<Record<string, [string, string][]>>) =>
+      Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v!.map((q) => [...q].sort().join("-")).sort()]));
+    for (const [fn, paths] of Object.entries(before)) expect(key(boxPaths(STANDARD_BOXES[fn]!)), fn).toEqual(key(paths));
   });
 
   it("legge e riscrive le caselle personalizzate", () => {
@@ -47,7 +50,36 @@ describe("corpo delle valvole: caselle uniche per simbolo e simulazione", () => 
     expect(() => parseBoxes("1>5 | x1", 4)).toThrow(/porta 5 non esiste/);
     expect(() => parseBoxes("1>2", 3)).toThrow(/2 o 3 caselle/);
     expect(() => parseBoxes("1>1 | x1", 3)).toThrow(/a sé stessa/);
-    expect(() => parseBox("1-2")).toThrow(/non valido/);
+    expect(() => parseBox("1-")).toThrow(/non valido/);
+    expect(() => parseBox("1~2")).toThrow(/non valido/);
+    // porte collegate senza verso (linee e giunzioni)
+    expect(parseBox("2-3-4 x1")).toEqual([["c", "2", "3", "4"], ["x", "1"]]);
+    expect(formatBoxes(parseBoxes("1-2-4 x3 | 2-4 1-3", 4))).toBe("1-2-4 x3 | 2-4 1-3");
+    expect(() => parseBoxes("1-1 | x1", 3)).toThrow(/ripetuta/);
+    expect(() => parseBoxes("1-5 | x1", 4)).toThrow(/porta 5 non esiste/);
+  });
+
+  it("collegamenti senza verso: un passaggio verso la porta comune", () => {
+    expect(boxPaths([parseBox("2-3-4 x1"), parseBox("1-2-4 x3")])).toEqual({
+      "14": [["3", "2"], ["3", "4"]], "12": [["1", "2"], ["1", "4"]],
+    });
+    expect(boxPaths([parseBox("2-4 1-3-5"), parseBox("x1")])["14"]).toEqual([["2", "4"], ["1", "3"], ["1", "5"]]);
+    expect(sameBox(parseBox("4-3-2 x1"), parseBox("x1 2-3-4"))).toBe(true);
+    expect(sameBox(parseBox("2-3-4 x1"), parseBox("4>3 2>3 x1"))).toBe(false);
+  });
+
+  it("le caselle del configuratore sono quelle del file «valvole» dell'editor dei simboli", () => {
+    expect(WAYS.map((w) => CELLS[w].length)).toEqual([2, 5, 15, 7]);
+    // nessuna casella ripetuta nello stesso elenco
+    for (const w of WAYS) {
+      const list = CELLS[w];
+      list.forEach((c, i) => list.forEach((d, j) => { if (j > i) expect(sameBox(c.items, d.items), `${c.label} / ${d.label}`).toBe(false); }));
+    }
+    // le funzioni normalizzate si compongono con le caselle dell'elenco
+    for (const [fn, boxes] of Object.entries(STANDARD_BOXES)) {
+      const w = Number(fn[0]) as Ways;
+      for (const b of boxes) expect(CELLS[w].some((c) => sameBox(c.items, b)), `${fn}: ${formatBoxes([b])}`).toBe(true);
+    }
   });
 
   it("ogni casella dell'elenco usa solo le porte delle sue vie", () => {

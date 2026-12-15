@@ -36,7 +36,9 @@ export interface ValveConfig {
 export function defaultBoxes(ways: Ways, positions: number): string[] {
   const std = STANDARD_FUNCTIONS.find((f) => waysOf(f) === ways && positionsOf(f) === positions && f.length === 3);
   if (std) return STANDARD_BOXES[std]!.map(formatBox);
-  return CELLS[ways].slice(0, positions).map((c) => formatBox(c.items));
+  // con meno caselle che posizioni (2 vie, 3 posizioni) l'elenco ricomincia
+  const list = CELLS[ways];
+  return Array.from({ length: positions }, (_, i) => formatBox(list[i % list.length]!.items));
 }
 
 export function valveConfigOf(c: ComponentData): ValveConfig {
