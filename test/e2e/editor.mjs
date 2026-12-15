@@ -885,19 +885,24 @@ await settled();
 s = await state();
 assert.equal(s.doc.components.length, nAll - 1);
 assert.ok(!s.doc.components.some((c) => c.id === gauge));
-await menuAct("paste", "#edit-menu");
+await page.click('#cmdbar [data-act="paste"]');
 await settled();
 s = await state();
 assert.equal(s.doc.components.length, nAll);
 assert.ok(s.doc.components.some((c) => c.id === gauge), "la sigla libera torna uguale");
 
-// 16b. allineamento: centri sulla stessa orizzontale dal menu Modifica, poi annulla
+// 16a. barra dei comandi con icone: in Disegno c'è, in Simula no; i pulsanti sul foglio hanno un'icona
+assert.ok(await page.isVisible("#cmdbar"), "barra dei comandi visibile in Disegno");
+assert.equal(await page.locator("#cmdbar svg").count(), await page.locator("#cmdbar button").count(), "un'icona per pulsante");
+assert.equal(await page.locator('#view-tools [data-act="fit"] svg').count(), 1, "Adatta con icona");
+
+// 16b. allineamento: centri sulla stessa orizzontale dalla barra dei comandi, poi annulla
 await page.click("#canvas", { position: { x: 40, y: 40 } });
-assert.equal(await page.locator('#edit-menu [data-act="align-center-y"]').isDisabled(), true, "allinea serve una selezione");
+assert.equal(await page.locator('#cmdbar [data-act="align-center-y"]').isDisabled(), true, "allinea serve una selezione");
 await page.keyboard.press("Control+a");
 assert.ok(await page.locator('#properties [data-block-act="align-left"]').count(), "comandi di allineamento nel pannello");
 const beforeAlign = (await state()).doc.layout;
-await menuAct("align-center-y", "#edit-menu");
+await page.click('#cmdbar [data-act="align-center-y"]');
 await settled();
 s = await state();
 assert.equal(new Set(s.doc.components.map((c) => s.doc.layout[c.id].y)).size, 1, "tutti i centri sulla stessa riga");
@@ -915,9 +920,9 @@ for (const l of Object.values(shifted.layout)) { l.x += 3; l.y += 7; }
 await page.evaluate((d) => window.pneutrack.loadDoc(d, { fit: false }), shifted);
 await settled();
 await page.click("#canvas", { position: { x: 40, y: 40 } });
-assert.equal(await page.locator('#edit-menu [data-act="snap-grid"]').isDisabled(), false, "senza selezione vale per tutto il foglio");
-assert.match(await page.textContent('#edit-menu [data-act="snap-grid"]'), /Allinea tutto alla griglia/);
-await menuAct("snap-grid", "#edit-menu");
+assert.equal(await page.locator('#cmdbar [data-act="snap-grid"]').isDisabled(), false, "senza selezione vale per tutto il foglio");
+assert.match(await page.getAttribute('#cmdbar [data-act="snap-grid"]', "title"), /Allinea tutto alla griglia/);
+await page.click('#cmdbar [data-act="snap-grid"]');
 await settled();
 s = await state();
 assert.ok(s.doc.components.every((c) => s.doc.layout[c.id].x % 10 === 0 && s.doc.layout[c.id].y % 10 === 0), "tutti sulla griglia");
@@ -1043,6 +1048,7 @@ assert.match(await page.textContent('[data-component="V1"]'), /Y1/, "la valvola 
 // simulazione del circuito elettrico: il pulsante S1 eccita Y1 e il cilindro esce
 await page.click('[data-act="sim"]');
 await page.waitForFunction(() => document.body.dataset.sim === "on");
+assert.equal(await page.isVisible("#cmdbar"), false, "in Simula la barra dei comandi non c'è");
 await page.selectOption("#sim-speed", "1");
 assert.equal(await page.locator('#properties [data-cmd="V1|14"]').count(), 0, "il solenoide con bobina non si comanda a clic");
 await waitLive("load:Y1", "v === '0'");

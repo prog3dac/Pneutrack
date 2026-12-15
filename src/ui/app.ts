@@ -59,6 +59,7 @@ import { sanitizeValve, valveTemplate } from "../model/valveConfig";
 import { labelSpot } from "./labels";
 import { contextMenuItems, placeMenu, type LineEnd, type MenuAct, type MenuEntry, type MenuTarget } from "./contextMenu";
 import { initPwa } from "./pwa";
+import { applyFloatIcons, schemaBarHtml, schemaCommands, updateSchemaBar, type SchemaCmdState } from "./cmdbar";
 import { designationPrefix, paletteCategories, paletteItems } from "./palette";
 import { componentSymbol, readLibrary as symbolLibrary, SYMBOL_LIBRARY_KEY } from "../symbol-editor/library";
 import { aimAt, EXIT, lineEnds, polylineCrossesBox, routePoints, sideExit, simplifyPolyline, straightenBends, type PortPoint, type RouteEnd } from "../model/route";
@@ -121,6 +122,12 @@ const $ = <T extends Element = HTMLElement>(sel: string) => document.querySelect
 const svg = $<SVGSVGElement>("#canvas");
 const viewport = $<SVGGElement>("#viewport");
 const target = (e: Event) => e.target as Element;
+
+/** barra dei comandi con icona sotto l'intestazione; i pulsanti sul foglio prendono le stesse icone */
+const barCommands = schemaCommands((id) => runBarCommand(id));
+$("#cmdbar").innerHTML = schemaBarHtml(barCommands);
+applyFloatIcons($("#selbar"));
+applyFloatIcons($("#view-tools"));
 
 /** componente del foglio aperto */
 const byId = (id: string) => doc.components.find((c) => c.id === id);
@@ -3038,21 +3045,39 @@ function renderStatus() {
     ? plural(analysis.errors, "errore", "errori") +
       (analysis.warnings ? `, ${plural(analysis.warnings, "avviso", "avvisi")}` : "")
     : analysis.warnings ? plural(analysis.warnings, "avviso", "avvisi") : "Schema valido";
-  $<HTMLButtonElement>("#btn-undo").disabled = !!sim || !history.past.length;
-  $<HTMLButtonElement>("#btn-redo").disabled = !!sim || !history.future.length;
-  const none = !selectedIds().length;
-  $<HTMLButtonElement>("#btn-copy").disabled = none;
-  $<HTMLButtonElement>("#btn-cut").disabled = !!sim || none;
-  $<HTMLButtonElement>("#btn-paste").disabled = !!sim || !storedClip();
-  const count = selectedIds().length;
-  for (const b of document.querySelectorAll<HTMLButtonElement>('#edit-menu [data-act^="align-"]')) {
-    b.disabled = !!sim || count < (b.dataset.act!.startsWith("align-dist") ? 3 : 2);
-  }
-  const snapBtn = $<HTMLButtonElement>('#edit-menu [data-act="snap-grid"]');
-  snapBtn.disabled = !!sim || (selection ? !count : !doc.components.length);
-  snapBtn.firstChild!.textContent = selection ? "Allinea alla griglia " : "Allinea tutto alla griglia ";
+  updateSchemaBar($("#cmdbar"), barCommands, barState());
   $("#doc-name").textContent = doc.name || "Senza nome";
   renderSaveState();
+}
+
+/** stato che accende e spegne i pulsanti della barra dei comandi */
+function barState(): SchemaCmdState {
+  const one = selection?.kind === "annotation" ? annById(selection.id) : undefined;
+  return {
+    sim: !!sim, sel: selectedIds().length, any: !!selection, comps: doc.components.length,
+    component: selection?.kind === "component", rotatable: selection?.kind === "component" || one?.kind === "text",
+    canUndo: history.past.length > 0, canRedo: history.future.length > 0, clip: !!storedClip(),
+  };
+}
+
+/** esegue un comando della barra; quelli spenti non fanno nulla (anche se arrivano da fuori) */
+function runBarCommand(id: string) {
+  if (id.startsWith("align-")) { alignSelection(id.slice(6) as AlignMode); return; }
+  switch (id) {
+    case "undo": undo(); break;
+    case "redo": redo(); break;
+    case "cut": cutSelection(); break;
+    case "copy": copySelection(); break;
+    case "paste": pasteClip(); break;
+    case "duplicate": duplicateSelection(); break;
+    case "delete": deleteSelection(); break;
+    case "select-all": if (!sim) selectAll(); break;
+    case "props": if (selection?.kind === "component") openPropsDialog({ kind: "component", id: selection.id }); break;
+    case "rotate": rotateSelection(); break;
+    case "mirror-h": mirrorSelection("h"); break;
+    case "mirror-v": mirrorSelection("v"); break;
+    case "snap-grid": snapSelectionToGrid(); break;
+  }
 }
 
 // --- modifiche -----------------------------------------------------------------
@@ -6218,15 +6243,18 @@ $("#palette").addEventListener("scroll", () => {
   for (const b of document.querySelectorAll<HTMLElement>("#rail button")) b.classList.toggle("on", b.dataset.rail === where);
 }, { passive: true });
 
+$("#cmdbar").addEventListener("click", (e) => {
+  const b = target(e).closest<HTMLButtonElement>("button[data-act]");
+  if (!b || b.disabled) return;
+  closePopups();
+  barCommands.find((c) => c.id === b.dataset.act)?.run();
+});
 $("#toolbar").addEventListener("click", (e) => {
   const act = target(e).closest<HTMLElement>("button")?.dataset.act;
   if (act && target(e).closest(".menu-body")) closePopups();
-  if (act?.startsWith("align-")) { alignSelection(act.slice(6) as AlignMode); return; }
   switch (act) {
     case "mode-draw": stopSim(); break;
     case "import": $("#file-input").click(); break;
-    case "select-all": if (!sim) selectAll(); break;
-    case "snap-grid": snapSelectionToGrid(); break;
     case "issues": { const open = $("#issues-panel").hidden; closePopups(); showIssues(open); break; }
     case "projects": openProjects(); break;
     case "new": newDocument(); break;
@@ -6237,11 +6265,6 @@ $("#toolbar").addEventListener("click", (e) => {
     case "export-svg": exportSvg(); break;
     case "export-dxf": exportDxf(); break;
     case "bom": openBom(); break;
-    case "undo": undo(); break;
-    case "copy": copySelection(); break;
-    case "cut": cutSelection(); break;
-    case "paste": pasteClip(); break;
-    case "redo": redo(); break;
     case "whats-new": openNews(); break;
     case "manual": openManual(); break;
     case "sim": startSim(); break;

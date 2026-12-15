@@ -23,8 +23,8 @@ La finestra ha due modalità, scelte con l'interruttore al centro della barra in
 
 - **Disegno**: a sinistra la barra delle sezioni (Pneumatica, Elettrico, Blocchi, Foglio) e la palette
   a icone; al centro il foglio; a destra, solo quando serve, la colonna delle proprietà. Sopra la selezione
-  compare una barra con ✎ (dati del componente), Ruota, Specchia ↔ / ↕, Duplica ed Elimina; in basso a destra del foglio ci sono
-  zoom, *Adatta* e il menu *Mostra*.
+  compare una barra con icone per dati del componente, Ruota, Specchia ↔ / ↕, Su griglia, Duplica ed Elimina; in basso a destra del foglio ci sono
+  zoom, *Adatta* (con le stesse icone) e il menu *Mostra*.
 - **Simula**: palette e barra delle sezioni si nascondono; a destra ci sono comandi e valori in tempo
   reale, in basso la fascia con Pausa, Ricomincia, velocità, tempo e il diagramma delle fasi. Con schemi
   grandi, se il calcolo non tiene la velocità scelta, accanto al tempo compare «rallentata al N %»: la
@@ -32,7 +32,9 @@ La finestra ha due modalità, scelte con l'interruttore al centro della barra in
   Simula) centra lo schema nella parte del foglio non coperta da legenda e zoom.
 
 Nella barra in alto il menu **File** raccoglie Progetti, Nuovo, Salva, Salva copia, Importa ed Esporta;
-**Modifica** raccoglie Taglia, Copia, Incolla e Seleziona tutto. Annulla, Ripeti, Esempi e PDF restano a vista.
+Esempi e PDF restano a vista. Sotto c'è la **barra dei comandi** con icona e nome, come nell'editor dei
+simboli: Annulla, Ripeti, Taglia, Copia, Incolla, Duplica, Elimina, Seleziona tutto, Dati, Ruota, Specchia,
+Su griglia e gli allineamenti. I pulsanti che non servono sono spenti; in Simula la barra non c'è.
 Il bollino di validazione a destra («✓ Schema valido», oppure il numero di errori e avvisi) apre l'elenco
 dei problemi.
 
@@ -55,7 +57,7 @@ dei problemi.
   griglia); trascina i punti per spostarli, doppio clic su un punto per toglierlo. Tutte le porte dei
   simboli cadono sui nodi della griglia, quindi due porte allineate si collegano con un tratto dritto.
   Un simbolo fuori griglia (schemi vecchi o importati) torna sul nodo con *Allinea alla griglia* (tasto
-  *G*, menu *Modifica*, barra della selezione, tasto destro; senza selezione vale per tutto il foglio),
+  *G*, barra dei comandi, barra della selezione, tasto destro; senza selezione vale per tutto il foglio),
   ruotandolo o specchiandolo.
   Dopo ogni spostamento la linea perde da sola i gradini di un passo e le pieghe superflue;
   *Raddrizza linea* toglie anche i gradini di due passi, *Togli le pieghe* torna al percorso automatico.
