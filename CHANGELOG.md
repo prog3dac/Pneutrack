@@ -3,6 +3,12 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.60.0 · 2026-12-15
+
+- **Editor dei simboli: copia e incolla da un simbolo a un altro.** Seleziona delle forme, *Ctrl+C* (o *Copia* in *Proprietà*), apri un altro simbolo dall'archivio, da file o con *Nuovo*, e *Ctrl+V* (o *Incolla*). *Ctrl+X* taglia. Gli appunti restano nel browser anche cambiando simbolo, ricaricando la pagina o in un'altra scheda, e passano dagli appunti del sistema.
+- Le forme incollate vanno nello stesso punto dell'originale, con le stesse quote in M; se lì c'è già la stessa copia si spostano di 1M (le porte restano sui nodi). Gli elementi ISO restano elementi unici; una porta con un numero già presente prende il primo numero libero.
+- Simboli salvati e archivio non cambiano.
+
 ## 0.59.1 · 2026-12-15
 
 - **Simboli dell'editor nello schema: contorno aderente al disegno.** Valvole, cilindri e altri componenti con un disegno dell'editor avevano un riquadro simmetrico attorno all'origine, allargato a tutte le posizioni delle parti mobili: era molto più grande del simbolo e copriva linee e componenti vicini, che non si riuscivano a selezionare. Ora contorno, zona cliccabile, zone di comando 14/12, etichetta automatica e barra sopra la selezione seguono il disegno, come per i simboli del catalogo.

@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.59.1**.
+Aggiornato alla versione **0.60.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -202,6 +202,18 @@ comportamento in simulazione.
   Le quote della norma restano quindi quelle; un cerchio di raggio 1,5M, per esempio, ha il centro sul nodo
   e non il bordo. Le porte vanno sempre sui nodi di 1M, anche con un passo più fine. Un solo passo di
   *Ctrl+Z*.
+- **Copia e incolla tra simboli** (`Ctrl+C`, `Ctrl+X`, `Ctrl+V`, o i pulsanti *Copia*, *Taglia* e *Incolla* in
+  *Proprietà*): si copiano le forme selezionate, si apre un altro simbolo (dall'archivio, da file o con
+  *Nuovo*) e si incollano. Gli appunti restano nella memoria del browser: valgono anche dopo aver aperto un
+  altro simbolo, ricaricato la pagina o in un'altra scheda; passano anche dagli appunti del sistema, per
+  copiare da un browser all'altro. Le forme incollate **restano in M con le stesse coordinate**: vanno nello
+  stesso punto dell'originale, così le quote ISO restano. Se lì c'è già la stessa copia (incolla nello stesso
+  simbolo o più volte) si spostano di 1M in basso a destra per volta, e le porte restano sui nodi di 1M.
+  Un elemento ISO resta un elemento unico; tratteggio, riempimento e movimento (parti mobili) restano. Una
+  porta con un numero già presente nel simbolo prende il primo numero libero (ISO 5599: ogni numero una volta
+  sola), e il messaggio in alto lo dice. Il passo casella e la corsa sono del simbolo, non delle forme: non
+  si copiano. Un incolla si annulla con *Ctrl+Z*. Nelle caselle di testo `Ctrl+C`/`Ctrl+V` copiano il testo
+  come sempre.
 - **Rotazione di 90° e specchiatura sulla griglia**: il centro attorno a cui si ruota è il nodo più vicino al
   centro della selezione (per lo specchio basta il mezzo passo), quindi ciò che era sui nodi resta sui nodi;
   con porte selezionate si usa la griglia di 1M. La selezione può spostarsi di mezzo passo al massimo. La
