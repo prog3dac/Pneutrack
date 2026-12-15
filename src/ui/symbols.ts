@@ -13,7 +13,28 @@ import { arcPts, arrowParts, bbox, dirVec, motionOffset, textLinesSvg, type Dash
 
 export type Dir = [number, number];
 export interface PortGeom { x: number; y: number; dir: Dir }
-export interface Geometry { w: number; h: number; ports: Record<string, PortGeom>; svg: string }
+export interface Geometry {
+  w: number; h: number; ports: Record<string, PortGeom>; svg: string;
+  /**
+   * Riquadro del disegno [x0, y0, x1, y1] nelle coordinate del simbolo, quando non coincide con quello
+   * simmetrico w × h (simboli dell'editor: l'origine può non stare al centro e w × h comprende tutte le
+   * posizioni delle parti mobili). Serve per contorno, zona cliccabile ed etichetta.
+   */
+  box?: [number, number, number, number];
+}
+
+/** Riquadro del disegno nelle coordinate del simbolo (senza rotazione né specchio). */
+export function drawnBox(g: Geometry): [number, number, number, number] {
+  return g.box ?? [-g.w / 2, -g.h / 2, g.w / 2, g.h / 2];
+}
+
+/** Riquadro del disegno dopo specchio e rotazione, relativo al centro del componente. */
+export function placedBox(g: Geometry, rot = 0, mirror = false): { x0: number; y0: number; x1: number; y1: number } {
+  const [a, b, c, d] = drawnBox(g), m = mirror ? -1 : 1;
+  const pts = ([[a, b], [c, b], [a, d], [c, d]] as [number, number][]).map(([x, y]) => rotate([m * x, y], rot));
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
 export interface SymbolState {
   /** posizione della valvola */
   position?: Position;
@@ -1331,14 +1352,16 @@ function customLook(comp: ComponentData, state?: SymbolState): Geometry {
   const act = (side: "14" | "12") => (comp[`actuation_${side}`] ?? (side === "14" ? "solenoid" : "spring")) as Actuation;
   const has = (side: "14" | "12") => new RegExp(`data-side="${side}"(?! data-override)`).test(std) &&
     !(comp.type === "directional_valve" && isReturn(act(side)));
+  // le zone coprono solo il disegno, non il riquadro di tutte le posizioni: fuori restano cliccabili linee e componenti
+  const [x0, y0, x1, y1] = drawnBox(g), mid = (x0 + x1) / 2;
   const zone = (side: "14" | "12", x: number, w: number) => {
     const on = side === "14" ? state?.active14 : state?.active12;
-    return `<g${on ? ` class="active"` : ""} data-side="${side}"><rect class="side-hit" x="${x}" y="${-g.h / 2}" width="${w}" height="${g.h}"/></g>`;
+    return `<g${on ? ` class="active"` : ""} data-side="${side}"><rect class="side-hit" x="${n2(x)}" y="${n2(y0)}" width="${n2(w)}" height="${n2(y1 - y0)}"/></g>`;
   };
   let hits = "";
-  if (has("14") && has("12")) hits = zone("14", -g.w / 2, g.w / 2) + zone("12", 0, g.w / 2);
-  else if (has("14")) hits = zone("14", -g.w / 2, g.w);
-  else if (has("12")) hits = zone("12", -g.w / 2, g.w);
+  if (has("14") && has("12")) hits = zone("14", x0, mid - x0) + zone("12", mid, x1 - mid);
+  else if (has("14")) hits = zone("14", x0, x1 - x0);
+  else if (has("12")) hits = zone("12", x0, x1 - x0);
   return { ...g, svg: g.svg + hits };
 }
 
@@ -1434,6 +1457,7 @@ function catalogGeometry(comp: ComponentData, state?: SymbolState): Geometry {
 /** unità di disegno per M: lo stesso modulo dei simboli del catalogo */
 const CUSTOM_SCALE = M;
 const n10 = (v: number) => +(v * CUSTOM_SCALE).toFixed(2);
+const n2 = (v: number) => +v.toFixed(2);
 const dashAttr = (d: Dash) => {
   if (!d) return "";
   const pattern = (typeof d === "string" ? d : "0.5 0.35").split(/[\s,]+/).map((v) => n10(Number(v) || 0)).join(" ");
@@ -1495,7 +1519,16 @@ function customGeometry(comp: ComponentData, state?: SymbolState): Geometry {
     const [dx, dy] = moved(it, shift, frac);
     return dx || dy ? `<g transform="translate(${n10(dx)} ${n10(dy)})">${customShape(it)}</g>` : customShape(it);
   }).join("");
-  return { w: n10(2 * hw), h: n10(2 * hh), ports, svg };
+  // riquadro del disegno com'è ora (parti mobili nella posizione attuale): contorno e zona cliccabile aderenti
+  const drawn = items.map((it) => {
+    const [dx, dy] = moved(it, shift, frac), q = bbox(it);
+    return [q[0] + dx, q[1] + dy, q[2] + dx, q[3] + dy];
+  });
+  const box: [number, number, number, number] | undefined = drawn.length
+    ? [n10(Math.min(...drawn.map((e) => e[0]!))), n10(Math.min(...drawn.map((e) => e[1]!))),
+       n10(Math.max(...drawn.map((e) => e[2]!))), n10(Math.max(...drawn.map((e) => e[3]!)))]
+    : undefined;
+  return { w: n10(2 * hw), h: n10(2 * hh), ports, svg, ...(box ? { box } : {}) };
 }
 
 /** Ruota un punto o una direzione di rot·90° in senso orario. */

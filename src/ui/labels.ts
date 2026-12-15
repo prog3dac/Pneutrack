@@ -6,7 +6,7 @@
  * salvata nel layout come scostamento dal centro del componente (`label: [dx, dy]`).
  */
 import type { Placement } from "../model/circuit";
-import { rotate, type Geometry } from "./symbols";
+import { placedBox, rotate, type Geometry } from "./symbols";
 
 export interface LabelSpot {
   /** scostamento dal centro del componente, in coordinate dello schema */
@@ -40,17 +40,18 @@ function portRays(g: Geometry, l: Pick<Placement, "rot" | "mirror">) {
  * il testo non copre il primo tratto delle linee che escono dalle porte.
  */
 export function autoLabelSpot(g: Geometry, l: Pick<Placement, "rot" | "mirror">, text = "XX"): LabelSpot {
-  const turned = (l.rot || 0) % 2 === 1;
-  const hw = (turned ? g.h : g.w) / 2, hh = (turned ? g.w : g.h) / 2;
+  // riquadro del disegno (per i simboli dell'editor può non essere centrato sull'origine)
+  const { x0, y0, x1, y1 } = placedBox(g, l.rot || 0, !!l.mirror);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   const candidates: LabelSpot[] = [
-    { dx: 0, dy: -hh - GAP, anchor: "middle" },
-    { dx: -hw - GAP, dy: 4, anchor: "end" },
-    { dx: hw + GAP, dy: 4, anchor: "start" },
-    { dx: 0, dy: hh + GAP + 10, anchor: "middle" },
-    { dx: -hw, dy: -hh - GAP, anchor: "end" },
-    { dx: hw, dy: -hh - GAP, anchor: "start" },
-    { dx: -hw, dy: hh + GAP + 10, anchor: "end" },
-    { dx: hw, dy: hh + GAP + 10, anchor: "start" },
+    { dx: cx, dy: y0 - GAP, anchor: "middle" },
+    { dx: x0 - GAP, dy: cy + 4, anchor: "end" },
+    { dx: x1 + GAP, dy: cy + 4, anchor: "start" },
+    { dx: cx, dy: y1 + GAP + 10, anchor: "middle" },
+    { dx: x0, dy: y0 - GAP, anchor: "end" },
+    { dx: x1, dy: y0 - GAP, anchor: "start" },
+    { dx: x0, dy: y1 + GAP + 10, anchor: "end" },
+    { dx: x1, dy: y1 + GAP + 10, anchor: "start" },
   ];
   const w = text.length * CHAR;
   const rays = portRays(g, l).map(({ p, d }) => [p[0], p[1], p[0] + d[0] * RAY, p[1] + d[1] * RAY] as const);

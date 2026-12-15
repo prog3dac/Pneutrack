@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.59.0**.
+Aggiornato alla versione **0.59.1**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -245,6 +245,9 @@ Non c'è un modello fisico nuovo: si usa quello del componente scelto (vedi [cal
 - In simulazione si muovono solo le **parti mobili** segnate nell'editor (vedi sotto); il resto del disegno sta
   fermo. I valori si leggono anche nell'etichetta e nelle *Misure*. I comandi si azionano con un clic sulla metà
   sinistra (lato 14) o destra (lato 12) del simbolo; il lato comandato si colora.
+- **Contorno e zona cliccabile** seguono il disegno, come per i simboli del catalogo: il riquadro sta attorno
+  alle forme (nella posizione in cui sono ora), anche se l'origine dell'editor non è al centro. Fuori dal disegno
+  linee e componenti si selezionano normalmente.
 - *Usa il simbolo del catalogo* toglie il disegno personalizzato; *Niente: solo grafica* torna al simbolo
   solo grafico.
 

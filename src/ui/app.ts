@@ -49,7 +49,7 @@ import {
 } from "../model/sheet";
 import { exportFile, newProjectId, openStore, type ProjectSummary, type Store } from "./storage";
 import { FIELD_HELP, optionHelp, paramHelp } from "./help";
-import { geometry, rotate, thumbnail, type Dir, type SymbolState } from "./symbols";
+import { drawnBox, geometry, placedBox, rotate, thumbnail, type Dir, type SymbolState } from "./symbols";
 import { openValveDialog } from "./valveDialog";
 import { openCylinderDialog } from "./cylinderDialog";
 import { camCylinder, renameCam } from "../model/cams";
@@ -619,9 +619,10 @@ function render() {
       tabindex: 0, role: "button",
       "aria-label": `${comp.id}${comp.label ? ` · ${comp.label}` : ""} (${catalogEntry(comp.type)?.label ?? comp.type})`,
     });
-    const pad = 6;
-    grp.append(el("rect", { class: "halo", x: -g.w / 2 - pad, y: -g.h / 2 - pad,
-                            width: g.w + 2 * pad, height: g.h + 2 * pad, rx: 6 }));
+    // contorno e zona cliccabile aderenti al disegno (uguale per simboli del catalogo e dell'editor)
+    const pad = 6, [bx0, by0, bx1, by1] = drawnBox(g);
+    grp.append(el("rect", { class: "halo", x: bx0 - pad, y: by0 - pad,
+                            width: bx1 - bx0 + 2 * pad, height: by1 - by0 + 2 * pad, rx: 6 }));
     const sym = el("g", { class: "symbol" }, g.svg);
     // nel simbolo specchiato le scritte restano leggibili: si specchiano di nuovo sul loro punto
     if (l.mirror) {
@@ -747,10 +748,9 @@ function positionSelbar() {
 
 /** Ingombro di un componente sul foglio (con l'etichetta sopra). */
 function compBox(id: string): Rect {
-  const c = byId(id)!, l = layoutOf(id), g = geometry(c);
-  const [hw, hh] = (l.rot || 0) % 2 ? [g.h / 2, g.w / 2] : [g.w / 2, g.h / 2];
+  const c = byId(id)!, l = layoutOf(id), b = placedBox(geometry(c), l.rot || 0, !!l.mirror);
   const lab = 22 * textK();
-  return { x: l.x - hw, y: l.y - hh - lab, w: 2 * hw, h: 2 * hh + lab };
+  return { x: l.x + b.x0, y: l.y + b.y0 - lab, w: b.x1 - b.x0, h: b.y1 - b.y0 + lab };
 }
 
 /** Riquadri tratteggiati dei blocchi, con nome (e descrizione nel suggerimento). */

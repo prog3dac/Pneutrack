@@ -3,6 +3,13 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.59.1 · 2026-12-15
+
+- **Simboli dell'editor nello schema: contorno aderente al disegno.** Valvole, cilindri e altri componenti con un disegno dell'editor avevano un riquadro simmetrico attorno all'origine, allargato a tutte le posizioni delle parti mobili: era molto più grande del simbolo e copriva linee e componenti vicini, che non si riuscivano a selezionare. Ora contorno, zona cliccabile, zone di comando 14/12, etichetta automatica e barra sopra la selezione seguono il disegno, come per i simboli del catalogo.
+- **Stesso aspetto per la selezione.** Un componente selezionato ha sempre il contorno azzurro tratteggiato, anche se ha errori o avvisi (prima il rosso dell'errore copriva la selezione). A riposo il contorno rosso (errore) o arancione (avviso) resta; le porte in errore restano rosse anche da selezionato.
+- **Niente cornice nera attorno allo schema.** Dopo un clic su un componente il browser poteva disegnare una spessa cornice nera attorno a tutti i simboli (il fuoco della tastiera sul gruppo dei componenti): ora non compare più.
+- Schemi e simboli salvati si aprono uguali; le etichette spostate a mano restano dove sono.
+
 ## 0.59.0 · 2026-12-15
 
 - **Editor dei simboli: testo su più righe.** Nella casella sul foglio *Maiusc+Invio* va a capo (*Invio* conferma come prima); in *Proprietà* il testo ha una casella su più righe. Le righe distano 1,4 volte l'altezza (ISO 3098-1, tipo B).
