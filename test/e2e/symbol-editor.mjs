@@ -159,7 +159,7 @@ assert.ok((await items()).some((i) => i.t === "rect"), "rettangolo disegnato");
 // barra dei comandi in alto: pulsanti spenti senza selezione, Seleziona tutto, Ruota 90°, Annulla, zoom
 {
   const bar = (id) => page.locator(`#se-cmds [data-cmd="${id}"]`);
-  for (const id of ["undo", "redo", "duplicate", "delete", "select-all", "rotate90", "rotate45", "mirror-h", "mirror-v", "snap-grid", "zoom-out", "zoom-in", "fit"])
+  for (const id of ["undo", "redo", "cut", "copy", "paste", "duplicate", "delete", "select-all", "rotate90", "rotate45", "mirror-h", "mirror-v", "snap-grid", "zoom-out", "zoom-in", "fit"])
     assert.equal(await bar(id).count(), 1, `pulsante ${id} nella barra`);
   await page.keyboard.press("Escape");
   assert.ok(await bar("rotate90").isDisabled(), "Ruota spento senza selezione");
@@ -177,6 +177,13 @@ assert.ok((await items()).some((i) => i.t === "rect"), "rettangolo disegnato");
   assert.equal(await page.evaluate(() => window.symbolEditor.doc.items.length), all);
   await bar("duplicate").click();
   assert.equal((await items()).length, all * 2, "Duplica dalla barra");
+  await page.keyboard.press("Control+z");
+  // Copia e Incolla dalla barra
+  await page.keyboard.press("Control+a");
+  await bar("copy").click();
+  assert.ok(await bar("paste").isEnabled(), "Incolla acceso dopo Copia");
+  await bar("paste").click();
+  assert.equal((await items()).length, all * 2, "Incolla dalla barra");
   await page.keyboard.press("Control+z");
   const zoom = async () => Number((await page.textContent("#se-status")).match(/zoom (\d+)%/)[1]);
   const z0 = await zoom();
@@ -406,6 +413,56 @@ await page.fill("#se-dname", "Secondo simbolo");
 await page.press("#se-dname", "Tab");
 await page.click("#se-arc-save");
 await app.waitForFunction(() => document.querySelectorAll('.palette-group[data-cat="I miei simboli"] .library-item').length === 2);
+
+// ===== copia e incolla da un simbolo a un altro =====
+// un punto della forma che risponde al clic (il bordo, non coperto da altro)
+const hitPoint = (id) => page.evaluate((id) => {
+  const r = document.querySelector(`#se-cv [data-id="${id}"]`).getBoundingClientRect();
+  for (let k = 0; k <= 40; k++) for (const [x, y] of [[r.x + 1, r.y + r.height * k / 40], [r.x + r.width * k / 40, r.y + 1], [r.right - 1, r.y + r.height * k / 40]]) {
+    if (document.elementFromPoint(x, y)?.closest("[data-id]")?.dataset.id === String(id)) return [x, y];
+  }
+  throw new Error(`forma ${id} non cliccabile`);
+}, id);
+await page.click('#se-tabs [data-p="se-arc"]');
+await page.click('#se-arc-list [data-open="0"]'); // «Valvola di prova»
+await page.click('#se-tabs [data-p="se-prop"]');
+const srcRect = (await items()).find((i) => i.t === "rect");
+await page.mouse.click(...await hitPoint(srcRect.id));
+assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#se-cv g.sel")].map((g) => Number(g.dataset.id))), [srcRect.id], "rettangolo selezionato");
+await page.keyboard.press("Control+c");
+assert.match(await page.textContent("#se-msg"), /Copiata 1 forma/);
+assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("pneutrack.symbol-clipboard.v1")).items[0].t), "rect", "appunti nella memoria del browser");
+// un altro simbolo: si svuota il disegno e si incolla
+await page.click("#se-new");
+assert.equal((await items()).length, 0);
+await page.keyboard.press("Control+v");
+let pasted = await items();
+assert.equal(pasted.length, 1, "incollato nel simbolo nuovo");
+assert.deepEqual([pasted[0].t, pasted[0].x, pasted[0].y, pasted[0].w, pasted[0].h], ["rect", srcRect.x, srcRect.y, srcRect.w, srcRect.h], "nello stesso punto, stesse quote");
+assert.match(await page.textContent("#se-msg"), /nello stesso punto/);
+// di nuovo: la copia si scala di 1M; il pulsante Incolla in Proprietà fa lo stesso
+await page.click('#se-prop [data-cmd="paste"]');
+pasted = await items();
+assert.equal(pasted.length, 2);
+assert.deepEqual([pasted[1].x, pasted[1].y], [srcRect.x + 1, srcRect.y + 1], "seconda copia spostata di 1M");
+assert.ok(await page.evaluate(() => window.symbolEditor.canRun("copy")), "la copia incollata è selezionata");
+// Ctrl+X: la forma esce dal disegno e resta negli appunti; Ctrl+Z la riporta
+await page.keyboard.press("Control+x");
+assert.equal((await items()).length, 1, "tagliata");
+await page.keyboard.press("Control+z");
+assert.equal((await items()).length, 2, "annullato il taglio");
+// incolla dagli appunti del sistema (testo copiato da un'altra scheda o da un altro browser)
+await page.evaluate(() => {
+  const dt = new DataTransfer();
+  dt.setData("text/plain", JSON.stringify({ format: "pneutrack/symbol-clipboard", v: 1, from: "altro", items: [{ t: "circle", id: 1, x: 7, y: 7, r: 1, fill: "none", dash: false }] }));
+  document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true }));
+});
+pasted = await items();
+assert.deepEqual(pasted.map((i) => i.t), ["rect", "rect", "circle"], "incollato il cerchio degli appunti del sistema");
+// nella casella del nome Ctrl+V resta del browser: il disegno non cambia
+await page.click("#se-dname");
+await page.keyboard.press("Control+v");
+assert.equal((await items()).length, 3, "incolla nelle caselle di testo non tocca il disegno");
 
 assert.deepEqual(errors, []);
 await browser.close();
