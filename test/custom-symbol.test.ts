@@ -4,7 +4,9 @@ import { buildComponent, type ComponentData } from "../src/model/components";
 import { normalizeCircuit } from "../src/model/circuit";
 import { analyze } from "../src/model/validation";
 import { compileSim } from "../src/sim/network";
-import { geometry } from "../src/ui/symbols";
+import { readFileSync } from "node:fs";
+import { geometry, placedBox } from "../src/ui/symbols";
+import { autoLabelSpot } from "../src/ui/labels";
 import { line, port, rect, text } from "../src/symbol-editor/model";
 import {
   SYMBOL_LIBRARY_KEY, componentSymbol, libraryFile, mergeLibrary, parseLibrary, readLibrary, upsertSymbol, writeLibrary, type SavedSymbol,
@@ -208,5 +210,60 @@ describe("parti mobili: valvole e cilindri animati", () => {
     expect(moves(geometry(c, { stroke: 0.5 }).svg)).toEqual([[20, 0], [20, 0]]);
     expect(moves(geometry(c, { stroke: 0 }).svg)).toEqual([]);
     expect(geometry(c).w).toBe(2 * 90); // lo stelo arriva a 5M + 4M di corsa
+  });
+});
+
+describe("contorno e zona cliccabile aderenti al disegno", () => {
+  /** valvola 5/2 disegnata con l'origine sulla casella di destra (come capita nell'editor) */
+  const offCenter = (): SavedSymbol => ({
+    name: "5/2 decentrata", iso: "", saved: "", anim: { step: 4 },
+    items: withIds([
+      { ...rect(-4, -2, 4, 4), mv: "spool" as const }, { ...rect(0, -2, 4, 4), mv: "spool" as const },
+      rect(-7, -1, 3, 2), rect(4, -1, 3, 2),
+      line([[1, -2], [1, -3]]), line([[3, -2], [3, -3]]), line([[1, 2], [1, 3]]), line([[2, 2], [2, 3]]), line([[3, 2], [3, 3]]),
+      port(1, -3, "4", "up"), port(3, -3, "2", "up"), port(1, 3, "5", "down"), port(2, 3, "1", "down"), port(3, 3, "3", "down"),
+    ]),
+  });
+  const v52 = (): ComponentData => ({
+    id: "X1", type: "directional_valve", function: "5/2", actuation_14: "solenoid", actuation_12: "solenoid",
+    symbol: componentSymbol(offCenter()),
+  });
+
+  it("il riquadro del disegno segue il simbolo, non l'ingombro simmetrico di tutte le posizioni", () => {
+    const g = geometry(v52());
+    expect(g.box).toEqual([-70, -30, 70, 30]);
+    // l'ingombro w × h resta quello di prima (allineamento e foglio non cambiano)
+    expect(g.w).toBeGreaterThan(140);
+  });
+  it("le zone di comando coprono solo il disegno", () => {
+    const svg = geometry(v52()).svg;
+    expect(svg).toContain('data-side="14"><rect class="side-hit" x="-70" y="-30" width="70" height="60"/>');
+    expect(svg).toContain('data-side="12"><rect class="side-hit" x="0" y="-30" width="70" height="60"/>');
+  });
+  it("in simulazione il riquadro segue le caselle spostate", () => {
+    // caselle spostate di un passo (4M) verso destra: da 0 a 8M
+    expect(geometry(v52(), { position: "14" }).box).toEqual([-70, -30, 80, 30]);
+    const drawnOnly: ComponentData = { id: "X2", type: "custom_symbol", symbol: componentSymbol({
+      name: "decentrato", iso: "", saved: "", items: withIds([rect(2, 1, 4, 2), port(4, 3, "1", "down")]) }) };
+    expect(geometry(drawnOnly).box).toEqual([20, 10, 60, 30]);
+  });
+  it("riquadro ruotato e specchiato; i simboli del catalogo restano centrati", () => {
+    const g = { w: 0, h: 0, ports: {}, svg: "", box: [20, 10, 60, 30] as [number, number, number, number] };
+    expect(placedBox(g)).toEqual({ x0: 20, y0: 10, x1: 60, y1: 30 });
+    expect(placedBox(g, 0, true)).toEqual({ x0: -60, y0: 10, x1: -20, y1: 30 });
+    expect(placedBox(g, 1)).toEqual({ x0: -30, y0: 20, x1: -10, y1: 60 });
+    const cat = geometry({ id: "V1", type: "directional_valve", function: "5/2" });
+    expect(cat.box).toBeUndefined();
+    expect(placedBox(cat)).toEqual({ x0: -cat.w / 2, y0: -cat.h / 2, x1: cat.w / 2, y1: cat.h / 2 });
+  });
+  it("l'etichetta automatica sta sopra il disegno, non sopra l'ingombro", () => {
+    const g = { w: 200, h: 200, ports: {}, svg: "", box: [20, 10, 60, 30] as [number, number, number, number] };
+    expect(autoLabelSpot(g, { rot: 0 })).toEqual({ dx: 40, dy: 0, anchor: "middle" });
+  });
+  it("selezionato ha sempre lo stesso contorno, anche con errori o avvisi", () => {
+    const css = readFileSync(new URL("../src/ui/style.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.component\.has-error:not\(\.selected\) \.halo/);
+    expect(css).toMatch(/\.component\.has-warning:not\(\.selected\) \.halo/);
+    expect(css).toMatch(/#components:focus \{ outline: none; \}/);
   });
 });

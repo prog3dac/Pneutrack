@@ -1555,6 +1555,38 @@ await settled();
   await page.evaluate(() => window.pneutrack.stopSim());
 }
 
+// simbolo dell'editor disegnato lontano dall'origine: il contorno segue il disegno e non copre i vicini
+{
+  await page.evaluate(() => window.pneutrack.loadDoc({
+    name: "Simbolo decentrato",
+    components: [
+      { id: "X1", type: "custom_symbol", symbol: { name: "decentrato", items: [
+        { t: "rect", id: 1, x: 2, y: -1, w: 4, h: 2, rx: 0, fill: "none", dash: false }] } },
+      { id: "P1", type: "pressure_source", params: { pressure: "6 bar" } },
+    ],
+    connections: [],
+    layout: { X1: { x: 0, y: 0, rot: 0 }, P1: { x: -45, y: 0, rot: 0 } },
+  }, { fit: true }));
+  await settled();
+  const halo = await page.evaluate(() => {
+    const r = document.querySelector('[data-component="X1"] .halo');
+    return { x: +r.getAttribute("x"), w: +r.getAttribute("width") };
+  });
+  assert.deepEqual(halo, { x: 14, w: 52 }, "contorno attorno al disegno (2M..6M + margine)");
+  const toScreen = (x, y) => page.evaluate(([x, y]) => {
+    const m = document.querySelector("#viewport").getScreenCTM();
+    return [m.a * x + m.e, m.d * y + m.f];
+  }, [x, y]);
+  // prima il riquadro simmetrico (−6M..+6M) copriva la sorgente a −45
+  await page.mouse.click(...(await toScreen(-45, 0)));
+  assert.equal(await page.evaluate(() => window.pneutrack.selection?.id), "P1", "il componente accanto si seleziona");
+  await page.mouse.click(...(await toScreen(40, 0)));
+  assert.equal(await page.evaluate(() => window.pneutrack.selection?.id), "X1", "il simbolo si seleziona sul disegno");
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#components")).outlineStyle), "none",
+    "nessuna cornice del browser attorno a tutti i simboli");
+  if (shots) await page.screenshot({ path: `${shots}/simbolo-decentrato.png` });
+}
+
 assert.deepEqual(errors, [], "errori JavaScript nella pagina");
 await browser.close();
 console.log("e2e ok");

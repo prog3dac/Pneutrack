@@ -217,11 +217,16 @@ button.link:hover { text-decoration: underline; }
 .component { cursor: move; }
 .component .halo { fill: transparent; stroke: none; }
 .component:focus { outline: none; }
+/* il gruppo dei componenti può ricevere il fuoco quando lo schema si ridisegna: niente cornice del browser
+   attorno a tutti i simboli (il componente con il fuoco si vede già dal contorno) */
+#components:focus { outline: none; }
 .component:focus-visible .halo { stroke: var(--accent); stroke-width: 2; stroke-dasharray: none; }
 .component:hover .halo { fill: var(--accent-soft); fill-opacity: .45; }
 .component.selected .halo { fill: var(--accent-soft); fill-opacity: .7; stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 4 3; }
-.component.has-error .halo { stroke: var(--error); stroke-width: 1.5; stroke-dasharray: none; }
-.component.has-warning .halo { stroke: var(--warning); stroke-width: 1.2; stroke-dasharray: 2 3; }
+/* errori e avvisi colorano il contorno solo a riposo: la selezione ha sempre lo stesso aspetto
+   (le porte in errore restano rosse) */
+.component.has-error:not(.selected) .halo { stroke: var(--error); stroke-width: 1.5; stroke-dasharray: none; }
+.component.has-warning:not(.selected) .halo { stroke: var(--warning); stroke-width: 1.2; stroke-dasharray: 2 3; }
 
 .label { font-size: calc(12px * var(--text-k, 1)); font-weight: 600; fill: var(--text); text-anchor: middle; pointer-events: none;
   paint-order: stroke; stroke: var(--sheet); stroke-width: calc(4px * var(--text-k, 1)); stroke-linejoin: round; }
