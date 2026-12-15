@@ -6,7 +6,7 @@
 // `state` (facoltativo) è lo stato di simulazione: posizione della valvola, corsa del cilindro.
 import { isElectric, isMechanical, isPilot, isReturn, restPosition, type Actuation, type ComponentData } from "../model/components";
 import { camLabel } from "../model/cams";
-import { boxIndex, valveBoxes, waysOf, type Ways } from "../model/valveBody";
+import { boxIndex, valveBoxes, waysOf, type BoxItem, type Ways } from "../model/valveBody";
 import { Quantity } from "../model/units";
 import type { Position } from "../sim/network";
 import { arcPts, arrowParts, bbox, dirVec, motionOffset, type Dash, type Item as SymbolItem } from "../symbol-editor/model";
@@ -112,159 +112,233 @@ const VALVE_LAYOUT: Record<Ways, { top: Record<string, number>; bottom: Record<s
 const boxWidth = (ways: Ways) => (ways === 5 ? 6 * M : S);
 /** ISO 1219-1 RF004: l'asse dei comandi sta 1M sopra il bordo inferiore della casella */
 const ACT_Y = S / 2 - M;
-/** asse del secondo comando dello stesso lato (manuale o meccanico), sopra il primo */
-const AUX_Y = ACT_Y - 18;
+/** asse del secondo comando dello stesso lato (manuale o meccanico): 2M sopra il primo, sul reticolo */
+const AUX_Y = ACT_Y - 2 * M;
+/** porta del pilotaggio pneumatico: in fondo alla linea del comando (F044V1), 5M dal bordo della valvola */
+const PILOT_REACH = 5 * M;
 
-/** tratteggio dell'alimentazione esterna del pilota (422V1): dal comando alla porta, sotto, sul reticolo */
-const extPilotLine = (o: (d: number) => number) =>
-  path(`M${o(5)},${ACT_Y + 8} L${o(5)},${S / 2 + 4} L${o(10)},${S / 2 + 4} L${o(10)},${S / 2 + STUB}`, "nofill dash");
+/*
+ * Comandi delle valvole, disegnati come i simboli di base del file «valvole» dell'editor dei simboli
+ * (ISO 1219-1, 8.4.11 e 8.5). Misure in M dal bordo della valvola (d, verso l'esterno) e dall'asse del comando
+ * (v, verso il basso). Il comando manuale o meccanico sta su due linee parallele a 1M (±0,5M) lunghe 3M; l'elemento
+ * di comando è all'estremità. Elettromagneti e pilotaggi indiretti sono caselle 3M × 2M (101V2).
+ */
+type Pt = [number, number];
+interface ActDraw { svg: string; reach: number }
 
-function actuator(kind: string, x0: number, side: -1 | 1, active: boolean, axis = ACT_Y) {
-  const o = (d: number) => x0 + side * d;
-  // i disegni sono scritti attorno all'asse y = 0 e spostati sull'asse dei comandi (RF004)
-  const y = (v: number) => axis + v;
-  const cls = active ? ` class="active"` : "";
-  let body = "";
+/** tacche d'arresto (655V1, 60°, profonde 0,65M) sulla linea alta del comando: una per posizione */
+const notchCenters = (n: number) => (n === 1 ? [1.375] : Array.from({ length: n }, (_, i) => 0.625 + i));
+
+function actuatorDraw(kind: string, positions: number): ActDraw | null {
+  const P = (pts: Pt[]) => pts.map(([d, v]) => `${+(d * M).toFixed(2)},${+(v * M).toFixed(2)}`).join(" L");
+  const pl = (pts: Pt[], cls = "nofill") => path(`M${P(pts)}`, cls);
+  const pg = (pts: Pt[], cls = "nofill") => path(`M${P(pts)} Z`, cls);
+  const L = (d1: number, v1: number, d2: number, v2: number) => pl([[d1, v1], [d2, v2]]);
+  const C = (d: number, v: number, r: number, cls = "nofill") => circle(+(d * M).toFixed(2), +(v * M).toFixed(2), r * M, cls);
+  /** stelo a due linee; con `notches` le tacche d'arresto sulla linea alta */
+  const frame = (top = 3, bottom = 3, notches = 0) => {
+    if (!notches) return L(0, -0.5, top, -0.5) + L(0, 0.5, bottom, 0.5);
+    const cs = notchCenters(notches);
+    const pts: Pt[] = [[0, -0.5]];
+    for (const c of cs) pts.push([c - 0.375, -0.5], [c, 0.15], [c + 0.375, -0.5]);
+    pts.push([top, -0.5]);
+    return pl(pts) + L(0, 0.5, bottom, 0.5);
+  };
+  const box = (d0: number) => rect(d0 * M, -M, 3 * M, 2 * M, "body");
+  /** triangolo del pilotaggio nella casella (244V1), con la punta verso la valvola */
+  const tri = (d0: number) => pg([[d0 + 1.27, 0], [d0 + 3, -1], [d0 + 3, 1]]);
+  const solenoid = (d0: number) => box(d0) + L(d0 + 2, 1, d0 + 1, -1);
+  const det = (k: string) => (k.endsWith("_detent") || k === "key" || k === "rotary_knob" ? positions : 0);
   switch (kind) {
-    case "solenoid":
-      body = line(o(0), y(0), o(4), y(0)) + rect(Math.min(o(4), o(14)), y(-8), 10, 16) + line(o(4), y(8), o(14), y(-8));
-      break;
-    case "proportional":
-      // solenoide proporzionale (X10170): solenoide attraversato dalla freccia obliqua di regolazione
-      body = line(o(0), y(0), o(4), y(0)) + rect(Math.min(o(4), o(14)), y(-8), 10, 16) + line(o(4), y(8), o(14), y(-8)) +
-        adjustArrow(o(2), y(10), o(16), y(-10));
-      break;
-    case "piezo":
-      // attuatore piezoelettrico: rettangolo con la pila di dischi (tratti paralleli)
-      body = line(o(0), y(0), o(4), y(0)) + rect(Math.min(o(4), o(14)), y(-8), 10, 16) +
-        line(o(7), y(-8), o(7), y(8)) + line(o(9), y(-8), o(9), y(8)) + line(o(11), y(-8), o(11), y(8));
-      break;
+    case "solenoid": return { svg: solenoid(0), reach: 3 };
+    case "proportional": return { svg: solenoid(0) + adjustArrow(0, 1.4 * M, 3 * M, -1.4 * M), reach: 3 };
+    case "piezo": return { svg: box(0) + L(1, -1, 1, 1) + L(1.5, -1, 1.5, 1) + L(2, -1, 2, 1), reach: 3 };
     case "stepper":
-      // motore passo passo: cerchio del motore con il gradino
-      body = line(o(0), y(0), o(6), y(0)) + circle(o(13), y(0), 7, "nofill") +
-        path(`M${o(9)},${y(3)} L${o(11)},${y(3)} L${o(11)},${y(0)} L${o(14)},${y(0)} L${o(14)},${y(-3)} L${o(17)},${y(-3)}`, "nofill");
-      break;
+      return { svg: L(0, 0, 1, 0) + C(1.75, 0, 0.75) + pl([[1.35, 0.3], [1.6, 0.3], [1.6, 0], [1.9, 0], [1.9, -0.3], [2.15, -0.3]]), reach: 2.5 };
+    case "solenoid_pilot":
+    case "solenoid_pilot_ext":
+      return { svg: box(0) + tri(0) + solenoid(3), reach: 6 };
     case "pilot":
-      body = line(o(9), y(0), o(20), y(0), "dash") + hollowHead(o(10), y(0), o(1), y(0), 9);
-      break;
+      // F044V1: linea di 2M dalla valvola, triangolo vuoto con la punta verso la valvola, linea di pilotaggio
+      return { svg: L(0, 0, 2, 0) + pg([[2, 0], [3.73, -1], [3.73, 1]]) + L(3.73, 0, 5, 0), reach: 5 };
     case "pilot_differential":
-      // pilotaggio differenziale: due superfici di area diversa sullo stesso lato
-      body = hollowHead(o(9), y(0), o(1), y(0), 8) + rect(Math.min(o(9), o(12)), y(-7), 3, 14) +
-        rect(Math.min(o(12), o(17)), y(-4), 5, 8) + line(o(17), y(0), o(20), y(0), "dash");
-      break;
+      return { svg: L(0, 0, 2, 0) + pg([[2, 0], [3.73, -1], [3.73, 1]]) + pg([[3.73, -0.6], [4.3, -0.6], [4.3, 0.6], [3.73, 0.6]]) +
+        L(4.3, 0, 5, 0), reach: 5 };
     case "manual":
-      body = line(o(0), y(0), o(14), y(0)) + line(o(14), y(-8), o(14), y(8)) +
-        path(`M${o(14)},${y(-8)} Q${o(20)},${y(0)} ${o(14)},${y(8)}`, "nofill");
-      break;
+      // 682V1: pulsante
+      return { svg: frame() + pl([[2.25, -1], [3, -1], [3, 1], [2.25, 1]]), reach: 3 };
+    case "pull":
+      // 683V1: a trazione
+      return { svg: frame() + pl([[3.75, -1], [3, -1], [3, 1], [3.75, 1]]), reach: 3.75 };
+    case "pushpull":
     case "pushpull_detent":
-      // pulsante a tirare e spingere (X10030) con le tacche di arresto
-      body = line(o(0), y(0), o(14), y(0)) + line(o(14), y(-8), o(14), y(8)) +
-        line(o(14), y(-8), o(19), y(-8)) + line(o(14), y(8), o(19), y(8)) +
-        line(o(1), y(-5), o(9), y(-5)) +
-        path(`M${o(2)},${y(-5)} L${o(3.5)},${y(-2)} L${o(5)},${y(-5)} L${o(6.5)},${y(-2)} L${o(8)},${y(-5)}`, "nofill");
-      break;
+      // 684V1: a spinta e trazione
+      return { svg: frame(3, 3, det(kind)) + L(3, -1, 3, 1) + L(2.25, -1, 3.75, -1) + L(2.25, 1, 3.75, 1), reach: 3.75 };
+    case "rotary":
     case "rotary_knob":
-      // selettore rotativo: manopola con l'indice, e le tacche delle posizioni
-      body = line(o(0), y(0), o(9), y(0)) + circle(o(14), y(0), 5, "nofill") + line(o(14), y(-5), o(14), y(1)) +
-        line(o(1), y(-5), o(8), y(-5)) +
-        path(`M${o(2)},${y(-5)} L${o(3.5)},${y(-2)} L${o(5)},${y(-5)} L${o(6.5)},${y(-2)} L${o(8)},${y(-5)}`, "nofill");
-      break;
+      // 685V1: a rotazione
+      return { svg: frame(3, 3, det(kind)) + pl([[3.75, -1], [3, -1], [3, 1], [2.25, 1]]), reach: 3.75 };
+    case "grip":
+      // 686V1: impugnatura amovibile
+      return { svg: frame() + pg([[2.5, 0], [3.5, -1], [4.5, 0], [3.5, 1]]), reach: 4.5 };
     case "key":
-      // chiave (X10060): stelo con i denti e l'impugnatura ad anello
-      body = line(o(0), y(0), o(13), y(0)) + line(o(4), y(0), o(4), y(4)) + line(o(7), y(0), o(7), y(3)) +
-        circle(o(17), y(0), 4, "nofill");
-      break;
+      // 687V1: chiave (toppa), con le tacche d'arresto: resta dove la si gira
+      return {
+        svg: frame(2.8, 3, det(kind)) + C(3.35, -0.5, 0.5) + pl([[3.17, -0.03], [2.975, 1], [3.725, 1], [3.53, -0.03]]),
+        reach: 3.85,
+      };
     case "lever":
     case "lever_detent":
-      // leva: asta inclinata con impugnatura; con arresto, le tacche 0,5M sopra lo stelo (RF006)
-      body = line(o(0), y(0), o(10), y(0)) + line(o(10), y(0), o(18), y(-11)) + circle(o(18.5), y(-12), 2, "fill");
-      if (kind === "lever_detent") {
-        body += line(o(1), y(-5), o(9), y(-5)) +
-          path(`M${o(2)},${y(-5)} L${o(3.5)},${y(-2)} L${o(5)},${y(-5)} L${o(6.5)},${y(-2)} L${o(8)},${y(-5)}`, "nofill");
-      }
-      break;
+      // 688V1: leva, asta inclinata con il pomello Ø1M
+      return { svg: frame(3, 2.75, det(kind)) + L(2.65, 1, 3.51, -2.02) + C(3.65, -2.5, 0.5), reach: 4.15 };
     case "pedal":
-      body = line(o(0), y(0), o(10), y(0)) + line(o(10), y(7), o(20), y(-7)) + line(o(10), y(7), o(13), y(7));
-      break;
+      // 689V1: pedale
+      return { svg: frame(2.75, 3) + pl([[2.65, -1], [3.168, 0.932], [3.651, 0.803]]), reach: 3.65 };
     case "pedal_double":
-      // pedale a bilanciere: imperniato al centro, si aziona nei due versi
-      body = line(o(0), y(0), o(14), y(0)) + line(o(8), y(7), o(20), y(-7)) + circle(o(14), y(0), 1.5, "fill");
-      break;
+      // 690V1: pedale a bilanciere (come in ISO 1219-1 7.1.2.16)
+      return { svg: frame(2.75, 3) + pl([[3.25, -1], [2.767, -0.871], [3.285, 1.061], [3.768, 0.932]]), reach: 3.77 };
     case "mechanical":
-      body = line(o(0), y(0), o(10), y(0)) + circle(o(15), y(0), 5, "nofill");
-      break;
+      // 712V1: rullo
+      return { svg: frame() + C(3.6, 0, 0.75) + C(3.6, 0, 0.25, "fill"), reach: 4.35 };
     case "plunger":
-      // tastatore: asta con testa arrotondata
-      body = line(o(0), y(0), o(10), y(0)) +
-        path(`M${o(10)},${y(-5)} L${o(14)},${y(-5)} Q${o(19)},${y(0)} ${o(14)},${y(5)} L${o(10)},${y(5)} Z`, "nofill");
-      break;
-    case "plunger_adjustable":
-      // tastatore a corsa regolabile: tastatore attraversato dalla freccia di regolazione
-      body = line(o(0), y(0), o(10), y(0)) +
-        path(`M${o(10)},${y(-5)} L${o(14)},${y(-5)} Q${o(19)},${y(0)} ${o(14)},${y(5)} L${o(10)},${y(5)} Z`, "nofill") +
-        adjustArrow(o(6), y(8), o(19), y(-9));
-      break;
-    case "roller_oneway":
-      // rullo su leva ribaltabile
-      body = line(o(0), y(0), o(8), y(0)) + line(o(8), y(0), o(13), y(-6)) + circle(o(16), y(-9), 4, "nofill") +
-        circle(o(8), y(0), 1.5, "fill");
-      break;
-    case "solenoid_pilot":
-    case "solenoid_pilot_ext": {
-      // valvola pilota (triangolo) comandata dal solenoide
-      const xa = Math.min(o(0), o(10));
-      body = rect(xa, y(-8), 10, 16) + path(`M${o(8)},${y(-4)} L${o(8)},${y(4)} L${o(2)},${y(0)} Z`, "body") +
-        rect(Math.min(o(10), o(20)), y(-8), 10, 16) + line(o(10), y(8), o(20), y(-8));
-      if (kind === "solenoid_pilot_ext") body += extPilotLine(o);
-      break;
+    case "plunger_adjustable": {
+      // 711V1: tastatore; regolabile con la freccia obliqua (X10020)
+      const tip = path(`M${2.5 * M},${-0.5 * M} L${3 * M},${-0.5 * M} A${0.5 * M},${0.5 * M} 0 0 1 ${3 * M},${0.5 * M} L${2.5 * M},${0.5 * M}`, "nofill");
+      const svg = L(0, -0.5, 2.5, -0.5) + L(0, 0.5, 2.5, 0.5) + tip;
+      return { svg: kind === "plunger" ? svg : svg + adjustArrow(1 * M, 1.2 * M, 3.4 * M, -1.2 * M), reach: 3.5 };
     }
+    case "roller_oneway":
+      // X10060: rullo su leva ribaltabile, unidirezionale
+      return {
+        svg: frame() + C(3, 0, 0.5) + L(3.3, 0.4, 5.42, -1.72) + L(3.231, -0.485, 4.787, -2.071) +
+          C(5.5, -2.5, 0.75) + C(5.5, -2.5, 0.25, "fill"),
+        reach: 6.25,
+      };
+    case "spring":
+      // 2002V1: molla, 2,5M × 2M
+      return { svg: pl([[0, 0], [0.357, -1], [0.714, 1], [1.071, -1], [1.429, 1], [1.786, -1], [2.143, 1], [2.5, 0]]), reach: 2.5 };
     case "air_return":
     case "air_return_ext":
-      // molla pneumatica (ISO 1219-1 X10080, X10100): riquadro con triangolo vuoto verso la valvola. La sua
-      // alimentazione è una linea continua (401V1), non un pilotaggio: interna, entra nel corpo valvola;
-      // esterna, scende alla porta
-      body = rect(Math.min(o(0), o(10)), y(-8), 10, 16) + path(`M${o(8)},${y(-4)} L${o(8)},${y(4)} L${o(2)},${y(0)} Z`, "body");
-      if (kind === "air_return") body += path(`M${o(5)},${y(-8)} L${o(5)},${y(-14)} L${o(-4)},${y(-14)}`, "nofill");
-      else body += path(`M${o(5)},${y(8)} L${o(5)},${S / 2 + 4} L${o(10)},${S / 2 + 4} L${o(10)},${S / 2 + STUB}`, "nofill");
-      break;
-    case "spring":
-      body = zigzag(o(0), y(0), o(18), y(0), 6, 6);
-      break;
-    case "spring_air_return":
-      // molla e molla pneumatica insieme: la molla meccanica oltre il riquadro della molla pneumatica
-      body = rect(Math.min(o(0), o(10)), y(-8), 10, 16) + path(`M${o(8)},${y(-4)} L${o(8)},${y(4)} L${o(2)},${y(0)} Z`, "body") +
-        path(`M${o(5)},${y(-8)} L${o(5)},${y(-14)} L${o(-4)},${y(-14)}`, "nofill") + zigzag(o(10), y(0), o(22), y(0), 4, 5);
-      break;
+    case "spring_air_return": {
+      // molla pneumatica (X10080, X10100): casella con il triangolo verso la valvola; alimentazione interna:
+      // linea dalla punta del triangolo al corpo valvola (come nel file «valvole»)
+      let svg = box(0) + tri(0);
+      if (kind !== "air_return_ext") svg += L(0, 0, 1.27, 0);
+      if (kind === "spring_air_return") {
+        svg += pl([[3, 0], [3.357, -1], [3.714, 1], [4.071, -1], [4.429, 1], [4.786, -1], [5.143, 1], [5.5, 0]]);
+        return { svg, reach: 5.5 };
+      }
+      return { svg, reach: 3 };
+    }
   }
-  return `<g${cls} data-side="${side < 0 ? "14" : "12"}">${body}</g>`;
+  return null;
+}
+
+/**
+ * alimentazione esterna (422V1 / 401V1): dalla casella del comando alla porta sotto la valvola, sul reticolo
+ * (coordinate del comando: asse in y = 0, il bordo inferiore della valvola in y = M)
+ */
+const extSupply = (cls: string) =>
+  path(`M15,${M} L15,${M + 4} L10,${M + 4} L10,${M + STUB}`, cls);
+
+/** Dove finisce il disegno di un comando, dal bordo della valvola (unità di disegno). */
+export const actuatorReach = (kind: string, positions = 2): number => (actuatorDraw(kind, positions)?.reach ?? 2) * M;
+
+function actuator(kind: string, x0: number, side: -1 | 1, active: boolean, axis = ACT_Y, positions = 2) {
+  const cls = active ? ` class="active"` : "";
+  const d = actuatorDraw(kind, positions);
+  // area trasparente per il clic in simulazione: tra le due linee dello stelo non c'è tratto da colpire
+  let body = d ? `<rect class="act-hit" x="0" y="${-1.2 * M}" width="${d.reach * M}" height="${2.4 * M}"/>` + d.svg : "";
+  if (kind === "solenoid_pilot_ext") body += extSupply("nofill dash");
+  if (kind === "air_return_ext") body += extSupply("nofill");
+  // il disegno va dal bordo della valvola verso l'esterno (d > 0): sul lato 14 è specchiato
+  return `<g${cls} data-side="${side < 0 ? "14" : "12"}" transform="translate(${x0},${axis}) scale(${side},1)">${body}</g>`;
 }
 
 /** Secondo comando dello stesso lato: sopra il primo; si aziona in simulazione come il comando ausiliario. */
-function auxActuator(kind: string, x0: number, side: -1 | 1, active: boolean) {
-  const g = actuator(kind, x0, side, active, AUX_Y);
+function auxActuator(kind: string, x0: number, side: -1 | 1, active: boolean, positions = 2) {
+  const g = actuator(kind, x0, side, active, AUX_Y, positions);
   return g.replace(/^<g/, `<g data-override="1"`);
 }
 
-/** dove finisce il disegno di ciascun comando elettrico, dal bordo della valvola */
-const ELECTRIC_REACH: Partial<Record<string, number>> = {
-  solenoid: 14, solenoid_pilot: 20, solenoid_pilot_ext: 20, proportional: 16, piezo: 14, stepper: 20,
+/** comandi elettrici: dopo di loro, verso l'esterno, il comando manuale ausiliario */
+const ELECTRIC = new Set(["solenoid", "solenoid_pilot", "solenoid_pilot_ext", "proportional", "piezo", "stepper"]);
+
+/**
+ * Comando manuale ausiliario (681V2, ISO 1219-1 X10040, X10290): in serie al solenoide, sul lato esterno: asta
+ * di 1,5M e due linee a 1M lunghe 2M; con arresto, la tacca sulla linea alta. È un gruppo a sé, così in
+ * simulazione si aziona con un clic.
+ */
+function overrideMark(kind: string, act: string, x0: number, side: -1 | 1, active: boolean) {
+  if (!ELECTRIC.has(act) || (kind !== "push" && kind !== "detent")) return "";
+  const r = actuatorReach(act) / M;
+  const f = (v: number) => +(v * M).toFixed(2);
+  let body = path(`M${f(r)},${f(-0.5)} L${f(r + 2)},${f(-0.5)}`, "nofill") + path(`M${f(r)},${f(0.5)} L${f(r + 2)},${f(0.5)}`, "nofill") +
+    path(`M${f(r + 2)},${f(-0.75)} L${f(r + 2)},${f(0.75)}`, "nofill");
+  if (kind === "detent") {
+    body = path(`M${f(r)},${f(-0.5)} L${f(r + 0.6)},${f(-0.5)} L${f(r + 0.975)},${f(0.15)} L${f(r + 1.35)},${f(-0.5)} L${f(r + 2)},${f(-0.5)}`, "nofill") +
+      path(`M${f(r)},${f(0.5)} L${f(r + 2)},${f(0.5)}`, "nofill") + path(`M${f(r + 2)},${f(-0.75)} L${f(r + 2)},${f(0.75)}`, "nofill");
+  }
+  return `<g${active ? ` class="active"` : ""} data-side="${side < 0 ? "14" : "12"}" data-override="1" ` +
+    `transform="translate(${x0},${ACT_Y}) scale(${side},1)">${body}</g>`;
+}
+
+/** punta delle frecce nelle caselle: lunga 1M, larga circa 0,54M (come nelle caselle di base del file «valvole») */
+const flowHead = (x1: number, y1: number, x2: number, y2: number) => {
+  const a = Math.atan2(y2 - y1, x2 - x1), L = M, h = 0.268 * M;
+  const bx = x2 - L * Math.cos(a), by = y2 - L * Math.sin(a);
+  const nx = -Math.sin(a) * h, ny = Math.cos(a) * h;
+  const f = (v: number) => +v.toFixed(2);
+  return path(`M${x2},${y2} L${f(bx + nx)},${f(by + ny)} L${f(bx - nx)},${f(by - ny)} Z`, "fill");
 };
 
 /**
- * Comando manuale ausiliario (ISO 1219-1 X10040, X10290): pulsante in serie al solenoide, sul lato esterno;
- * con arresto, la tacca che lo tiene premuto. È un gruppo a sé, così in simulazione si aziona con un clic.
+ * Contenuto di una casella, disegnato come le caselle di base del file «valvole» (ISO 1219-1, 8.2.9 e 8.3):
+ * - passaggio (freccia, 8.3.1–8.3.2): da bordo a bordo; tra due porte dello stesso lato, a U con la freccia;
+ * - porta chiusa (2172V1): tratto di 1M dal bordo e traversa larga 1M;
+ * - porte collegate senza verso (8.3.5–8.3.9): a U 1M dentro il bordo se stanno tutte sullo stesso lato,
+ *   altrimenti verticali fino a metà casella e un tratto orizzontale; punto di giunzione (501V2, Ø 0,5M) dove
+ *   si incontrano tre tratti.
+ * `px` dà la x di una porta, `top` dice se sta sul lato alto.
  */
-function overrideMark(kind: string, act: string, x0: number, side: -1 | 1, active: boolean) {
-  const reach = ELECTRIC_REACH[act];
-  if (reach === undefined || (kind !== "push" && kind !== "detent")) return "";
-  const o = (d: number) => x0 + side * d;
-  const y = (v: number) => ACT_Y + v;
-  let body = line(o(reach), y(0), o(reach + 5), y(0)) + line(o(reach + 5), y(-5), o(reach + 5), y(5)) +
-    path(`M${o(reach + 5)},${y(-5)} Q${o(reach + 9)},${y(0)} ${o(reach + 5)},${y(5)}`, "nofill");
-  if (kind === "detent") {
-    body += path(`M${o(reach + 0.5)},${y(-5)} L${o(reach + 2)},${y(-2)} L${o(reach + 3.5)},${y(-5)}`, "nofill");
+export function boxContent(content: BoxItem[], px: (port: string) => number, top: (port: string) => boolean): string {
+  const H = S / 2;
+  const edge = (p: string) => (top(p) ? -H : H);
+  let out = "";
+  for (const item of content) {
+    if (item[0] === "a") {
+      const [, from, to] = item;
+      if (top(from) === top(to)) {
+        const yu = top(from) ? -H + 1.4 * M : H - 1.4 * M;
+        const xa = px(from), xb = px(to);
+        out += path(`M${xa},${edge(from)} L${xa},${yu} L${xb},${yu} L${xb},${edge(to)}`, "nofill") + flowHead(xb, yu, xb, edge(to));
+      } else {
+        out += line(px(from), edge(from), px(to), edge(to)) + flowHead(px(from), edge(from), px(to), edge(to));
+      }
+    } else if (item[0] === "x") {
+      const x = px(item[1]), yIn = top(item[1]) ? -H + M : H - M;
+      out += line(x, edge(item[1]), x, yIn) + line(x - M / 2, yIn, x + M / 2, yIn);
+    } else {
+      const ports = item.slice(1);
+      const xs = [...new Set(ports.map(px))].sort((a, b) => a - b);
+      const lo = xs[0]!, hi = xs[xs.length - 1]!;
+      if (ports.every((p) => top(p) === top(ports[0]!))) {
+        const yu = top(ports[0]!) ? -H + M : H - M;
+        out += line(lo, yu, hi, yu);
+        for (const p of ports) out += line(px(p), edge(p), px(p), yu);
+        for (const x of xs) if (x !== lo && x !== hi) out += circle(x, yu, M / 4, "fill");
+      } else {
+        out += line(lo, 0, hi, 0);
+        for (const x of xs) {
+          const at = ports.filter((p) => px(p) === x);
+          for (const p of at) out += line(x, edge(p), x, 0);
+          // tre tratti nello stesso punto: in mezzo al tratto orizzontale, o agli estremi con una verticale passante
+          if ((x !== lo && x !== hi) || at.length > 1) out += circle(x, 0, M / 4, "fill");
+        }
+      }
+    }
   }
-  return `<g${active ? ` class="active"` : ""} data-side="${side < 0 ? "14" : "12"}" data-override="1">${body}</g>`;
+  return out;
 }
 
 function valveGeometry(comp: ComponentData, state?: SymbolState): Geometry {
@@ -289,34 +363,15 @@ function valveGeometry(comp: ComponentData, state?: SymbolState): Geometry {
   boxes.forEach((content, b) => {
     const bx = x0 + b * B;
     moving += rect(bx, -S / 2, B, S, state?.position && b === activeBox ? "box active-box" : "box");
-    for (const item of content) {
-      if (item[0] === "a") {
-        const [, from, to] = item;
-        const y1 = isTop(from) ? -S / 2 + 4 : S / 2 - 4;
-        const y2 = isTop(to) ? -S / 2 + 4 : S / 2 - 4;
-        if (isTop(from) === isTop(to)) {
-          // due porte sullo stesso lato: passaggio a U dentro la casella
-          const yu = isTop(from) ? -S / 2 + 14 : S / 2 - 14;
-          const xa = bx + kx(from), xb = bx + kx(to);
-          moving += path(`M${xa},${y1 - (isTop(from) ? 4 : -4)} L${xa},${yu} L${xb},${yu} L${xb},${y2}`, "nofill") +
-            arrowHead(xb, yu, xb, y2);
-        } else {
-          moving += arrow(bx + kx(from), y1, bx + kx(to), y2);
-        }
-      } else {
-        const x = bx + kx(item[1]);
-        const yEdge = isTop(item[1]) ? -S / 2 : S / 2;
-        const yIn = isTop(item[1]) ? -S / 2 + 9 : S / 2 - 9;
-        moving += line(x, yEdge, x, yIn) + line(x - 5, yIn, x + 5, yIn);
-      }
-    }
+    moving += boxContent(content, (name) => bx + kx(name), isTop);
   });
   const a14 = comp.actuation_14 ?? "solenoid";
   const a12 = comp.actuation_12 ?? "spring";
-  moving += actuator(a14, x0, -1, !!state?.active14) + actuator(a12, -x0, 1, !!state?.active12);
+  // le tacche d'arresto dei comandi manuali sono una per posizione
+  moving += actuator(a14, x0, -1, !!state?.active14, ACT_Y, n) + actuator(a12, -x0, 1, !!state?.active12, ACT_Y, n);
   // secondo comando dello stesso lato (configuratore)
-  if (comp.aux_14 && comp.aux_14 !== "none") moving += auxActuator(comp.aux_14, x0, -1, !!state?.override14);
-  if (comp.aux_12 && comp.aux_12 !== "none") moving += auxActuator(comp.aux_12, -x0, 1, !!state?.override12);
+  if (comp.aux_14 && comp.aux_14 !== "none") moving += auxActuator(comp.aux_14, x0, -1, !!state?.override14, n);
+  if (comp.aux_12 && comp.aux_12 !== "none") moving += auxActuator(comp.aux_12, -x0, 1, !!state?.override12, n);
   // segnale dominante: «D» sopra lo spigolo del lato che vince (convenzione di Pneutrack, la norma non ha un segno)
   if (comp.dominant === "14") moving += text(x0 - 5, -S / 2 - 4, "D", "dominant-label");
   if (comp.dominant === "12") moving += text(-x0 + 5, -S / 2 - 4, "D", "dominant-label");
@@ -354,14 +409,14 @@ function valveGeometry(comp: ComponentData, state?: SymbolState): Geometry {
     (px !== tip ? line(Math.min(px, tip), y, Math.max(px, tip), y, cls) : "");
   if (isPilot(a14 as Actuation)) {
     // la valvola a riposo è spostata solo verso il lato 12: il comando 14 a riposo si allontana dalla porta
-    const px = x0 - 20;
+    const px = x0 - PILOT_REACH;
     ports["14"] = { x: px, y: ACT_Y, dir: left };
-    if (shift > 0) fixedPart += pilotLink(px, x0 - 20 + shift, ACT_Y, "dash");
+    if (shift > 0) fixedPart += pilotLink(px, x0 - PILOT_REACH + shift, ACT_Y, "dash");
   }
   if (isPilot(a12 as Actuation)) {
-    const px = -x0 + 20 + restShift;
+    const px = -x0 + PILOT_REACH + restShift;
     ports["12"] = { x: px, y: ACT_Y, dir: right };
-    if (shift < restShift) fixedPart += pilotLink(px, -x0 + 20 + shift, ACT_Y, "dash");
+    if (shift < restShift) fixedPart += pilotLink(px, -x0 + PILOT_REACH + shift, ACT_Y, "dash");
   }
   // alimentazione esterna della valvola pilota: porta sotto il comando a riposo
   if (a14 === "solenoid_pilot_ext" || a14 === "air_return_ext") {
@@ -375,8 +430,13 @@ function valveGeometry(comp: ComponentData, state?: SymbolState): Geometry {
     fixedPart += pilotLink(px, -x0 + 10 + shift, 30, a12 === "air_return_ext" ? "" : "dash");
   }
   const svg = `<g transform="translate(${shift},0)" class="valve-body">${moving}</g>${fixedPart}`;
-  // ingombro centrato: con la valvola a riposo spostata (ritorno sul lato 14) il disegno sporge di una casella
-  return { w: W + 44 + (hasOverride ? 24 : 0) + 2 * Math.abs(restShift), h: S + 2 * STUB, ports, svg };
+  // ingombro centrato: il comando più lungo dei due lati (con il comando ausiliario e il secondo comando);
+  // con la valvola a riposo spostata (ritorno sul lato 14) il disegno sporge di una casella
+  const sideReach = (act: string, aux?: string) => Math.max(
+    actuatorReach(act, n) + (hasOverride && ELECTRIC.has(act) ? 2 * M : 0),
+    aux && aux !== "none" ? actuatorReach(aux, n) : 0);
+  const reach = Math.max(sideReach(a14, comp.aux_14), sideReach(a12, comp.aux_12));
+  return { w: W + 2 * reach + 4 + 2 * Math.abs(restShift), h: S + 2 * STUB, ports, svg };
 }
 
 

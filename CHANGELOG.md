@@ -3,6 +3,14 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.59.0 · 2026-12-15
+
+- **Configuratore delle valvole con i simboli di base del file «valvole».** Le caselle tra cui scegliere sono quelle disegnate nel file: 2 vie 2, 3 vie 5, 4 vie 15, 5 vie 7. Oltre ai passaggi con la freccia e alle porte chiuse ci sono le **porte collegate senza verso**, con le linee e il punto di giunzione (ISO 1219-1 8.3.5–8.3.9, 501V2): per esempio il centro in scarico «2, 3 e 4 collegate» e il centro aperto «tutte collegate». Nel file dello schema si scrivono `2-3-4`.
+- **Caselle disegnate come nel file**: frecce da bordo a bordo con la punta di 1M, porte chiuse con il tratto e la traversa di 1M, collegamenti a U a 1M dal bordo, giunzioni a metà casella con il punto pieno. I centri in scarico della 4/3 e in pressione della 5/3 ora hanno le giunzioni; la simulazione non cambia (ogni porta ha un passaggio verso la porta comune, 1 oppure 3 o 5).
+- **Comandi ridisegnati come nel file (ISO 1219-1, 8.4.11 e 8.5)**: elettromagnete e valvola pilota in caselle 3M × 2M, pilotaggio con il triangolo a 2M dalla valvola, molla 2,5M × 2M, pulsante, leva con il pomello, pedale, pedale a bilanciere, chiave a toppa, rullo, tastatore, rullo unidirezionale, comando manuale ausiliario (681V2). I comandi con arresto hanno una tacca per posizione.
+- **Nuovi comandi manuali**: a trazione (683V1), a spinta e trazione (684V1), a rotazione (685V1), impugnatura amovibile (686V1).
+- **Compatibilità**: gli schemi salvati si aprono come prima. La porta di pilotaggio 12/14 ora è in fondo alla linea del pilotaggio, 5M dal corpo valvola invece di 2M: le linee già collegate la seguono. Le caselle personalizzate scritte con le versioni precedenti restano valide e compaiono come «personalizzata» se non sono nell'elenco.
+
 ## 0.58.1 · 2026-12-14
 
 - **Segni base dei contatti elettrici ricontrollati sulle figure della norma.** Erano state disegnate come parte del simbolo alcune linee di quota:

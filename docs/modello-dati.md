@@ -108,7 +108,8 @@ comando per lato (`actuation_14`, `actuation_12`), con i comandi di ISO 1219-1:
 | Solenoide proporzionale, piezo, motore passo passo | `proportional`, `piezo`, `stepper` | come il solenoide (tutto o niente) |
 | Pilotaggio pneumatico, differenziale | `pilot`, `pilot_differential` | aggiunge la porta 14 (o 12); commuta oltre la pressione minima |
 | Pulsante, leva, pedale, pedale a bilanciere | `manual`, `lever`, `pedal`, `pedal_double` | azionati finché si tiene premuto |
-| Leva con arresto, pulsante a tirare e spingere, selettore rotativo, chiave | `lever_detent`, `pushpull_detent`, `rotary_knob`, `key` | restano dove li si lascia; con l'arresto sui due lati è un solo comando a due (o tre) posizioni |
+| A trazione, a spinta e trazione, a rotazione, impugnatura amovibile (senza arresto) | `pull`, `pushpull`, `rotary`, `grip` | azionati finché si tiene premuto, come il pulsante `manual` |
+| Leva con arresto, a spinta e trazione con arresto, selettore rotativo, chiave | `lever_detent`, `pushpull_detent`, `rotary_knob`, `key` | restano dove li si lascia; con l'arresto sui due lati è un solo comando a due (o tre) posizioni |
 | Rullo, tastatore, tastatore regolabile | `mechanical`, `plunger`, `plunger_adjustable` | a mano, o da un cilindro a fine corsa (finecorsa) |
 | Rullo unidirezionale (leva ribaltabile) | `roller_oneway` | con un finecorsa dà un impulso solo mentre lo stelo arriva verso la camma (ultimi 5 mm), non quando torna indietro né da fermo |
 | Molla | `spring` | ritorno |
@@ -422,7 +423,10 @@ finché dura.
 Il configuratore scrive nella valvola distributrice il contenuto delle caselle quando non coincide con una
 funzione normalizzata. `function` diventa vie/posizioni (`"2/3"`, `"4/3"`…) e `boxes` elenca le caselle da
 sinistra (lato 14) a destra (lato 12), separate da `|`. In ogni casella `1>2` è un passaggio (freccia) tra
-due porte, `x3` una porta chiusa. Con tre caselle la centrale è la posizione di riposo.
+due porte, `x3` una porta chiusa, `2-3-4` porte collegate tra loro senza verso (linee con il punto di
+giunzione). Con tre caselle la centrale è la posizione di riposo. In simulazione un collegamento senza verso
+vale come un passaggio da ogni porta alla porta comune: l'alimentazione 1 se c'è, altrimenti lo scarico 3 o 5
+(così `2-3-4` vale come `2>3 4>3`).
 
 ```json
 {"id": "V1", "type": "directional_valve", "function": "4/3",

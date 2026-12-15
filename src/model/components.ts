@@ -16,7 +16,8 @@ export type PortKind = "supply" | "work" | "exhaust" | "pilot" | "electric";
 export type Actuation =
   | "solenoid" | "solenoid_pilot" | "solenoid_pilot_ext" | "proportional" | "piezo" | "stepper"
   | "pilot" | "pilot_differential"
-  | "manual" | "pushpull_detent" | "rotary_knob" | "key" | "lever" | "lever_detent" | "pedal" | "pedal_double"
+  | "manual" | "pull" | "pushpull" | "pushpull_detent" | "rotary" | "rotary_knob" | "grip" | "key" | "lever" | "lever_detent"
+  | "pedal" | "pedal_double"
   | "mechanical" | "plunger" | "plunger_adjustable" | "roller_oneway"
   | "spring" | "air_return" | "air_return_ext" | "spring_air_return";
 /** Funzioni normalizzate (con il loro contenuto delle caselle) e funzioni n/m dei corpi personalizzati. */
@@ -316,7 +317,8 @@ export const valvePorts = (fn: string | undefined): [string, PortKind][] => WAY_
 /** Comandi secondo ISO 1219-1, nell'ordine in cui compaiono nel menu. */
 export const ACTUATIONS: Actuation[] = [
   "solenoid", "solenoid_pilot", "solenoid_pilot_ext", "proportional", "piezo", "stepper", "pilot", "pilot_differential",
-  "manual", "pushpull_detent", "rotary_knob", "key", "lever", "lever_detent", "pedal", "pedal_double",
+  "manual", "pull", "pushpull", "pushpull_detent", "rotary", "rotary_knob", "grip", "key", "lever", "lever_detent",
+  "pedal", "pedal_double",
   "mechanical", "plunger", "plunger_adjustable", "roller_oneway", "spring", "air_return", "air_return_ext",
   "spring_air_return",
 ];
@@ -330,8 +332,12 @@ export const ACTUATION_LABELS: Record<Actuation, string> = {
   pilot: "Pneumatico: pilotaggio in pressione",
   pilot_differential: "Pneumatico: pilotaggio differenziale",
   manual: "Manuale: pulsante",
-  pushpull_detent: "Manuale: pulsante a tirare e spingere con arresto",
-  rotary_knob: "Manuale: selettore rotativo",
+  pull: "Manuale: a trazione",
+  pushpull: "Manuale: a spinta e trazione",
+  pushpull_detent: "Manuale: a spinta e trazione con arresto",
+  rotary: "Manuale: a rotazione",
+  rotary_knob: "Manuale: a rotazione con arresto (selettore)",
+  grip: "Manuale: impugnatura amovibile",
   key: "Manuale: chiave",
   lever: "Manuale: leva",
   lever_detent: "Manuale: leva con arresto",
@@ -351,7 +357,8 @@ export const ACTUATION_SHORT: Record<Actuation, string> = {
   solenoid: "solenoide", solenoid_pilot: "elettropilota", solenoid_pilot_ext: "elettropilota esterno",
   proportional: "solenoide proporzionale", piezo: "piezo", stepper: "motore passo passo",
   pilot: "pilotaggio", pilot_differential: "pilotaggio differenziale", manual: "pulsante",
-  pushpull_detent: "pulsante a tirare e spingere", rotary_knob: "selettore", key: "chiave",
+  pull: "a trazione", pushpull: "spinta e trazione", pushpull_detent: "spinta e trazione con arresto",
+  rotary: "a rotazione", rotary_knob: "selettore", grip: "impugnatura amovibile", key: "chiave",
   lever: "leva", lever_detent: "leva con arresto", pedal: "pedale", pedal_double: "pedale a bilanciere",
   mechanical: "rullo", plunger: "tastatore", plunger_adjustable: "tastatore regolabile",
   roller_oneway: "rullo unidirezionale", spring: "molla",
@@ -369,8 +376,10 @@ export const isManualDetent = (a?: Actuation) =>
 /** Comandi che restano nella posizione in cui li si lascia (solenoidi e comandi manuali con arresto). */
 export const isLatching = (a?: Actuation) => isElectric(a) || isManualDetent(a);
 /** Comandi azionati dall'utente finché tiene premuto. */
-export const isMomentary = (a?: Actuation) =>
-  a === "manual" || a === "lever" || a === "pedal" || a === "pedal_double" || isMechanical(a);
+export const isMomentary = (a?: Actuation) => isManualMomentary(a) || isMechanical(a);
+/** Comandi manuali senza arresto: tornano indietro quando si lasciano. */
+export const isManualMomentary = (a?: Actuation) => a === "manual" || a === "pull" || a === "pushpull" || a === "rotary" ||
+  a === "grip" || a === "lever" || a === "pedal" || a === "pedal_double";
 /** Valvole a tre posizioni (la centrale è quella di riposo). */
 export const isThreePosition = (fn: string) => fn.includes("/3");
 /** Pilotaggi pneumatici diretti. */
@@ -381,8 +390,7 @@ export const hasPilotPort = (a?: Actuation) => isPilot(a) || a === "solenoid_pil
 export const isReturn = (a?: Actuation) =>
   a === "spring" || a === "air_return" || a === "air_return_ext" || a === "spring_air_return";
 /** Comandi manuali: si azionano a mano, anche come secondo comando dello stesso lato. */
-export const isManual = (a?: Actuation) => a === "manual" || a === "lever" || a === "pedal" || a === "pedal_double" ||
-  isManualDetent(a);
+export const isManual = (a?: Actuation) => isManualMomentary(a) || isManualDetent(a);
 /** Secondi comandi ammessi sullo stesso lato (configuratore): manuali e meccanici. */
 export const AUX_ACTUATIONS: Actuation[] = ACTUATIONS.filter((a) => isManual(a) || isMechanical(a));
 
