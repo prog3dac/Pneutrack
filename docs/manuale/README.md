@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.61.0**.
+Aggiornato alla versione **0.62.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -77,6 +77,17 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
 
    Ogni comando è lo stesso della tastiera, della barra sopra la selezione o del pannello, con lo stesso
    passo di *Ctrl+Z*. Il menu non cambia il formato del file.
+   **Barra dei comandi.** Sotto l'intestazione c'è una barra di pulsanti con icona e nome, con lo stesso
+   disegno di quella dell'editor dei simboli: *Annulla* (`Ctrl+Z`) e *Ripeti* (`Ctrl+Y`); *Taglia*, *Copia*,
+   *Incolla*, *Duplica* ed *Elimina*; *Seleziona tutto* e *Dati* (la finestra del componente, come il doppio
+   clic); *Ruota* (`R`), *Specchia ↔* (`H`) e *Specchia ↕* (`V`); *Su griglia* (`G`) e gli allineamenti:
+   bordi a sinistra, centri sulla stessa verticale, bordi a destra, in alto, centri sulla stessa orizzontale,
+   in basso, *Distribuisci ↔* e *Distribuisci ↕*. Il suggerimento dice cosa fa il pulsante e il suo tasto. I
+   pulsanti che non si possono usare sono spenti: gli allineamenti vogliono almeno 2 componenti selezionati
+   (3 per distribuire), *Dati* un componente solo. Con la finestra stretta restano solo le icone. In
+   *Simula* la barra non c'è, perché lo schema non si modifica. Questi comandi prima erano nel menu
+   *Modifica* e nelle frecce ↶ ↷ dell'intestazione, che non ci sono più. Anche la barra sopra la
+   selezione e i pulsanti dello zoom in basso a destra usano le stesse icone.
    **Allinea alla griglia.** Porta il centro dei simboli sul nodo più vicino della griglia di aggancio
    (passo 1M = 10 unità dello schema; i puntini visibili sono ogni 2M). Ogni porta di ogni simbolo dista dal
    centro un multiplo di 1M, in ogni rotazione e specchiatura, quindi con il centro sul nodo **anche le porte
@@ -85,8 +96,8 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    cambiano). Le pieghe delle linee tra i simboli mossi si arrotondano allo stesso modo, quindi i tratti
    dritti restano dritti; le linee verso i simboli non mossi perdono i gradini di un passo, come dopo uno
    spostamento a mano. Testi, forme e numeri delle porte non si spostano (i testi usano il mezzo passo).
-   Si trova nel menu *Modifica* («Allinea alla griglia», o «Allinea tutto alla griglia» senza selezione),
-   nella barra sopra la selezione (`#`), nel pannello di più componenti, nel menu del tasto destro
+   Si trova nella barra dei comandi (*Su griglia*: il suggerimento dice «Allinea tutto alla griglia» senza
+   selezione), nella barra sopra la selezione, nel pannello di più componenti, nel menu del tasto destro
    (componente, blocco, *Allinea ▸* di più oggetti, foglio vuoto per tutto il foglio) e con il tasto *G*.
    È un solo passo di *Ctrl+Z*. Serve soprattutto per gli schemi salvati con versioni precedenti o importati,
    dove un simbolo può essere fuori griglia: trascinare o spostare con le frecce sposta di passi interi e
