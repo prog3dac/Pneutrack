@@ -9,6 +9,7 @@ import {
   translate, triPts, unwrap, gridCenter, snapItems, arrow, arrowLength, lineLength, regroup, setArrowField, setLineField, wholeGroups, withGroups,
 } from "./model";
 import { ISO_ELEMENTS, ISO_SECTIONS, type IsoElement, buildElement } from "./iso-elements";
+import { type CmdState, type Command, ICON, barHtml, canRun, commandForKey } from "./commands";
 import { type SavedSymbol, SYMBOL_LIBRARY_KEY, libraryFile, mergeLibrary, parseLibrary, readLibrary, upsertSymbol, writeLibrary } from "./library";
 
 export const STORAGE_KEY = "pneutrack-editor-simboli";
@@ -38,10 +39,32 @@ const PORT_ORDER = ["1", "2", "4", "3", "5", "14", "12", "10", "A", "B", "21", "
 export interface SymbolEditor {
   readonly doc: SymbolDoc;
   readonly elements: IsoElement[];
+  /** comandi della barra e della tastiera */
+  readonly commands: Command[];
   svg(): string;
 }
 
-export function startSymbolEditor(root: Document = document): SymbolEditor {
+export interface SymbolEditorOptions {
+  /** comandi in più (es. Taglia, Copia, Incolla): vanno nella barra se il loro id è in BAR_LAYOUT */
+  extraCommands?: (api: EditorApi) => Command[];
+}
+
+/** ciò che un comando aggiunto da fuori può leggere e fare sull'editor */
+export interface EditorApi {
+  doc(): SymbolDoc;
+  selected(): Item[];
+  /** salva lo stato per Annulla: va chiamato prima di cambiare il disegno */
+  pushHistory(): void;
+  /** aggiunge forme al disegno e le seleziona */
+  insert(items: Item[]): void;
+  /** forme selezionate tolte dal disegno */
+  deleteSelected(): void;
+  /** ridisegna foglio, pannelli e barra */
+  refresh(): void;
+  status(msg: string): void;
+}
+
+export function startSymbolEditor(root: Document = document, opts: SymbolEditorOptions = {}): SymbolEditor {
   const $ = <T extends Element = HTMLElement>(s: string) => root.querySelector(s) as T;
   const cv = $<SVGSVGElement>("#se-cv");
   const main = $("#se-main");
@@ -108,6 +131,7 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     cv.innerHTML = `<g transform="translate(${view.x} ${view.y}) scale(${view.s})">${g}${it}${ov}</g>`;
     $("#se-status").textContent = `x ${cursor.x}M  y ${cursor.y}M  ·  ${doc.items.length} forme  ·  zoom ${Math.round(view.s / 26 * 100)}%  ·  strumento: ${TOOL_NAME[tool]}${tool === "place" && pending ? ": " + pending.id : ""}`;
     placeTextBox();
+    syncBar();
   }
 
   /* ===== Testo sul foglio ===== */
@@ -296,17 +320,14 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) return;
     if (e.code === "Space") { spaceDown = true; e.preventDefault(); }
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
-    if (mod && k === "z") { if (e.shiftKey) redo(); else undo(); e.preventDefault(); return; }
-    if (mod && k === "y") { redo(); e.preventDefault(); return; }
-    if (mod && k === "d") { dup(); e.preventDefault(); return; }
-    if (k === "delete" || k === "backspace") { delSel(); e.preventDefault(); return; }
+    const cmd = commandForKey(commands, e);
+    if (cmd) { e.preventDefault(); if (canRun(cmd, cmdState())) cmd.run(); return; }
     if (k === "enter" || k === "escape") {
       if (draft) { if (k === "enter" && draft.t === "line") finishLine(); else { draft = null; draw(); } }
       else if (k === "escape") { sel.clear(); setTool("select"); panels(); }
       else if (k === "enter") { const s = selected(); if (s.length === 1 && s[0]!.t === "text") startText([s[0]!.x, s[0]!.y], s[0] as TextItem); }
       return;
     }
-    if (k === "g" && e.shiftKey && !mod && !e.altKey) { snapSel(); e.preventDefault(); return; }
     const t = KEY_TOOL[k];
     if (t && !mod && !e.altKey) { setTool(t); return; }
     const st = e.shiftKey ? 1 : snap;
@@ -615,10 +636,7 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     fileIn.value = "";
   };
   $("#se-new").onclick = () => { if (!doc.items.length) return; pushH(); doc = emptyDoc(); sel.clear(); refresh(); status("Disegno svuotato: Annulla lo riporta indietro."); };
-  $("#se-undo").onclick = undo;
-  $("#se-redo").onclick = redo;
   $<HTMLSelectElement>("#se-snap").onchange = (e) => { snap = Number((e.target as HTMLSelectElement).value); };
-  $("#se-fit").onclick = fit;
   addEventListener("resize", draw);
   function status(msg: string) { const s = $("#se-msg"); s.textContent = msg; s.hidden = false; setTimeout(() => { s.hidden = true; }, 4000); }
 
@@ -629,8 +647,55 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
   } catch { /* bozza illeggibile: si parte vuoti */ }
   setInterval(() => { try { localStorage.setItem(STORAGE_KEY, saveDoc(doc)); } catch { /* memoria piena */ } }, 3000);
 
+  /* ===== Comandi: barra in alto e tastiera ===== */
+  function selectAll() { if (!doc.items.length) return; sel = new Set(doc.items.map((i) => i.id)); if (tool !== "select") setTool("select"); refresh(); }
+  /** zoom attorno al centro del foglio */
+  function zoom(k: number) {
+    const W = cv.clientWidth / 2, H = cv.clientHeight / 2, ns = Math.min(160, Math.max(6, view.s * k));
+    view.x = W - (W - view.x) * ns / view.s; view.y = H - (H - view.y) * ns / view.s; view.s = ns; draw();
+  }
+  const hasSel = (s: CmdState) => s.sel > 0;
+  const api: EditorApi = {
+    doc: () => doc, selected, pushHistory: pushH, insert, deleteSelected: delSel, refresh, status,
+  };
+  const commands: Command[] = [
+    { id: "undo", label: "Annulla", title: "Annulla l'ultima modifica", icon: ICON.undo, keys: [{ key: "z", mod: true }], enabled: (s) => s.canUndo, run: undo },
+    { id: "redo", label: "Ripeti", title: "Ripeti la modifica annullata", icon: ICON.redo, keys: [{ key: "y", mod: true }, { key: "z", mod: true, shift: true }], enabled: (s) => s.canRedo, run: redo },
+    { id: "duplicate", label: "Duplica", title: "Copia la selezione spostata di 1M in basso a destra", icon: ICON.duplicate, keys: [{ key: "d", mod: true }], enabled: hasSel, run: dup },
+    { id: "delete", label: "Elimina", title: "Elimina le forme selezionate", icon: ICON.delete, keys: [{ key: "delete" }, { key: "backspace" }], enabled: hasSel, danger: true, run: delSel },
+    { id: "select-all", label: "Seleziona tutto", title: "Seleziona tutte le forme del disegno", icon: ICON.selectAll, keys: [{ key: "a", mod: true }], enabled: (s) => s.items > 0, run: selectAll },
+    { id: "rotate90", label: "Ruota 90°", title: "Ruota la selezione di 90° in senso orario, sulla griglia", icon: ICON.rotate90, enabled: hasSel, run: () => xform("r") },
+    { id: "rotate45", label: "Ruota 45°", title: "Ruota la selezione di 45° in senso orario", icon: ICON.rotate45, enabled: hasSel, run: () => xform("r45") },
+    { id: "mirror-h", label: "Specchia ↔", title: "Specchia la selezione sinistra ↔ destra", icon: ICON.mirrorH, enabled: hasSel, run: () => xform("h") },
+    { id: "mirror-v", label: "Specchia ↕", title: "Specchia la selezione alto ↕ basso", icon: ICON.mirrorV, enabled: hasSel, run: () => xform("v") },
+    { id: "snap-grid", label: "Su griglia", title: "Porta sul nodo più vicino del passo griglia le forme selezionate (senza selezione: tutte), senza deformarle", icon: ICON.snap, keys: [{ key: "g", shift: true }], enabled: (s) => s.items > 0, run: snapSel },
+    { id: "zoom-out", label: "Riduci", title: "Zoom indietro", icon: ICON.zoomOut, keys: [{ key: "-" }], run: () => zoom(1 / 1.25) },
+    { id: "zoom-in", label: "Ingrandisci", title: "Zoom avanti", icon: ICON.zoomIn, keys: [{ key: "+" }], run: () => zoom(1.25) },
+    { id: "fit", label: "Adatta", title: "Inquadra tutto il disegno", icon: ICON.fit, keys: [{ key: "0" }], run: fit },
+    ...(opts.extraCommands?.(api) ?? []),
+  ];
+  const cmdState = (): CmdState => ({ sel: sel.size, items: doc.items.length, canUndo: hist.length > 0, canRedo: redoStack.length > 0 });
+  const cmdBar = $("#se-cmds");
+  function buildBar() {
+    cmdBar.innerHTML = barHtml(commands);
+    cmdBar.querySelectorAll<HTMLButtonElement>("[data-cmd]").forEach((b) => (b.onclick = () => {
+      if (editing) commitText();
+      const c = commands.find((x) => x.id === b.dataset.cmd);
+      if (c && canRun(c, cmdState())) c.run();
+    }));
+  }
+  /** pulsanti spenti quando il comando non si può usare */
+  function syncBar() {
+    const s = cmdState();
+    cmdBar.querySelectorAll<HTMLButtonElement>("[data-cmd]").forEach((b) => {
+      const c = commands.find((x) => x.id === b.dataset.cmd);
+      const off = !!c && !canRun(c, s);
+      if (b.disabled !== off) b.disabled = off;
+    });
+  }
+
   void main;
-  buildTools(); libPanel(); panels(); arcPanel(); draw();
+  buildTools(); buildBar(); libPanel(); panels(); arcPanel(); draw();
   if (doc.items.length) fit();
-  return { get doc() { return doc; }, elements: ISO_ELEMENTS, svg: () => svgString(doc) };
+  return { get doc() { return doc; }, elements: ISO_ELEMENTS, commands, svg: () => svgString(doc) };
 }

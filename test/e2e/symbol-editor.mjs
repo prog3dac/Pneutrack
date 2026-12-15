@@ -156,6 +156,37 @@ assert.ok((await items()).some((i) => i.t === "rect"), "rettangolo disegnato");
   await page.keyboard.press("Control+z");
 }
 
+// barra dei comandi in alto: pulsanti spenti senza selezione, Seleziona tutto, Ruota 90°, Annulla, zoom
+{
+  const bar = (id) => page.locator(`#se-cmds [data-cmd="${id}"]`);
+  for (const id of ["undo", "redo", "duplicate", "delete", "select-all", "rotate90", "rotate45", "mirror-h", "mirror-v", "snap-grid", "zoom-out", "zoom-in", "fit"])
+    assert.equal(await bar(id).count(), 1, `pulsante ${id} nella barra`);
+  await page.keyboard.press("Escape");
+  assert.ok(await bar("rotate90").isDisabled(), "Ruota spento senza selezione");
+  await bar("select-all").click();
+  const all = await page.evaluate(() => window.symbolEditor.doc.items.length);
+  assert.ok(await bar("rotate90").isEnabled(), "Ruota acceso con la selezione");
+  const r0 = (await items()).find((i) => i.t === "rect");
+  await bar("rotate90").click();
+  const r1 = (await items()).find((i) => i.id === r0.id);
+  assert.deepEqual([r1.w, r1.h], [r0.h, r0.w], "Ruota 90° dalla barra");
+  await bar("undo").click();
+  assert.deepEqual((await items()).find((i) => i.id === r0.id), r0, "Annulla dalla barra");
+  assert.ok(await bar("redo").isEnabled(), "Ripeti acceso dopo Annulla");
+  await page.keyboard.press("Control+a");
+  assert.equal(await page.evaluate(() => window.symbolEditor.doc.items.length), all);
+  await bar("duplicate").click();
+  assert.equal((await items()).length, all * 2, "Duplica dalla barra");
+  await page.keyboard.press("Control+z");
+  const zoom = async () => Number((await page.textContent("#se-status")).match(/zoom (\d+)%/)[1]);
+  const z0 = await zoom();
+  await bar("zoom-in").click();
+  assert.ok(await zoom() > z0, "Ingrandisci");
+  await page.keyboard.press("-");
+  assert.equal(await zoom(), z0, "tasto − riduce");
+  await page.keyboard.press("Escape");
+}
+
 // linea a più punti: clic, clic, doppio clic
 await page.click('#se-tools [data-t="line"]');
 const lines0 = (await items()).filter((i) => i.t === "line").length;

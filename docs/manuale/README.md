@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.59.1**.
+Aggiornato alla versione **0.60.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -165,6 +165,12 @@ comportamento in simulazione.
 
 - Si lavora in **M**, il modulo della ISO 1219-1 (1M = 2 mm), con la linea di 0,1M. La griglia ha il passo
   scelto in alto (0,5M di base); l'origine è la croce azzurra.
+- **Barra dei comandi** sotto l'intestazione, con i comandi più usati e il loro tasto nel suggerimento:
+  *Annulla* (`Ctrl+Z`) e *Ripeti* (`Ctrl+Y`); *Duplica* (`Ctrl+D`) ed *Elimina* (`Canc`); *Seleziona tutto*
+  (`Ctrl+A`); *Ruota 90°*, *Ruota 45°*, *Specchia ↔*, *Specchia ↕*; *Su griglia* (allinea alla griglia,
+  `Maiusc+G`); *Riduci* (`−`), *Ingrandisci* (`+`) e *Adatta* (`0`, inquadra tutto il disegno); infine il
+  *Passo griglia*. Un pulsante è spento quando il comando non si può usare (per esempio Ruota senza
+  selezione). Gli stessi comandi restano in *Proprietà*.
 - Strumenti a sinistra: selezione (`V`), mano (`Spazio`), linea a più punti (`L`: clic per i punti, doppio
   clic o `Invio` per chiudere), rettangolo (`R`), cerchio (`C`), arco (`O`: centro, inizio, fine), triangolo
   equilatero (`G`), freccia (`A`) e testo (`T`).

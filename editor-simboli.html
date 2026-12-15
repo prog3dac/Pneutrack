@@ -15,18 +15,17 @@
   <button id="se-save" title="Salva il simbolo in JSON, per riaprirlo qui">Salva JSON</button>
   <button id="se-svg" title="Esporta il simbolo in SVG, in millimetri">Esporta SVG</button>
   <button id="se-arc-save" class="primary" title="Salva il simbolo nell'archivio: lo trovi nella palette dello schema, in «I miei simboli»">Salva nell'archivio</button>
-  <span class="se-sep"></span>
-  <button id="se-undo" title="Annulla (Ctrl+Z)">Annulla</button>
-  <button id="se-redo" title="Ripeti (Ctrl+Y)">Ripeti</button>
-  <label class="se-snap">Passo griglia
-    <select id="se-snap"><option value="0.5" selected>0,5 M</option><option value="0.25">0,25 M</option><option value="1">1 M</option><option value="0.1">0,1 M</option></select>
-  </label>
-  <button id="se-fit" title="Inquadra tutto il disegno">Adatta</button>
   <span id="se-msg" class="se-msg" role="status" hidden></span>
   <a class="se-back" href="segni-base.html" target="_blank" rel="noopener" title="I 178 segni base della ISO 1219-1 con disegno, quote, significato e uso, da consultare">Archivio dei segni base ↗</a>
   <a href="./">Torna all'editor</a>
   <input id="se-file" type="file" accept=".json,application/json" hidden>
 </header>
+<div id="se-cmdbar" class="se-cmdbar" role="toolbar" aria-label="Comandi">
+  <div id="se-cmds" class="se-cmds"></div>
+  <label class="se-snap" title="Passo dei punti che si disegnano e degli spostamenti con le frecce; lo usa anche «Allinea alla griglia»">Passo griglia
+    <select id="se-snap"><option value="0.5" selected>0,5 M</option><option value="0.25">0,25 M</option><option value="1">1 M</option><option value="0.1">0,1 M</option></select>
+  </label>
+</div>
 <nav id="se-tools" class="se-tools" aria-label="Strumenti di disegno"></nav>
 <main id="se-main" class="se-main">
   <svg id="se-cv" class="se-cv" aria-label="Foglio di disegno del simbolo"></svg>

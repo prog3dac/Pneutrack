@@ -3,6 +3,12 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.60.0 · 2026-12-15
+
+- **Editor dei simboli: barra dei comandi in alto.** Sotto l'intestazione ci sono i comandi più usati, con icona e nome: Annulla e Ripeti, Duplica ed Elimina, Seleziona tutto, Ruota 90° e 45°, Specchia ↔ e ↕, Su griglia, Riduci, Ingrandisci e Adatta, e il Passo griglia. Il suggerimento dice il tasto; i pulsanti che non servono (per esempio Ruota senza selezione) sono spenti.
+- **Nuovi tasti nell'editor dei simboli:** `Ctrl+A` seleziona tutto, `+` e `−` fanno zoom attorno al centro del foglio, `0` inquadra tutto il disegno.
+- Annulla, Ripeti e Adatta non sono più tra i pulsanti dell'intestazione: sono nella barra. I simboli salvati si aprono uguali.
+
 ## 0.59.1 · 2026-12-15
 
 - **Simboli dell'editor nello schema: contorno aderente al disegno.** Valvole, cilindri e altri componenti con un disegno dell'editor avevano un riquadro simmetrico attorno all'origine, allargato a tutte le posizioni delle parti mobili: era molto più grande del simbolo e copriva linee e componenti vicini, che non si riuscivano a selezionare. Ora contorno, zona cliccabile, zone di comando 14/12, etichetta automatica e barra sopra la selezione seguono il disegno, come per i simboli del catalogo.
