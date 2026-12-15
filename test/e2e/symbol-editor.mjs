@@ -159,7 +159,7 @@ assert.ok((await items()).some((i) => i.t === "rect"), "rettangolo disegnato");
 // barra dei comandi in alto: pulsanti spenti senza selezione, Seleziona tutto, Ruota 90°, Annulla, zoom
 {
   const bar = (id) => page.locator(`#se-cmds [data-cmd="${id}"]`);
-  for (const id of ["undo", "redo", "cut", "copy", "paste", "duplicate", "delete", "select-all", "rotate90", "rotate45", "mirror-h", "mirror-v", "snap-grid", "zoom-out", "zoom-in", "fit"])
+  for (const id of ["undo", "redo", "cut", "copy", "paste", "duplicate", "delete", "select-all", "merge", "split", "rotate90", "rotate45", "mirror-h", "mirror-v", "snap-grid", "zoom-out", "zoom-in", "fit"])
     assert.equal(await bar(id).count(), 1, `pulsante ${id} nella barra`);
   await page.keyboard.press("Escape");
   assert.ok(await bar("rotate90").isDisabled(), "Ruota spento senza selezione");
@@ -185,6 +185,25 @@ assert.ok((await items()).some((i) => i.t === "rect"), "rettangolo disegnato");
   await bar("paste").click();
   assert.equal((await items()).length, all * 2, "Incolla dalla barra");
   await page.keyboard.press("Control+z");
+  // Unisci e Dividi dalla barra e da tastiera: le forme non cambiano, le porte restano fuori, Dividi riporta com'era
+  assert.ok(await bar("split").isDisabled(), "Dividi spento senza unioni");
+  await page.keyboard.press("Control+a");
+  const before = await items();
+  assert.ok(await bar("merge").isEnabled(), "Unisci acceso con più parti");
+  await bar("merge").click();
+  const merged = await items();
+  assert.ok(merged.filter((i) => i.t !== "port").every((i) => i.u?.length === 1), "unione su tutte le forme");
+  assert.ok(merged.filter((i) => i.t === "port").every((i) => !i.u), "porte fuori dall'unione");
+  assert.deepEqual(merged.map(({ u, ...r }) => r), before.map(({ u, ...r }) => r), "Unisci non sposta le forme");
+  assert.match(await page.textContent("#se-prop"), /Unione/, "Proprietà dice «Unione»");
+  assert.ok(await bar("merge").isDisabled(), "una sola parte: Unisci spento");
+  assert.ok(await bar("split").isEnabled(), "Dividi acceso sull'unione");
+  await page.keyboard.press("Control+Shift+g");
+  assert.deepEqual(await items(), before, "Dividi (Ctrl+Maiusc+G) riporta com'era");
+  await page.keyboard.press("Control+g");
+  assert.ok((await items()).some((i) => i.u), "Unisci da tastiera (Ctrl+G)");
+  await page.keyboard.press("Control+z");
+  assert.deepEqual(await items(), before, "Annulla dopo Unisci");
   const zoom = async () => Number((await page.textContent("#se-status")).match(/zoom (\d+)%/)[1]);
   const z0 = await zoom();
   await bar("zoom-in").click();

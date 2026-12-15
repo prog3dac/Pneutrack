@@ -6,7 +6,7 @@
 import {
   type Item, type Motion, type PortItem, type Pt, type SymbolDoc, type TextAlign, type TextItem, MOTION_LABEL, TEXT_ALIGN_LABEL, TEXT_LINE, cleanText, textLines, withAlign, PORT_DIR_LABEL, defaultStep, motionOffset, PORT_KIND_LABEL, PORT_NAMES, R2, nearestSide, port, TEXT_SIZE, addItems, arc, arcPts, bbox, bboxAll,
   checks, circle, emptyDoc, esc, line, loadDoc, mapItem, poly, rect, rotateItem, saveDoc, shapeSvg, svgString, text, thumbSvg,
-  translate, triPts, unwrap, gridCenter, snapItems, arrow, arrowLength, lineLength, regroup, setArrowField, setLineField, wholeGroups, withGroups,
+  translate, triPts, unwrap, gridCenter, snapItems, arrow, arrowLength, lineLength, regroup, setArrowField, setLineField, wholeGroups, withGroups, mergeItems, splitItems, unitsOf,
 } from "./model";
 import { ISO_ELEMENTS, ISO_SECTIONS, type IsoElement, buildElement } from "./iso-elements";
 import { type CmdState, type Command, ICON, barHtml, canRun, commandForKey, keyLabel } from "./commands";
@@ -433,6 +433,26 @@ export function startSymbolEditor(root: Document = document, opts: SymbolEditorO
     refresh();
   }
 
+  /** Unisci: la selezione (almeno due forme o elementi) diventa un'unione che si muove tutta insieme. */
+  function mergeSel() {
+    const r = mergeItems(doc.items, sel);
+    if (!r) { status("Per unire seleziona almeno due forme o elementi."); return; }
+    pushH();
+    doc.items = r.items;
+    sel = withGroups(doc.items, sel);
+    refresh();
+    status(`Unione di ${r.units} parti: si seleziona e si sposta tutta insieme. Dividi (Ctrl+Maiusc+G) la riporta com'era.`);
+  }
+  /** Dividi: scioglie l'unione selezionata (solo l'ultima); gli elementi ISO restano interi. */
+  function splitSel() {
+    const r = splitItems(doc.items, sel);
+    if (!r) { status(sel.size ? "Nella selezione non ci sono unioni: gli elementi ISO non si dividono." : "Seleziona un'unione da dividere."); return; }
+    pushH();
+    doc.items = r.items;
+    refresh();
+    status(r.unions === 1 ? "Unione divisa: le parti tornano come prima di Unisci." : `${r.unions} unioni divise: le parti tornano come prima di Unisci.`);
+  }
+
   /** Allinea alla griglia le forme selezionate (senza selezione tutte), spostandole senza deformarle. */
   function snapSel() {
     if (!doc.items.length) return;
@@ -464,10 +484,11 @@ export function startSymbolEditor(root: Document = document, opts: SymbolEditorO
         `<option value="" ${mvNow === "" ? "selected" : ""}>fermo</option>` +
         (Object.entries(MOTION_LABEL) as [Motion, string][]).map(([k, t]) => `<option value="${k}" ${mvNow === k ? "selected" : ""}>${t}</option>`).join("") +
         `</select></div>` : "";
-      const gs = new Set(shapes.map((i) => i.g ?? 0));
-      const oneUnit = shapes.length > 1 && gs.size === 1 && !gs.has(0) && its.length === shapes.length;
-      const title = oneUnit ? `Elemento unico (${shapes.length} forme)` : `${its.length} selezionat${its.length > 1 ? "e" : "a"}`;
-      h += `<div class="se-box"><b>${title}</b><div class="se-actions"><button data-x="h">Specchia ↔</button> <button data-x="v">Specchia ↕</button> <button data-x="r">Ruota 90°</button> <button data-x="r45">Ruota 45°</button> <button data-x="g" title="Sposta le forme sul nodo più vicino del passo griglia, senza deformarle (Maiusc+G)">Allinea alla griglia</button> <button data-x="d">Duplica</button> ${cmdButton("copy")} ${cmdButton("cut")} ${cmdButton("paste")} <button data-x="x" class="danger">Elimina</button></div>${mvSel}</div>`;
+      const un = unitsOf(doc.items, sel), onePart = un.units === 1 && its.length === shapes.length;
+      const title = onePart && un.unions ? `Unione (${shapes.length} forme)` + (shapes.some((i) => (i.u?.length ?? 0) > 1) ? ", con unioni dentro" : "")
+        : onePart && un.elements ? `Elemento unico (${shapes.length} forme)`
+        : `${its.length} selezionat${its.length > 1 ? "e" : "a"}`;
+      h += `<div class="se-box"><b>${title}</b><div class="se-actions">${un.units > 1 ? cmdButton("merge") + " " : ""}${un.unions ? cmdButton("split") + " " : ""}<button data-x="h">Specchia ↔</button> <button data-x="v">Specchia ↕</button> <button data-x="r">Ruota 90°</button> <button data-x="r45">Ruota 45°</button> <button data-x="g" title="Sposta le forme sul nodo più vicino del passo griglia, senza deformarle (Maiusc+G)">Allinea alla griglia</button> <button data-x="d">Duplica</button> ${cmdButton("copy")} ${cmdButton("cut")} ${cmdButton("paste")} <button data-x="x" class="danger">Elimina</button></div>${mvSel}</div>`;
       if (its.length === 1) {
         const i = its[0]!, rec = i as unknown as Record<string, unknown>;
         const f = (k: string, l: string, t = "number", st = 0.25) =>
@@ -743,6 +764,8 @@ export function startSymbolEditor(root: Document = document, opts: SymbolEditorO
     { id: "paste", label: "Incolla", title: "Incolla le forme copiate, anche da un altro simbolo", icon: ICON.paste, keys: [{ key: "v", mod: true }], enabled: (s) => !!s.clip, run: () => paste() },
     { id: "duplicate", label: "Duplica", title: "Copia la selezione spostata di 1M in basso a destra", icon: ICON.duplicate, keys: [{ key: "d", mod: true }], enabled: hasSel, run: dup },
     { id: "delete", label: "Elimina", title: "Elimina le forme selezionate", icon: ICON.delete, keys: [{ key: "delete" }, { key: "backspace" }], enabled: hasSel, danger: true, run: delSel },
+    { id: "merge", label: "Unisci", title: "Unisce le forme e gli elementi selezionati in un'unione che si muove tutta insieme", icon: ICON.merge, keys: [{ key: "g", mod: true }], enabled: (s) => (s.units ?? 0) > 1, run: mergeSel },
+    { id: "split", label: "Dividi", title: "Divide l'unione selezionata nelle parti di prima (gli elementi ISO restano interi)", icon: ICON.split, keys: [{ key: "g", mod: true, shift: true }], enabled: (s) => (s.unions ?? 0) > 0, run: splitSel },
     { id: "select-all", label: "Seleziona tutto", title: "Seleziona tutte le forme del disegno", icon: ICON.selectAll, keys: [{ key: "a", mod: true }], enabled: (s) => s.items > 0, run: selectAll },
     { id: "rotate90", label: "Ruota 90°", title: "Ruota la selezione di 90° in senso orario, sulla griglia", icon: ICON.rotate90, enabled: hasSel, run: () => xform("r") },
     { id: "rotate45", label: "Ruota 45°", title: "Ruota la selezione di 45° in senso orario", icon: ICON.rotate45, enabled: hasSel, run: () => xform("r45") },
@@ -754,7 +777,10 @@ export function startSymbolEditor(root: Document = document, opts: SymbolEditorO
     { id: "fit", label: "Adatta", title: "Inquadra tutto il disegno", icon: ICON.fit, keys: [{ key: "0" }], run: fit },
     ...(opts.extraCommands?.(api) ?? []),
   ];
-  const cmdState = (): CmdState => ({ sel: sel.size, items: doc.items.length, canUndo: hist.length > 0, canRedo: redoStack.length > 0, clip: !!storedSymbolClip() });
+  const cmdState = (): CmdState => {
+    const u = unitsOf(doc.items, sel);
+    return { sel: sel.size, items: doc.items.length, canUndo: hist.length > 0, canRedo: redoStack.length > 0, clip: !!storedSymbolClip(), units: u.units, unions: u.unions };
+  };
   function runCmd(id: string) {
     if (editing) commitText();
     const c = commands.find((x) => x.id === id);

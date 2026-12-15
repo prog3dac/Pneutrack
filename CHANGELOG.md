@@ -3,6 +3,12 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.63.0 · 2026-12-15
+
+- **Editor dei simboli: Unisci e Dividi.** Si selezionano due o più parti (elementi ISO, forme disegnate, altre unioni) e *Unisci* (`Ctrl+G`, nella barra in alto o in *Proprietà*) ne fa un'unione che si seleziona, sposta, ruota, specchia, copia ed elimina tutta insieme. *Dividi* (`Ctrl+Maiusc+G`) la riporta com'era: gli elementi ISO restano interi e le unioni annidate tornano quelle di prima.
+- Le forme non si spostano e non cambiano (quote in M, movimento delle parti mobili). Le porte restano fuori dalle unioni, sui nodi di 1M. Copia, incolla, duplica e *Ctrl+Z* tengono le unioni.
+- Simboli e schemi salvati si aprono uguali; nello schema e in simulazione i simboli non cambiano.
+
 ## 0.61.0 · 2026-12-15
 
 - **Editor dei simboli: barra dei comandi in alto.** Sotto l'intestazione ci sono i comandi più usati, con icona e nome: Annulla e Ripeti, Taglia, Copia e Incolla, Duplica ed Elimina, Seleziona tutto, Ruota 90° e 45°, Specchia ↔ e ↕, Su griglia, Riduci, Ingrandisci e Adatta, e il Passo griglia. Il suggerimento dice il tasto; i pulsanti che non servono (per esempio Ruota senza selezione) sono spenti.
