@@ -22,10 +22,18 @@ type Draft =
   | { t: "arcC"; c: Pt }
   | { t: "arcE"; c: Pt; r: number; a0: number };
 
-const TOOLS: [Tool, string][] = [
-  ["select", "Seleziona (V)"], ["pan", "Mano (spazio)"], ["line", "Linea (L)"], ["rect", "Rettangolo (R)"],
-  ["circle", "Cerchio (C)"], ["arc", "Arco (O)"], ["tri", "Triangolo (G)"], ["arrow", "Freccia (A)"], ["text", "Testo (T)"],
-  ["port", "Porta (P)"],
+/** strumenti a sinistra: nome con il tasto (suggerimento) e icona 20×20 */
+const TOOLS: [Tool, string, string][] = [
+  ["select", "Seleziona (V)", `<path d="M5 3v13l3.5-3.5L11 18l2.2-1-2.5-5.3H16z"/>`],
+  ["pan", "Mano: sposta la vista (spazio)", `<path d="M7 10V4.5a1.2 1.2 0 0 1 2.4 0V9M9.4 9V3.3a1.2 1.2 0 0 1 2.4 0V9M11.8 9V4.3a1.2 1.2 0 0 1 2.4 0V10M14.2 10V7a1.2 1.2 0 0 1 2.4 0v5a6 6 0 0 1-6 6h-.6a5 5 0 0 1-4-2l-3-4a1.2 1.2 0 0 1 1.9-1.5L7 12.5"/>`],
+  ["line", "Linea (L): clic per i punti, doppio clic o Invio per chiudere", `<path d="M3 16 9 6l4 7 4-9"/><circle cx="3" cy="16" r="1.2"/><circle cx="9" cy="6" r="1.2"/><circle cx="13" cy="13" r="1.2"/><circle cx="17" cy="4" r="1.2"/>`],
+  ["rect", "Rettangolo (R)", `<rect x="3" y="5" width="14" height="10"/>`],
+  ["circle", "Cerchio (C)", `<circle cx="10" cy="10" r="6.5"/>`],
+  ["arc", "Arco (O): centro, inizio, fine", `<path d="M3 15a7 7 0 0 1 14 0"/><path d="M10 15h.01" stroke-width="2.6"/>`],
+  ["tri", "Triangolo (G)", `<path d="M10 3.5 17 16H3z"/>`],
+  ["arrow", "Freccia (A)", `<path d="M3.5 16.5 12 8"/><path d="M16.5 3.5 9.5 6 14 10.5z" fill="currentColor"/>`],
+  ["text", "Testo (T)", `<path d="M4 5V3.5h12V5M10 3.5V17M7.5 17h5"/>`],
+  ["port", "Porta (P): punto di collegamento sui nodi di 1M", `<path d="M2 10h7"/><circle cx="11.5" cy="10" r="2.5" fill="currentColor"/><path d="M14 10h4" stroke-dasharray="1.5 1.5"/>`],
 ];
 const TOOL_NAME: Record<Tool, string> = {
   select: "selezione", pan: "sposta vista", line: "linea", rect: "rettangolo", circle: "cerchio", arc: "arco",
@@ -192,7 +200,10 @@ export function startSymbolEditor(root: Document = document, opts: SymbolEditorO
 
   /* ===== Strumenti ===== */
   function buildTools() {
-    $("#se-tools").innerHTML = TOOLS.map(([k, n]) => `<button data-t="${k}">${n}</button>`).join("");
+    $("#se-tools").innerHTML = TOOLS.map(([k, n, ic]) => {
+      const key = Object.entries(KEY_TOOL).find(([, t]) => t === k)?.[0];
+      return `<button type="button" data-t="${k}" title="${esc(n)}" aria-label="${esc(n)}"><svg viewBox="0 0 20 20" aria-hidden="true">${ic}</svg>${key ? `<kbd>${key.toUpperCase()}</kbd>` : ""}</button>`;
+    }).join("");
     root.querySelectorAll<HTMLButtonElement>("#se-tools button").forEach((b) => (b.onclick = () => setTool(b.dataset.t as Tool)));
     markTool();
   }
