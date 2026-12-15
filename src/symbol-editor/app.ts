@@ -9,6 +9,7 @@ import {
   translate, triPts, unwrap, gridCenter, snapItems, arrow, arrowLength, lineLength, regroup, setArrowField, setLineField, wholeGroups, withGroups,
 } from "./model";
 import { ISO_ELEMENTS, ISO_SECTIONS, type IsoElement, buildElement } from "./iso-elements";
+import { type CmdState, type Command, ICON, barHtml, canRun, commandForKey, keyLabel } from "./commands";
 import { PORT_ORDER, SYMBOL_CLIP_KEY, makeSymbolClip, parseSymbolClip, pasteItems, storeSymbolClip, storedSymbolClip } from "./clipboard";
 import { type SavedSymbol, SYMBOL_LIBRARY_KEY, libraryFile, mergeLibrary, parseLibrary, readLibrary, upsertSymbol, writeLibrary } from "./library";
 
@@ -22,10 +23,18 @@ type Draft =
   | { t: "arcC"; c: Pt }
   | { t: "arcE"; c: Pt; r: number; a0: number };
 
-const TOOLS: [Tool, string][] = [
-  ["select", "Seleziona (V)"], ["pan", "Mano (spazio)"], ["line", "Linea (L)"], ["rect", "Rettangolo (R)"],
-  ["circle", "Cerchio (C)"], ["arc", "Arco (O)"], ["tri", "Triangolo (G)"], ["arrow", "Freccia (A)"], ["text", "Testo (T)"],
-  ["port", "Porta (P)"],
+/** strumenti a sinistra: nome con il tasto (suggerimento) e icona 20×20 */
+const TOOLS: [Tool, string, string][] = [
+  ["select", "Seleziona (V)", `<path d="M5 3v13l3.5-3.5L11 18l2.2-1-2.5-5.3H16z"/>`],
+  ["pan", "Mano: sposta la vista (spazio)", `<path d="M7 10V4.5a1.2 1.2 0 0 1 2.4 0V9M9.4 9V3.3a1.2 1.2 0 0 1 2.4 0V9M11.8 9V4.3a1.2 1.2 0 0 1 2.4 0V10M14.2 10V7a1.2 1.2 0 0 1 2.4 0v5a6 6 0 0 1-6 6h-.6a5 5 0 0 1-4-2l-3-4a1.2 1.2 0 0 1 1.9-1.5L7 12.5"/>`],
+  ["line", "Linea (L): clic per i punti, doppio clic o Invio per chiudere", `<path d="M3 16 9 6l4 7 4-9"/><circle cx="3" cy="16" r="1.2"/><circle cx="9" cy="6" r="1.2"/><circle cx="13" cy="13" r="1.2"/><circle cx="17" cy="4" r="1.2"/>`],
+  ["rect", "Rettangolo (R)", `<rect x="3" y="5" width="14" height="10"/>`],
+  ["circle", "Cerchio (C)", `<circle cx="10" cy="10" r="6.5"/>`],
+  ["arc", "Arco (O): centro, inizio, fine", `<path d="M3 15a7 7 0 0 1 14 0"/><path d="M10 15h.01" stroke-width="2.6"/>`],
+  ["tri", "Triangolo (G)", `<path d="M10 3.5 17 16H3z"/>`],
+  ["arrow", "Freccia (A)", `<path d="M3.5 16.5 12 8"/><path d="M16.5 3.5 9.5 6 14 10.5z" fill="currentColor"/>`],
+  ["text", "Testo (T)", `<path d="M4 5V3.5h12V5M10 3.5V17M7.5 17h5"/>`],
+  ["port", "Porta (P): punto di collegamento sui nodi di 1M", `<path d="M2 10h7"/><circle cx="11.5" cy="10" r="2.5" fill="currentColor"/><path d="M14 10h4" stroke-dasharray="1.5 1.5"/>`],
 ];
 const TOOL_NAME: Record<Tool, string> = {
   select: "selezione", pan: "sposta vista", line: "linea", rect: "rettangolo", circle: "cerchio", arc: "arco",
@@ -34,29 +43,38 @@ const TOOL_NAME: Record<Tool, string> = {
 const KIND: Record<Item["t"], string> = { arrow: "Freccia", line: "Linea", rect: "Rettangolo", circle: "Cerchio", poly: "Poligono", text: "Testo", arc: "Arco", port: "Porta" };
 const KEY_TOOL: Record<string, Tool> = { v: "select", l: "line", r: "rect", c: "circle", o: "arc", g: "tri", a: "arrow", t: "text", p: "port" };
 
-/**
- * Comando dell'editor riutilizzabile da pulsanti, barre e menu: `run` fa l'azione, `enabled` dice se ha senso
- * ora (per disattivare il pulsante), `keys` è la scorciatoia da mostrare.
- */
-export interface EditorCommand {
-  readonly id: string;
-  readonly label: string;
-  readonly title: string;
-  readonly keys: string;
-  enabled(): boolean;
-  run(): void;
-}
-export type CommandId = "copy" | "cut" | "paste";
 
 export interface SymbolEditor {
   readonly doc: SymbolDoc;
   readonly elements: IsoElement[];
-  /** comandi da mettere su pulsanti e barre (copia, taglia, incolla) */
-  readonly commands: Readonly<Record<CommandId, EditorCommand>>;
+  /** comandi della barra e della tastiera */
+  readonly commands: Command[];
+  /** il comando si può usare ora (es. «paste» con gli appunti pieni) */
+  canRun(id: string): boolean;
   svg(): string;
 }
 
-export function startSymbolEditor(root: Document = document): SymbolEditor {
+export interface SymbolEditorOptions {
+  /** comandi in più (es. Taglia, Copia, Incolla): vanno nella barra se il loro id è in BAR_LAYOUT */
+  extraCommands?: (api: EditorApi) => Command[];
+}
+
+/** ciò che un comando aggiunto da fuori può leggere e fare sull'editor */
+export interface EditorApi {
+  doc(): SymbolDoc;
+  selected(): Item[];
+  /** salva lo stato per Annulla: va chiamato prima di cambiare il disegno */
+  pushHistory(): void;
+  /** aggiunge forme al disegno e le seleziona */
+  insert(items: Item[]): void;
+  /** forme selezionate tolte dal disegno */
+  deleteSelected(): void;
+  /** ridisegna foglio, pannelli e barra */
+  refresh(): void;
+  status(msg: string): void;
+}
+
+export function startSymbolEditor(root: Document = document, opts: SymbolEditorOptions = {}): SymbolEditor {
   const $ = <T extends Element = HTMLElement>(s: string) => root.querySelector(s) as T;
   const cv = $<SVGSVGElement>("#se-cv");
   const main = $("#se-main");
@@ -123,6 +141,7 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     cv.innerHTML = `<g transform="translate(${view.x} ${view.y}) scale(${view.s})">${g}${it}${ov}</g>`;
     $("#se-status").textContent = `x ${cursor.x}M  y ${cursor.y}M  ·  ${doc.items.length} forme  ·  zoom ${Math.round(view.s / 26 * 100)}%  ·  strumento: ${TOOL_NAME[tool]}${tool === "place" && pending ? ": " + pending.id : ""}`;
     placeTextBox();
+    syncBar();
   }
 
   /* ===== Testo sul foglio ===== */
@@ -183,7 +202,10 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
 
   /* ===== Strumenti ===== */
   function buildTools() {
-    $("#se-tools").innerHTML = TOOLS.map(([k, n]) => `<button data-t="${k}">${n}</button>`).join("");
+    $("#se-tools").innerHTML = TOOLS.map(([k, n, ic]) => {
+      const key = Object.entries(KEY_TOOL).find(([, t]) => t === k)?.[0];
+      return `<button type="button" data-t="${k}" title="${esc(n)}" aria-label="${esc(n)}"><svg viewBox="0 0 20 20" aria-hidden="true">${ic}</svg>${key ? `<kbd>${key.toUpperCase()}</kbd>` : ""}</button>`;
+    }).join("");
     root.querySelectorAll<HTMLButtonElement>("#se-tools button").forEach((b) => (b.onclick = () => setTool(b.dataset.t as Tool)));
     markTool();
   }
@@ -311,21 +333,18 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) return;
     if (e.code === "Space") { spaceDown = true; e.preventDefault(); }
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
-    if (mod && k === "z") { if (e.shiftKey) redo(); else undo(); e.preventDefault(); return; }
-    if (mod && k === "y") { redo(); e.preventDefault(); return; }
-    if (mod && k === "d") { dup(); e.preventDefault(); return; }
     // Ctrl+C / Ctrl+X: la copia si fa qui; l'evento "copy"/"cut" che segue la mette anche negli appunti del sistema.
     // Ctrl+V: l'evento "paste" legge gli appunti del sistema; se il browser non lo invia si incolla dalla memoria.
     if (mod && !e.shiftKey && !e.altKey && (k === "c" || k === "x")) { keyClip = k === "c" ? copySel() : cutSel(); later(() => { keyClip = undefined; }); return; }
     if (mod && !e.shiftKey && !e.altKey && k === "v") { pastePending = true; later(() => { if (pastePending) { pastePending = false; paste(); } }); return; }
-    if (k === "delete" || k === "backspace") { delSel(); e.preventDefault(); return; }
+    const cmd = commandForKey(commands, e);
+    if (cmd) { e.preventDefault(); if (canRun(cmd, cmdState())) cmd.run(); return; }
     if (k === "enter" || k === "escape") {
       if (draft) { if (k === "enter" && draft.t === "line") finishLine(); else { draft = null; draw(); } }
       else if (k === "escape") { sel.clear(); setTool("select"); panels(); }
       else if (k === "enter") { const s = selected(); if (s.length === 1 && s[0]!.t === "text") startText([s[0]!.x, s[0]!.y], s[0] as TextItem); }
       return;
     }
-    if (k === "g" && e.shiftKey && !mod && !e.altKey) { snapSel(); e.preventDefault(); return; }
     const t = KEY_TOOL[k];
     if (t && !mod && !e.altKey) { setTool(t); return; }
     const st = e.shiftKey ? 1 : snap;
@@ -387,15 +406,10 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     e.preventDefault();
     paste(e.clipboardData?.getData("text/plain"));
   });
-  const commands: Record<CommandId, EditorCommand> = {
-    copy: { id: "copy", label: "Copia", keys: "Ctrl+C", title: "Copia le forme selezionate: si possono incollare in un altro simbolo (Ctrl+C)",
-      enabled: () => sel.size > 0, run: () => { copySel(); } },
-    cut: { id: "cut", label: "Taglia", keys: "Ctrl+X", title: "Toglie le forme selezionate e le copia, per incollarle altrove (Ctrl+X)",
-      enabled: () => sel.size > 0, run: () => { cutSel(); } },
-    paste: { id: "paste", label: "Incolla", keys: "Ctrl+V", title: "Incolla le forme copiate, anche da un altro simbolo (Ctrl+V)",
-      enabled: () => !!storedSymbolClip(), run: () => paste() },
+  const cmdButton = (id: string) => {
+    const c = commands.find((x) => x.id === id)!, k = c.keys?.[0];
+    return `<button data-cmd="${id}" title="${esc(c.title + (k ? ` (${keyLabel(k)})` : ""))}"${canRun(c, cmdState()) ? "" : " disabled"}>${c.label}</button>`;
   };
-  const cmdButton = (id: CommandId) => { const c = commands[id]; return `<button data-cmd="${id}" title="${esc(c.title)}"${c.enabled() ? "" : " disabled"}>${c.label}</button>`; };
 
   function delSel() { if (!sel.size) return; pushH(); doc.items = doc.items.filter((i) => !sel.has(i.id)); sel.clear(); refresh(); }
   function dup() {
@@ -434,7 +448,7 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
 
   /* ===== Pannelli ===== */
   function refresh() { panels(); draw(); }
-  function panels() { propPanel(); chkPanel(); }
+  function panels() { propPanel(); chkPanel(); syncBar(); }
   function propPanel() {
     const p = $("#se-prop"), its = selected();
     let h = `<div class="se-row"><label for="se-dname">Nome simbolo</label><input type="text" id="se-dname" value="${esc(doc.name)}"></div>` +
@@ -508,7 +522,7 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
       const x = b.dataset.x;
       if (x === "h" || x === "v" || x === "r" || x === "r45") xform(x); else if (x === "g") snapSel(); else if (x === "d") dup(); else delSel();
     }));
-    p.querySelectorAll<HTMLButtonElement>("[data-cmd]").forEach((b) => (b.onclick = () => commands[b.dataset.cmd as CommandId].run()));
+    p.querySelectorAll<HTMLButtonElement>("[data-cmd]").forEach((b) => (b.onclick = () => runCmd(b.dataset.cmd!)));
     if (its.length === 1) {
       const id = its[0]!.id;
       p.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("[data-k]").forEach((el) => (el.onchange = () => {
@@ -699,10 +713,7 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
     fileIn.value = "";
   };
   $("#se-new").onclick = () => { if (!doc.items.length) return; pushH(); doc = emptyDoc(); sel.clear(); refresh(); status("Disegno svuotato: Annulla lo riporta indietro."); };
-  $("#se-undo").onclick = undo;
-  $("#se-redo").onclick = redo;
   $<HTMLSelectElement>("#se-snap").onchange = (e) => { snap = Number((e.target as HTMLSelectElement).value); };
-  $("#se-fit").onclick = fit;
   addEventListener("resize", draw);
   function status(msg: string) { const s = $("#se-msg"); s.textContent = msg; s.hidden = false; setTimeout(() => { s.hidden = true; }, 4000); }
 
@@ -713,10 +724,62 @@ export function startSymbolEditor(root: Document = document): SymbolEditor {
   } catch { /* bozza illeggibile: si parte vuoti */ }
   setInterval(() => { try { localStorage.setItem(STORAGE_KEY, saveDoc(doc)); } catch { /* memoria piena */ } }, 3000);
 
+  /* ===== Comandi: barra in alto e tastiera ===== */
+  function selectAll() { if (!doc.items.length) return; sel = new Set(doc.items.map((i) => i.id)); if (tool !== "select") setTool("select"); refresh(); }
+  /** zoom attorno al centro del foglio */
+  function zoom(k: number) {
+    const W = cv.clientWidth / 2, H = cv.clientHeight / 2, ns = Math.min(160, Math.max(6, view.s * k));
+    view.x = W - (W - view.x) * ns / view.s; view.y = H - (H - view.y) * ns / view.s; view.s = ns; draw();
+  }
+  const hasSel = (s: CmdState) => s.sel > 0;
+  const api: EditorApi = {
+    doc: () => doc, selected, pushHistory: pushH, insert, deleteSelected: delSel, refresh, status,
+  };
+  const commands: Command[] = [
+    { id: "undo", label: "Annulla", title: "Annulla l'ultima modifica", icon: ICON.undo, keys: [{ key: "z", mod: true }], enabled: (s) => s.canUndo, run: undo },
+    { id: "redo", label: "Ripeti", title: "Ripeti la modifica annullata", icon: ICON.redo, keys: [{ key: "y", mod: true }, { key: "z", mod: true, shift: true }], enabled: (s) => s.canRedo, run: redo },
+    { id: "cut", label: "Taglia", title: "Toglie le forme selezionate e le copia, per incollarle altrove", icon: ICON.cut, keys: [{ key: "x", mod: true }], enabled: hasSel, run: () => { cutSel(); } },
+    { id: "copy", label: "Copia", title: "Copia le forme selezionate: si possono incollare in un altro simbolo", icon: ICON.copy, keys: [{ key: "c", mod: true }], enabled: hasSel, run: () => { copySel(); } },
+    { id: "paste", label: "Incolla", title: "Incolla le forme copiate, anche da un altro simbolo", icon: ICON.paste, keys: [{ key: "v", mod: true }], enabled: (s) => !!s.clip, run: () => paste() },
+    { id: "duplicate", label: "Duplica", title: "Copia la selezione spostata di 1M in basso a destra", icon: ICON.duplicate, keys: [{ key: "d", mod: true }], enabled: hasSel, run: dup },
+    { id: "delete", label: "Elimina", title: "Elimina le forme selezionate", icon: ICON.delete, keys: [{ key: "delete" }, { key: "backspace" }], enabled: hasSel, danger: true, run: delSel },
+    { id: "select-all", label: "Seleziona tutto", title: "Seleziona tutte le forme del disegno", icon: ICON.selectAll, keys: [{ key: "a", mod: true }], enabled: (s) => s.items > 0, run: selectAll },
+    { id: "rotate90", label: "Ruota 90°", title: "Ruota la selezione di 90° in senso orario, sulla griglia", icon: ICON.rotate90, enabled: hasSel, run: () => xform("r") },
+    { id: "rotate45", label: "Ruota 45°", title: "Ruota la selezione di 45° in senso orario", icon: ICON.rotate45, enabled: hasSel, run: () => xform("r45") },
+    { id: "mirror-h", label: "Specchia ↔", title: "Specchia la selezione sinistra ↔ destra", icon: ICON.mirrorH, enabled: hasSel, run: () => xform("h") },
+    { id: "mirror-v", label: "Specchia ↕", title: "Specchia la selezione alto ↕ basso", icon: ICON.mirrorV, enabled: hasSel, run: () => xform("v") },
+    { id: "snap-grid", label: "Su griglia", title: "Porta sul nodo più vicino del passo griglia le forme selezionate (senza selezione: tutte), senza deformarle", icon: ICON.snap, keys: [{ key: "g", shift: true }], enabled: (s) => s.items > 0, run: snapSel },
+    { id: "zoom-out", label: "Riduci", title: "Zoom indietro", icon: ICON.zoomOut, keys: [{ key: "-" }], run: () => zoom(1 / 1.25) },
+    { id: "zoom-in", label: "Ingrandisci", title: "Zoom avanti", icon: ICON.zoomIn, keys: [{ key: "+" }], run: () => zoom(1.25) },
+    { id: "fit", label: "Adatta", title: "Inquadra tutto il disegno", icon: ICON.fit, keys: [{ key: "0" }], run: fit },
+    ...(opts.extraCommands?.(api) ?? []),
+  ];
+  const cmdState = (): CmdState => ({ sel: sel.size, items: doc.items.length, canUndo: hist.length > 0, canRedo: redoStack.length > 0, clip: !!storedSymbolClip() });
+  function runCmd(id: string) {
+    if (editing) commitText();
+    const c = commands.find((x) => x.id === id);
+    if (c && canRun(c, cmdState())) c.run();
+  }
+  const cmdBar = $("#se-cmds");
+  function buildBar() {
+    cmdBar.innerHTML = barHtml(commands);
+    cmdBar.querySelectorAll<HTMLButtonElement>("[data-cmd]").forEach((b) => (b.onclick = () => runCmd(b.dataset.cmd!)));
+  }
+  /** pulsanti spenti quando il comando non si può usare */
+  function syncBar() {
+    const s = cmdState();
+    cmdBar.querySelectorAll<HTMLButtonElement>("[data-cmd]").forEach((b) => {
+      const c = commands.find((x) => x.id === b.dataset.cmd);
+      const off = !!c && !canRun(c, s);
+      if (b.disabled !== off) b.disabled = off;
+    });
+  }
+
   void main;
-  buildTools(); libPanel(); panels(); arcPanel(); draw();
+  buildTools(); buildBar(); libPanel(); panels(); arcPanel(); draw();
   if (doc.items.length) fit();
   // appunti cambiati in un'altra scheda: il pulsante Incolla si attiva
-  addEventListener("storage", (e) => { if (e.key === SYMBOL_CLIP_KEY) panels(); });
-  return { get doc() { return doc; }, elements: ISO_ELEMENTS, commands, svg: () => svgString(doc) };
+  addEventListener("storage", (e) => { if (e.key === SYMBOL_CLIP_KEY) { panels(); syncBar(); } });
+  return { get doc() { return doc; }, elements: ISO_ELEMENTS, commands,
+    canRun: (id: string) => { const c = commands.find((x) => x.id === id); return !!c && canRun(c, cmdState()); }, svg: () => svgString(doc) };
 }

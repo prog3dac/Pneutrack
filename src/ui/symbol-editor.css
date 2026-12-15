@@ -1,9 +1,9 @@
 /* Pagina dell'editor dei simboli grafici (editor-simboli.html) */
 body.symbol-editor {
   display: grid; height: 100vh; overflow: hidden;
-  grid-template-columns: 150px minmax(0, 1fr) 380px;
-  grid-template-rows: auto minmax(0, 1fr);
-  grid-template-areas: "bar bar bar" "tools main side";
+  grid-template-columns: 52px minmax(0, 1fr) 380px;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas: "bar bar bar" "cmd cmd cmd" "tools main side";
 }
 .se-bar { grid-area: bar; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 12px;
   background: var(--panel); border-bottom: 1px solid var(--border); }
@@ -13,9 +13,26 @@ body.symbol-editor {
 .se-msg { color: var(--warning); font-size: 13px; }
 .se-back { margin-left: auto; }
 .se-bar > a { color: var(--accent); }
+/* barra dei comandi più usati, sotto l'intestazione */
+.se-cmdbar { grid-area: cmd; display: flex; align-items: center; gap: 8px; padding: 3px 8px;
+  background: var(--panel); border-bottom: 1px solid var(--border); overflow-x: auto; }
+.se-cmds { display: flex; align-items: center; gap: 4px; }
+.se-cmd-group { display: flex; gap: 2px; }
+.se-cmd-sep { width: 1px; align-self: stretch; background: var(--border); margin: 2px 4px; }
+.se-cmds button { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 52px; padding: 3px 5px;
+  border-color: transparent; background: none; font-size: 11px; line-height: 1.1; white-space: nowrap; }
+.se-cmds button:hover:not(:disabled) { background: var(--accent-soft); }
+.se-cmds svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.se-cmdbar .se-snap { margin-left: 4px; white-space: nowrap; }
+@media (max-width: 1250px) { .se-cmds button { min-width: 0; } .se-cmds button span { display: none; } }
 .se-tools { grid-area: tools; display: flex; flex-direction: column; gap: 4px; padding: 8px;
   background: var(--panel); border-right: 1px solid var(--border); overflow: auto; }
-.se-tools button { text-align: left; }
+.se-tools { padding: 6px 4px; align-items: center; }
+.se-tools button { position: relative; width: 40px; height: 40px; padding: 0; display: grid; place-items: center;
+  border-color: transparent; background: none; }
+.se-tools button:hover:not(.on) { background: var(--accent-soft); }
+.se-tools svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.se-tools kbd { position: absolute; right: 2px; bottom: 1px; font: 9px/1 system-ui, sans-serif; color: var(--muted); background: none; border: 0; padding: 0; }
 .symbol-editor button.on { background: var(--accent-soft); border-color: var(--accent); }
 .se-main { grid-area: main; position: relative; overflow: hidden; background: var(--sheet); }
 .se-cv { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--ink); touch-action: none; user-select: none; }

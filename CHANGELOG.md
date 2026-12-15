@@ -3,6 +3,13 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.61.0 · 2026-12-15
+
+- **Editor dei simboli: barra dei comandi in alto.** Sotto l'intestazione ci sono i comandi più usati, con icona e nome: Annulla e Ripeti, Taglia, Copia e Incolla, Duplica ed Elimina, Seleziona tutto, Ruota 90° e 45°, Specchia ↔ e ↕, Su griglia, Riduci, Ingrandisci e Adatta, e il Passo griglia. Il suggerimento dice il tasto; i pulsanti che non servono (per esempio Ruota senza selezione) sono spenti.
+- **Nuovi tasti nell'editor dei simboli:** `Ctrl+A` seleziona tutto, `+` e `−` fanno zoom attorno al centro del foglio, `0` inquadra tutto il disegno.
+- Annulla, Ripeti e Adatta non sono più tra i pulsanti dell'intestazione: sono nella barra. I simboli salvati si aprono uguali.
+- **Editor dei simboli: strumenti a sinistra come pulsanti piccoli con icona** (selezione, mano, linea, rettangolo, cerchio, arco, triangolo, freccia, testo, porta): il nome e il tasto sono nel suggerimento, la lettera del tasto è nell'angolo. Il foglio di disegno guadagna spazio.
+
 ## 0.60.0 · 2026-12-15
 
 - **Editor dei simboli: copia e incolla da un simbolo a un altro.** Seleziona delle forme, *Ctrl+C* (o *Copia* in *Proprietà*), apri un altro simbolo dall'archivio, da file o con *Nuovo*, e *Ctrl+V* (o *Incolla*). *Ctrl+X* taglia. Gli appunti restano nel browser anche cambiando simbolo, ricaricando la pagina o in un'altra scheda, e passano dagli appunti del sistema.
