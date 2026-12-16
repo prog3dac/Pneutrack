@@ -37,7 +37,7 @@ apertura.
 
 I progetti restano salvati nel browser con cui si è installata l'app. Con Chrome o Edge si può
 scegliere una **cartella di lavoro** (*File* → *Scegli cartella di lavoro…*): ogni progetto diventa un
-file `.pneutrack` nella cartella, e un doppio clic su un `.pneutrack` lo apre nell'app installata. Quando esce una versione
+file `.pneutrack` nella cartella (simboli, blocchi e valvole in `Librerie/`), e un doppio clic su un `.pneutrack` lo apre nell'app installata. Quando esce una versione
 nuova l'app lo segnala con il pulsante *Aggiorna*.
 
 ## Sviluppo
