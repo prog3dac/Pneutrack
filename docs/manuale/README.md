@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.64.0**.
+Aggiornato alla versione **0.65.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -196,8 +196,17 @@ Senza altro, i progetti restano nella memoria del browser, solo su quel computer
 - Una cartella creata da una versione più nuova di Pneutrack si apre in sola lettura.
 - Due finestre aperte sullo stesso progetto: vale l'ultimo salvataggio, come prima.
 
+- **Librerie**: l'archivio dell'editor dei simboli, la libreria dei blocchi e «Le mie valvole» stanno in
+  `Librerie/simboli.json`, `Librerie/blocchi.json` e `Librerie/valvole.json` (lo stesso formato di
+  *Esporta archivio…* per i simboli). L'editor dei simboli usa la cartella scelta nell'editor degli schemi,
+  se il permesso c'è. L'app le allinea all'avvio, ogni pochi secondi e quando la finestra torna in primo
+  piano: un simbolo, blocco o valvola cambiato o tolto da una parte sola (browser o file, per esempio da un
+  altro computer sulla stessa cartella) prende quella modifica; cambiato da tutte e due, vince il browser.
+  Le modifiche fatte senza cartella si portano nella cartella alla riconnessione. Un file di libreria
+  rovinato o di una versione più nuova non si tocca.
+
 Safari, Firefox e iPad non permettono di scegliere una cartella: lì si usano la memoria del browser ed
-*Esporta*. L'archivio dei simboli, i blocchi e le valvole salvate restano per ora nella memoria del browser.
+*Esporta*.
 
 ### Editor dei simboli grafici
 
@@ -286,7 +295,8 @@ comportamento in simulazione.
   pilotaggio) e il lato da cui esce la linea. Il numero compare accanto alla porta, nell'editor e sullo
   schema. **Controlli** dà errore se due porte hanno lo stesso numero, se il numero non è previsto o se la
   porta non sta su un nodo di 1M, e avvisa se una porta non tocca il disegno.
-- **Archivio**: «Salva nell'archivio» tiene il simbolo, con il suo nome, nella memoria del browser; con un
+- **Archivio**: «Salva nell'archivio» tiene il simbolo, con il suo nome, nella memoria del browser (e nella
+  cartella di lavoro, se è stata scelta: vedi sopra); con un
   errore sulle porte non si salva. Lo stesso nome sostituisce il simbolo di prima. La scheda *Archivio*
   riapre o toglie i simboli, e con *Esporta archivio…* / *Importa archivio…* li porta su un altro computer
   (all'importazione lo stesso nome sostituisce).

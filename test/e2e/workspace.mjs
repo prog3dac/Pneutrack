@@ -49,7 +49,7 @@ await page.click("#file-menu summary");
 assert.equal(await page.isVisible("#btn-workspace"), true, "voce «Scegli cartella di lavoro…»");
 await page.click("#btn-workspace");
 await page.waitForFunction(() => window.pneutrack.store === "folder");
-assert.deepEqual(await files([]), ["Schemi", "pneutrack-cartella.json"]);
+assert.deepEqual(await files([]), ["Librerie", "Schemi", "pneutrack-cartella.json"]);
 assert.equal((await readFile(["pneutrack-cartella.json"])).format, "pneutrack/workspace");
 assert.deepEqual(await files(["Schemi"]), ["Pressa_vecchia.pneutrack"]);
 const copied = await readFile(["Schemi", "Pressa_vecchia.pneutrack"]);
@@ -92,6 +92,29 @@ await ready();
 assert.equal(await page.evaluate(() => window.pneutrack.store), "folder");
 assert.equal(await page.evaluate(() => window.pneutrack.doc.name), name);
 assert.deepEqual((await files(["Schemi"])).filter((n) => n.endsWith(".pneutrack")).length, 1);
+
+// librerie: dal browser al file e dal file (altro computer) al browser, che aggiorna la palette
+await page.evaluate(() => localStorage.setItem("pneutrack.blocks.v1", JSON.stringify([{ name: "Gruppo prova", components: [], connections: [] }])));
+await page.waitForFunction(async () => {
+  try {
+    const d = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("Lavoro")).getDirectoryHandle("Librerie");
+    return JSON.parse(await (await (await d.getFileHandle("blocchi.json")).getFile()).text()).blocks.length === 1;
+  } catch { return false; }
+}, null, { timeout: 15000 });
+assert.deepEqual(await files(["Librerie"]), ["blocchi.json", "simboli.json", "valvole.json"]);
+await page.evaluate(async () => {
+  const d = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("Lavoro")).getDirectoryHandle("Librerie");
+  const w = await (await d.getFileHandle("simboli.json")).createWritable();
+  await w.write(JSON.stringify({ format: "pneutrack/symbols", version: 1, symbols: [{ name: "Da fuori", items: [] }] }));
+  await w.close();
+});
+await page.waitForFunction(() => (localStorage.getItem("pneutrack.symbols.v1") || "").includes("Da fuori"), null, { timeout: 15000 });
+
+// l'editor dei simboli usa la stessa cartella
+const editor = await context.newPage();
+await editor.goto(new URL("editor-simboli.html", url).href);
+await editor.waitForFunction(() => document.body.dataset.workspace === "Lavoro", null, { timeout: 15000 });
+await editor.close();
 
 // ritorno alla memoria del browser: i file restano, il progetto aperto è anche nel browser
 await page.click("#file-menu summary");

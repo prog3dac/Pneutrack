@@ -3,6 +3,12 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.65.0 · 2026-12-16
+
+- **Simboli, blocchi e valvole nella cartella di lavoro.** L'archivio dell'editor dei simboli, la libreria dei blocchi e «Le mie valvole» stanno anche in `Librerie/simboli.json`, `blocchi.json` e `valvole.json`. L'editor dei simboli usa la stessa cartella dell'editor degli schemi.
+- Si allineano da sole, anche tra due computer sulla stessa cartella: una modifica o un'eliminazione fatta da una parte sola passa all'altra; cambiato da tutte e due, vince il browser. Le modifiche fatte senza cartella non si perdono.
+- Le librerie già salvate nel browser vengono copiate nella cartella e restano anche nel browser.
+
 ## 0.64.0 · 2026-12-16
 
 - **Cartella di lavoro** (Chrome ed Edge su computer, app installata o pagina): *File* → «Scegli cartella di lavoro…» o il pulsante in *Progetti*. Ogni progetto diventa un file `Schemi/<nome>.pneutrack` nella cartella; rinominare rinomina il file, eliminare lo sposta in `Schemi/Eliminati`.

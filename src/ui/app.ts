@@ -52,6 +52,7 @@ import {
   connectWorkspace, forgetWorkspace, pickWorkspace, savedWorkspace, workspacePermission, workspaceSupported,
   type DirEntry,
 } from "./workspace";
+import { announceLibrary, keepLibrariesInSync, LibrarySync } from "./libraries";
 import { FIELD_HELP, optionHelp, paramHelp } from "./help";
 import { drawnBox, geometry, placedBox, rotate, thumbnail, type Dir, type SymbolState } from "./symbols";
 import { openValveDialog } from "./valveDialog";
@@ -3530,7 +3531,10 @@ function insertCustomSymbol(index: number, at: { x: number; y: number }) {
   select({ kind: "component", id: comp.id });
 }
 // l'archivio dei simboli salvato dall'editor dei simboli in un'altra scheda: la palette si aggiorna
-addEventListener("storage", (e) => { if (e.key === SYMBOL_LIBRARY_KEY) renderPalette(); });
+// librerie cambiate in un'altra scheda o lette dalla cartella di lavoro
+addEventListener("storage", (e) => {
+  if (e.key === SYMBOL_LIBRARY_KEY || e.key === LIBRARY_KEY || e.key === VALVE_LIBRARY_KEY) renderPalette();
+});
 
 function select(sel: Selection) {
   selection = sel;
@@ -6181,6 +6185,8 @@ $("#projects-dialog").addEventListener("click", (e) => {
 
 /** cartella scelta in passato che aspetta di nuovo il permesso (all'avvio il browser può chiederlo) */
 let pendingWorkspace: DirEntry | null = null;
+/** ferma l'allineamento delle librerie con la cartella */
+let stopLibraries: (() => void) | null = null;
 
 function renderWorkspaceUi() {
   const ok = workspaceSupported() && store?.kind !== "cloud";
@@ -6211,6 +6217,8 @@ async function useWorkspace(h: DirEntry, quiet = false) {
   const { store: ws, result } = await connectWorkspace(h, browser, APP_VERSION);
   store = ws;
   pendingWorkspace = null;
+  stopLibraries?.();
+  stopLibraries = keepLibrariesInSync(new LibrarySync(h, ws.folder.info.id, localStorage, announceLibrary, ws.folder.readOnly));
   document.body.dataset.store = store.kind;
   renderWorkspaceUi();
   renderStatus();
@@ -6253,6 +6261,8 @@ async function leaveWorkspace() {
   const name = (store as unknown as { name: string }).name;
   if (project && isDirty()) await saveProject();
   await forgetWorkspace().catch(() => {});
+  stopLibraries?.();
+  stopLibraries = null;
   store = (store as unknown as { browser: Store }).browser;
   document.body.dataset.store = store.kind;
   if (project) { savedSnapshot = null; await saveProject({ silent: true }); } // il progetto aperto resta anche nel browser
