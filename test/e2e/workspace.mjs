@@ -119,11 +119,21 @@ await until(page, async () => {
 assert.deepEqual(await files(["Librerie"]), ["blocchi.json"]);
 await page.evaluate(async () => {
   const d = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("Lavoro")).getDirectoryHandle("Librerie");
-  const w = await (await d.getFileHandle("simboli.json", { create: true })).createWritable();
-  await w.write(JSON.stringify({ format: "pneutrack/symbols", version: 1, symbols: [{ name: "Da fuori", items: [] }] }));
+  const w = await (await d.getFileHandle("Da fuori.cmptrack", { create: true })).createWritable();
+  const items = [{ t: "rect", id: 1, x: 0, y: 0, w: 2, h: 2, rx: 0, fill: "none", dash: false }, { t: "port", id: 2, x: 0, y: 2, name: "1", kind: "supply", dir: "down" }];
+  await w.write(JSON.stringify({ format: "pneutrack/component", version: 1, component: { name: "Da fuori", items, iso: "", saved: "" } }));
   await w.close();
 });
 await page.waitForFunction(() => (localStorage.getItem("pneutrack.symbols.v1") || "").includes("Da fuori"), null, { timeout: 15000 });
+await page.waitForFunction(() => document.querySelectorAll('.palette-group[data-cat="I miei componenti"] .library-item').length === 1, null, { timeout: 15000 });
+// un simbolo dell'editor diventa Simboli/<nome>.sbltrack
+await page.evaluate(() => localStorage.setItem("pneutrack.editor-symbols.v1", JSON.stringify([{ name: "Base", iso: "", saved: "", items: [{ t: "circle", id: 1, x: 0, y: 0, r: 1, fill: "none", dash: false }] }])));
+await until(page, async () => {
+  try {
+    const d = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("Lavoro")).getDirectoryHandle("Simboli");
+    return JSON.parse(await (await (await d.getFileHandle("Base.sbltrack")).getFile()).text()).symbol.name === "Base";
+  } catch { return false; }
+});
 
 // un file di libreria cancellato a mano resta cancellato e la libreria si svuota anche nel browser
 await page.evaluate(async () => {
@@ -132,7 +142,7 @@ await page.evaluate(async () => {
 });
 await page.waitForFunction(() => localStorage.getItem("pneutrack.blocks.v1") === "[]", null, { timeout: 15000 });
 await page.waitForTimeout(3500); // un altro giro di allineamento
-assert.deepEqual(await files(["Librerie"]), ["simboli.json"], "blocchi.json non torna");
+assert.deepEqual(await files(["Librerie"]), ["Da fuori.cmptrack"], "blocchi.json non torna");
 
 // le esportazioni partono dalla cartella Esportazioni
 await page.click("#file-menu summary");
@@ -145,7 +155,7 @@ await until(page, async () => {
   return false;
 });
 
-// l'editor dei simboli usa la stessa cartella, e «Salva JSON» / «Esporta SVG» partono da Simboli
+// l'editor dei simboli usa la stessa cartella, e «Esporta file…» / «Esporta SVG» partono da Simboli
 const editor = await context.newPage();
 await editor.goto(new URL("editor-simboli.html", url).href);
 await editor.waitForFunction(() => document.body.dataset.workspace === "Lavoro", null, { timeout: 15000 });
@@ -159,7 +169,7 @@ await until(editor, async () => {
   const d = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("Lavoro")).getDirectoryHandle("Simboli");
   const n = [];
   for await (const h of d.values()) n.push(h.name);
-  return n.some((x) => x.endsWith(".json")) && n.some((x) => x.endsWith(".svg"));
+  return n.some((x) => x.endsWith(".sbltrack") && x !== "Base.sbltrack") && n.some((x) => x.endsWith(".svg"));
 });
 await editor.close();
 

@@ -470,8 +470,17 @@ cambia gli schemi già fatti.
   di base `right`). Lo spostamento delle caselle è `indice(riposo) − indice(posizione attuale)` caselle verso
   destra; quello dello stelo è `stroke × corsa` (frazione 0…1). Il disegno è in posizione di riposo. Solo grafica:
   la simulazione non legge questi campi. I file senza `mv`/`anim` si aprono come prima (nulla si muove).
-- L'archivio dei simboli sta nel browser (`localStorage`, chiave `pneutrack.symbols.v1`) e si esporta come file
-  `{"format": "pneutrack/symbols", "version": 1, "symbols": [{"name", "items", "iso", "saved", "anim"}]}`.
+- Editor dei simboli: un elemento è `{"name", "items", "iso", "saved", "anim"}`.
+  - **Componenti** (porte complete, nella palette): `localStorage` chiave `pneutrack.symbols.v1` (quella del vecchio
+    archivio unico); con la cartella di lavoro un file per componente, `Librerie/<nome>.cmptrack`:
+    `{"format": "pneutrack/component", "version": 1, "component": {…}}`. Le caratteristiche pneumatiche del
+    componente, quando ci saranno, andranno in `component` con una versione nuova del file; un file di versione
+    più nuova non si legge e non si tocca.
+  - **Simboli** (solo editor): chiave `pneutrack.editor-symbols.v1`; file `Simboli/<nome>.sbltrack`:
+    `{"format": "pneutrack/symbol", "version": 1, "symbol": {…}}`.
+  - *Esporta archivio…*: `{"format": "pneutrack/editor-archive", "version": 1, "components": […], "symbols": […]}`.
+    Si importa anche il vecchio `{"format": "pneutrack/symbols", "version": 1, "symbols": […]}` (fino alla 0.66):
+    componente se le porte sono complete, altrimenti simbolo.
 
 ## Cilindri: varianti e profilo di forza
 
