@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.66.0**.
+Aggiornato alla versione **0.67.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -203,19 +203,25 @@ Senza altro, i progetti restano nella memoria del browser, solo su quel computer
 - Una cartella creata da una versione più nuova di Pneutrack si apre in sola lettura.
 - Due finestre aperte sullo stesso progetto: vale l'ultimo salvataggio, come prima.
 
-- **Librerie**: l'archivio dell'editor dei simboli, la libreria dei blocchi e «Le mie valvole» stanno in
-  `Librerie/simboli.json`, `Librerie/blocchi.json` e `Librerie/valvole.json` (lo stesso formato di
-  *Esporta archivio…* per i simboli). L'editor dei simboli usa la cartella scelta nell'editor degli schemi,
-  se il permesso c'è. L'app le allinea all'avvio, ogni pochi secondi e quando la finestra torna in primo
+- **Librerie**: la libreria dei blocchi e «Le mie valvole» stanno in `Librerie/blocchi.json` e
+  `Librerie/valvole.json`. I **componenti** dell'editor dei simboli sono un file ciascuno,
+  `Librerie/<nome>.cmptrack`, e i **simboli** `Simboli/<nome>.sbltrack` (vedi «Editor dei simboli grafici»).
+  L'editor dei simboli usa la cartella scelta nell'editor degli schemi, se il permesso c'è. L'app le allinea all'avvio, ogni pochi secondi e quando la finestra torna in primo
   piano: un simbolo, blocco o valvola cambiato o tolto da una parte sola (browser o file, per esempio da un
   altro computer sulla stessa cartella) prende quella modifica; cambiato da tutte e due, vince il browser.
   Le modifiche fatte senza cartella si portano nella cartella alla riconnessione. Un file di libreria
   rovinato o di una versione più nuova non si tocca. **Cancellare a mano** un file di `Librerie` (o tutta
   la cartella) svuota quella libreria anche nell'app, e il file non si ricrea finché non si salva un nuovo
   elemento; le librerie vuote non hanno file. Su Windows il file cancellato resta nel Cestino.
+  Per simboli e componenti vale lo stesso, un file alla volta: un `.sbltrack` o `.cmptrack` messo a mano nella
+  cartella entra nell'app, uno cancellato a mano toglie quell'elemento; un elemento tolto nell'app sposta il suo
+  file in `Simboli/Eliminati` o `Librerie/Eliminati`. Due file con lo stesso nome di elemento: vale il primo in
+  ordine alfabetico, l'altro si ignora. Il vecchio `Librerie/simboli.json` (fino alla 0.66) non si legge più da
+  solo: si carica con *Importa…* nell'editor dei simboli.
 - **Esportazioni e simboli**: con la cartella scelta, *Esporta* (PDF, SVG, DXF, `.pneutrack`, distinta)
   apre la finestra «Salva» del sistema nella sottocartella `Esportazioni`, e nell'editor dei simboli
-  *Salva JSON*, *Esporta SVG* ed *Esporta archivio…* nella sottocartella `Simboli`; nome e posto si possono
+  *Esporta file…*, *Esporta SVG* ed *Esporta archivio…* nella sottocartella `Simboli` (un `.sbltrack` salvato lì
+  entra tra i simboli); nome e posto si possono
   cambiare. Senza cartella i file si scaricano come prima.
 
 Safari, Firefox e iPad non permettono di scegliere una cartella: lì si usano la memoria del browser ed
@@ -308,23 +314,37 @@ comportamento in simulazione.
   pilotaggio) e il lato da cui esce la linea. Il numero compare accanto alla porta, nell'editor e sullo
   schema. **Controlli** dà errore se due porte hanno lo stesso numero, se il numero non è previsto o se la
   porta non sta su un nodo di 1M, e avvisa se una porta non tocca il disegno.
-- **Archivio**: «Salva nell'archivio» tiene il simbolo, con il suo nome, nella memoria del browser (e nella
-  cartella di lavoro, se è stata scelta: vedi sopra); con un
-  errore sulle porte non si salva. Lo stesso nome sostituisce il simbolo di prima. La scheda *Archivio*
-  riapre o toglie i simboli, e con *Esporta archivio…* / *Importa archivio…* li porta su un altro computer
-  (all'importazione lo stesso nome sostituisce).
+- **Simbolo o componente.** Al salvataggio si sceglie:
+  - **Salva come simbolo**: un disegno da riusare nell'editor, come base o pezzo di altri disegni. Si salva anche
+    senza porte. Non va nella palette dello schema. Con la cartella di lavoro è il file `Simboli/<nome>.sbltrack`.
+  - **Salva come componente**: un disegno con almeno una porta e le porte complete (numero ISO 5599 ammesso e
+    usato una volta sola, tipo, lato da cui esce la linea) su un nodo di 1M. Va nella palette dello schema, in
+    *I miei componenti*. Con la cartella di lavoro è il file `Librerie/<nome>.cmptrack`. Se manca qualcosa non si
+    salva, e **Controlli** dice cosa: «Si salva come simbolo, non ancora come componente: …».
+  Senza cartella di lavoro tutti e due stanno nella memoria del browser. Lo stesso nome sostituisce l'elemento di
+  prima dello stesso tipo; un simbolo e un componente possono avere lo stesso nome. Nel nome del file i caratteri
+  vietati dal sistema (`/ \ : * ? " < > |`) diventano `_`.
+- **Archivio** (scheda a destra): due elenchi, *Componenti* e *Simboli*. Un clic sul disegno lo **apre**
+  nell'editor; **Inserisci** lo mette nel disegno aperto come **pezzo**, con le sue quote, tenuto insieme da
+  un'unione (*Dividi* lo scompone); le sue porte con un numero già usato prendono il primo numero libero. × lo
+  toglie. *Esporta archivio…* scarica simboli e componenti in un file (`pneutrack/editor-archive`); *Importa…*
+  carica questo file, i file `.sbltrack` e `.cmptrack` e i vecchi archivi e disegni `.json`: per quelli vecchi,
+  un disegno con le porte complete diventa componente, gli altri simboli. Lo stesso nome sostituisce.
+- **Simboli salvati prima della 0.67.** L'archivio unico di prima è diventato quello dei componenti: quelli con le
+  porte complete restano nella palette, gli altri passano (una volta sola, all'avvio) tra i simboli, così nella
+  palette ci sono solo componenti e non si perde niente. Gli schemi che li usano non cambiano.
 - **Archivio dei segni base** (in alto, o *File* → «Archivio dei segni base ↗» nell'editor degli schemi) apre
   in un'altra scheda una pagina di sola consultazione con gli stessi 178 elementi della scheda *Elementi ISO*,
   divisi per parte della sezione 8. Per ciascuno: disegno, clausola, codice di registro, quote in M, significato
   e uso, e in grigio il punto di inserimento e le scelte di disegno. La casella in alto cerca per clausola,
   codice, nome o uso; con più parole mostra i segni che le contengono tutte. Per inserire un segno nel disegno
   si usa la scheda *Elementi ISO*.
-- *Salva JSON* scarica il disegno per riaprirlo con *Apri…* (si aprono anche i file del prototipo
-  dell'editor, con le loro porte). *Esporta SVG* scarica il simbolo in millimetri reali, da usare in
+- *Esporta file…* scarica il disegno come simbolo `.sbltrack`, per riaprirlo con *Apri…*. *Apri…* apre i file
+  `.sbltrack` e `.cmptrack` e i vecchi `.json` dell'editor (anche quelli del prototipo, con le loro porte). *Esporta SVG* scarica il simbolo in millimetri reali, da usare in
   un CAD o in un documento. Il disegno in corso resta anche nel browser e si ritrova riaprendo la pagina.
 
-**Simboli nello schema.** I simboli dell'archivio sono nella palette dello schema, nel gruppo *I miei simboli*
-(si aggiorna da solo quando salvi nell'editor). Si inseriscono con un clic o trascinandoli, e si ruotano,
+**Componenti nello schema.** I componenti dell'editor sono nella palette dello schema, nel gruppo *I miei
+componenti* (si aggiorna da solo quando salvi nell'editor); i simboli no. Si inseriscono con un clic o trascinandoli, e si ruotano,
 specchiano, siglano e collegano come gli altri componenti. Il componente tiene una copia del disegno, quindi lo
 schema si apre uguale anche su un altro computer; un simbolo cambiato nell'archivio non cambia quelli già
 inseriti. Nella distinta compare con il suo nome. **Simulazione:** finché il simbolo non ha linee collegate è

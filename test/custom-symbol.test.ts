@@ -9,7 +9,7 @@ import { geometry, placedBox } from "../src/ui/symbols";
 import { autoLabelSpot } from "../src/ui/labels";
 import { line, port, rect, text } from "../src/symbol-editor/model";
 import {
-  SYMBOL_LIBRARY_KEY, componentSymbol, libraryFile, mergeLibrary, parseLibrary, readLibrary, upsertSymbol, writeLibrary, type SavedSymbol,
+  COMPONENT_LIBRARY_KEY, componentSymbol, libraryFile, mergeLibrary, parseLibrary, readLibrary, upsertSymbol, writeLibrary, type SavedSymbol,
 } from "../src/symbol-editor/library";
 
 const withIds = <T extends { id: number }>(items: T[]) => items.map((it, i) => ({ ...it, id: i + 1 }));
@@ -36,7 +36,7 @@ describe("archivio dei simboli", () => {
     expect(r.replaced).toBe(true);
     expect(r.list.map((s) => s.name)).toEqual(["A", "B"]);
     expect(writeLibrary(r.list, st)).toBe(true);
-    expect(st.data.has(SYMBOL_LIBRARY_KEY)).toBe(true);
+    expect(st.data.has(COMPONENT_LIBRARY_KEY)).toBe(true);
     expect(readLibrary(st)).toEqual(r.list);
   });
   it("esporta e importa l'archivio come file, scartando i simboli non validi", () => {
@@ -51,7 +51,7 @@ describe("archivio dei simboli", () => {
   });
   it("memoria illeggibile: archivio vuoto", () => {
     const st = new MemoryStorage();
-    st.setItem(SYMBOL_LIBRARY_KEY, "{non json");
+    st.setItem(COMPONENT_LIBRARY_KEY, "{non json");
     expect(readLibrary(st)).toEqual([]);
   });
 });

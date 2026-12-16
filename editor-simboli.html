@@ -11,14 +11,15 @@
 <header class="se-bar">
   <h1>Editor dei simboli grafici</h1>
   <button id="se-new" title="Svuota il disegno (si può annullare)">Nuovo</button>
-  <button id="se-open" title="Apri un simbolo salvato in JSON">Apri…</button>
-  <button id="se-save" title="Salva il simbolo in JSON, per riaprirlo qui">Salva JSON</button>
+  <button id="se-open" title="Apri un simbolo (.sbltrack), un componente (.cmptrack) o un disegno salvato in JSON">Apri…</button>
+  <button id="se-save" title="Scarica il disegno come file di simbolo .sbltrack, per riaprirlo qui o portarlo altrove">Esporta file…</button>
   <button id="se-svg" title="Esporta il simbolo in SVG, in millimetri">Esporta SVG</button>
-  <button id="se-arc-save" class="primary" title="Salva il simbolo nell'archivio: lo trovi nella palette dello schema, in «I miei simboli»">Salva nell'archivio</button>
+  <button id="se-save-sym" title="Salva come simbolo: resta nell'editor, come base o pezzo di altri disegni. Si salva anche senza porte. Con la cartella di lavoro: Simboli/&lt;nome&gt;.sbltrack">Salva come simbolo</button>
+  <button id="se-save-cmp" class="primary" title="Salva come componente: serve almeno una porta e le porte complete sui nodi di 1M. Va nella palette dello schema, in «I miei componenti». Con la cartella di lavoro: Librerie/&lt;nome&gt;.cmptrack">Salva come componente</button>
   <span id="se-msg" class="se-msg" role="status" hidden></span>
   <a class="se-back" href="segni-base.html" target="_blank" rel="noopener" title="I 178 segni base della ISO 1219-1 con disegno, quote, significato e uso, da consultare">Archivio dei segni base ↗</a>
   <a href="./">Torna all'editor</a>
-  <input id="se-file" type="file" accept=".json,application/json" hidden>
+  <input id="se-file" type="file" accept=".sbltrack,.cmptrack,.json,application/json" hidden>
 </header>
 <div id="se-cmdbar" class="se-cmdbar" role="toolbar" aria-label="Comandi">
   <div id="se-cmds" class="se-cmds"></div>
@@ -46,11 +47,16 @@
   <section id="se-prop" class="se-pane"></section>
   <section id="se-chk" class="se-pane"></section>
   <section id="se-arc" class="se-pane">
-    <p><small>I simboli salvati qui compaiono nella palette dello schema, in «I miei simboli», in tutti i progetti di questo browser.
-      Per portarli su un altro computer esporta l'archivio e importalo là.</small></p>
-    <div class="se-actions"><button id="se-arc-export">Esporta archivio…</button> <button id="se-arc-import">Importa archivio…</button></div>
-    <input id="se-arc-file" type="file" accept=".json,application/json" hidden>
-    <div id="se-arc-list"></div>
+    <p><small><b>Componenti</b>: con le porte complete, sono nella palette dello schema («I miei componenti»).
+      <b>Simboli</b>: restano qui, da aprire o da inserire come pezzi di altri disegni.
+      Con la cartella di lavoro ognuno è un file (<code>Librerie/*.cmptrack</code>, <code>Simboli/*.sbltrack</code>);
+      senza, stanno in questo browser: per portarli altrove esporta l'archivio e importalo là.</small></p>
+    <div class="se-actions"><button id="se-arc-export">Esporta archivio…</button> <button id="se-arc-import" title="Archivi dell'editor, vecchi archivi dei simboli (.json) e file .sbltrack o .cmptrack">Importa…</button></div>
+    <input id="se-arc-file" type="file" accept=".json,.sbltrack,.cmptrack,application/json" multiple hidden>
+    <h3 class="se-arc-h">Componenti (<span id="se-arc-cmp-count">0</span>)</h3>
+    <div id="se-arc-cmp" class="se-arc-list"></div>
+    <h3 class="se-arc-h">Simboli (<span id="se-arc-sym-count">0</span>)</h3>
+    <div id="se-arc-sym" class="se-arc-list"></div>
   </section>
 </aside>
 <script type="module" src="/src/symbol-editor-main.ts"></script>

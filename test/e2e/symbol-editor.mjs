@@ -283,12 +283,13 @@ assert.equal(dashed2.pts[1][0] - dashed2.pts[0][0], 10, "linea lunga 10M");
 assert.equal(dashed2.dash, dashed.dash, "tratteggio invariato");
 await page.keyboard.press("Delete");
 
-// salvataggio JSON e SVG, poi riapertura del JSON
+// «Esporta file…» (simbolo .sbltrack) e SVG, poi riapertura del file
 const n = (await items()).length;
 const [json] = await Promise.all([page.waitForEvent("download"), page.click("#se-save")]);
-assert.match(json.suggestedFilename(), /\.json$/);
+assert.match(json.suggestedFilename(), /\.sbltrack$/);
 const saved = JSON.parse(await readFile(await json.path(), "utf8"));
-assert.equal(saved.editor.items.length, n, "file JSON completo");
+assert.equal(saved.format, "pneutrack/symbol");
+assert.equal(saved.symbol.items.length, n, "file del simbolo completo");
 const [svg] = await Promise.all([page.waitForEvent("download"), page.click("#se-svg")]);
 assert.match(svg.suggestedFilename(), /\.svg$/);
 assert.match(await readFile(await svg.path(), "utf8"), /<svg[^>]+width="[\d.]+mm"/);
@@ -327,21 +328,27 @@ assert.equal(await page.locator("#se-cv g.port text").allTextContents().then((t)
 await page.selectOption('#se-prop select[data-k="name"]', "1");
 await page.click('#se-tabs [data-p="se-chk"]');
 assert.match(await page.textContent("#se-chk"), /La porta 1 compare 2 volte/);
-await page.click("#se-arc-save");
-assert.match(await page.textContent("#se-msg"), /Non salvato/);
+await page.click("#se-save-cmp");
+assert.match(await page.textContent("#se-msg"), /Non salvato come componente/);
 assert.equal(await page.textContent("#se-arc-count"), "0");
+assert.match(await page.textContent("#se-chk"), /Si salva come simbolo, non ancora come componente/);
 await page.keyboard.press("Control+z");
 await page.click('#se-tabs [data-p="se-prop"]');
 await page.fill("#se-dname", "Valvola di prova");
 await page.press("#se-dname", "Tab");
-await page.click("#se-arc-save");
-assert.equal(await page.textContent("#se-arc-count"), "1", "simbolo nell'archivio");
+await page.click('#se-tabs [data-p="se-chk"]');
+assert.match(await page.textContent("#se-chk"), /si può salvare come componente/);
+await page.click("#se-save-cmp");
+assert.equal(await page.textContent("#se-arc-count"), "1", "componente nell'archivio");
+assert.equal(await page.textContent("#se-arc-cmp-count"), "1");
+assert.match(await page.textContent("#se-msg"), /salvato come componente/);
 // l'archivio si esporta e si reimporta
 const [arc] = await Promise.all([page.waitForEvent("download"), page.click("#se-arc-export")]);
 const arcData = JSON.parse(await readFile(await arc.path(), "utf8"));
-assert.equal(arcData.format, "pneutrack/symbols");
-assert.equal(arcData.symbols[0].name, "Valvola di prova");
-await page.click('#se-arc-list [data-del="0"]');
+assert.equal(arcData.format, "pneutrack/editor-archive");
+assert.equal(arcData.components[0].name, "Valvola di prova");
+assert.deepEqual(arcData.symbols, []);
+await page.click('#se-arc [data-del="component:0"]');
 assert.equal(await page.textContent("#se-arc-count"), "0");
 await page.setInputFiles("#se-arc-file", await arc.path());
 await page.waitForFunction(() => document.querySelector("#se-arc-count").textContent === "1");
@@ -366,8 +373,8 @@ app.on("pageerror", (e) => errors.push(`schema: ${e.message}`));
 app.on("dialog", (d) => { errors.push(`finestra ${d.type()}: ${d.message()}`); d.dismiss(); });
 await app.goto(base);
 await app.waitForFunction(() => document.body.dataset.ready === "1");
-const mine = app.locator('.palette-group[data-cat="I miei simboli"] .library-item');
-assert.equal(await mine.count(), 1, "il simbolo è nella palette");
+const mine = app.locator('.palette-group[data-cat="I miei componenti"] .library-item');
+assert.equal(await mine.count(), 1, "il componente è nella palette");
 await mine.first().click();
 const doc = () => app.evaluate(() => JSON.parse(JSON.stringify(window.pneutrack.doc)));
 let d = await doc();
@@ -426,12 +433,42 @@ await app.evaluate(() => window.pneutrack.stopSim());
 
 // la palette si aggiorna quando l'editor dei simboli salva in un'altra scheda
 await page.click('#se-tabs [data-p="se-arc"]');
-await page.click('#se-arc-list [data-open="0"]');
+await page.click('#se-arc [data-open="component:0"]');
 await page.click('#se-tabs [data-p="se-prop"]');
 await page.fill("#se-dname", "Secondo simbolo");
 await page.press("#se-dname", "Tab");
-await page.click("#se-arc-save");
-await app.waitForFunction(() => document.querySelectorAll('.palette-group[data-cat="I miei simboli"] .library-item').length === 2);
+await page.click("#se-save-cmp");
+await app.waitForFunction(() => document.querySelectorAll('.palette-group[data-cat="I miei componenti"] .library-item').length === 2);
+
+// ===== simbolo senza porte: resta nell'editor, non va nella palette, si inserisce come pezzo =====
+// disegno vuoto e vista iniziale (la bozza vuota si salva, poi si ricarica)
+await page.click("#se-new");
+await page.waitForTimeout(3300);
+await page.reload();
+await page.waitForSelector("#se-list .se-el");
+await page.click('#se-tools [data-t="rect"]');
+await page.mouse.move(...S(4, 0)); await page.mouse.down(); await page.mouse.move(...S(6, 1), { steps: 3 }); await page.mouse.up();
+await page.click('#se-tools [data-t="circle"]');
+await page.mouse.move(...S(5, -2)); await page.mouse.down(); await page.mouse.move(...S(6, -2), { steps: 3 }); await page.mouse.up();
+await page.click('#se-tabs [data-p="se-prop"]');
+await page.fill("#se-dname", "Base senza porte");
+await page.press("#se-dname", "Tab");
+await page.click("#se-save-cmp");
+assert.match(await page.textContent("#se-msg"), /Nessuna porta/);
+await page.click("#se-save-sym");
+assert.match(await page.textContent("#se-msg"), /salvato come simbolo/);
+assert.equal(await page.textContent("#se-arc-sym-count"), "1");
+await page.waitForTimeout(300);
+assert.equal(await app.locator('.palette-group[data-cat="I miei componenti"] .library-item').count(), 2, "il simbolo non va nella palette");
+await page.click('#se-arc [data-open="component:0"]');
+const before = (await items()).length;
+await page.click('#se-arc [data-place="symbol:0"]');
+const placed = await items();
+assert.equal(placed.length, before + 2, "rettangolo e cerchio inseriti");
+assert.match(await page.textContent("#se-msg"), /Inserito «Base senza porte»/);
+const newOnes = placed.slice(before);
+assert.ok(newOnes.every((i) => i.u?.length === 1 && i.u[0] === newOnes[0].u[0]), "il pezzo inserito è un'unione");
+assert.deepEqual([newOnes[0].x, newOnes[0].y], [4, 0], "con le sue quote");
 
 // ===== copia e incolla da un simbolo a un altro =====
 // un punto della forma che risponde al clic (il bordo, non coperto da altro)
@@ -443,7 +480,7 @@ const hitPoint = (id) => page.evaluate((id) => {
   throw new Error(`forma ${id} non cliccabile`);
 }, id);
 await page.click('#se-tabs [data-p="se-arc"]');
-await page.click('#se-arc-list [data-open="0"]'); // «Valvola di prova»
+await page.click('#se-arc [data-open="component:0"]'); // «Secondo simbolo»
 await page.click('#se-tabs [data-p="se-prop"]');
 const srcRect = (await items()).find((i) => i.t === "rect");
 await page.mouse.click(...await hitPoint(srcRect.id));

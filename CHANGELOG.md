@@ -3,6 +3,13 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.67.0 · 2026-12-16
+
+- **Editor dei simboli: simboli e componenti separati.** Al posto di «Salva nell'archivio» ci sono due pulsanti. **Salva come simbolo** tiene un disegno da riusare nell'editor, anche senza porte; non va nella palette. **Salva come componente** chiede almeno una porta e porte complete (numero, tipo, lato) sui nodi di 1M; solo i componenti sono nella palette dello schema, ora *I miei componenti*. **Controlli** dice se il disegno si può già salvare come componente.
+- **Un file per elemento nella cartella di lavoro:** `Simboli/<nome>.sbltrack` e `Librerie/<nome>.cmptrack` al posto di `Librerie/simboli.json`. Un file messo o cancellato a mano entra o esce dall'app; un elemento tolto nell'app sposta il file in `Eliminati`. Senza cartella restano nel browser.
+- **Archivio con due elenchi**, Componenti e Simboli: si aprono nell'editor o si **inseriscono come pezzo** del disegno aperto (un'unione, con le porte rinumerate se servono).
+- *Salva JSON* diventa *Esporta file…* (`.sbltrack`); *Apri…* e *Importa…* leggono anche i vecchi `.json` e archivi: i disegni con le porte complete diventano componenti, gli altri simboli. I simboli già nel browser senza porte complete passano da soli tra i simboli. Gli schemi salvati si aprono uguali.
+
 ## 0.66.0 · 2026-12-16
 
 - **Salva con nome** al posto di *Salva copia* (`Ctrl+Maiusc+S`): una finestra chiede il nome del nuovo progetto, proponendo «… (copia)». Da lì si lavora sul nuovo progetto; quello di prima resta com'era all'ultimo salvataggio. Con la cartella di lavoro il file è `Schemi/<nome>.pneutrack`.

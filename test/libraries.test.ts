@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { LibrarySync, mergeLibrary, type KV } from "../src/ui/libraries";
 import { MemDir, MemFile } from "./helpers/memfs";
 
-const SYM = "pneutrack.symbols.v1", BLK = "pneutrack.blocks.v1";
+const BLK = "pneutrack.blocks.v1";
 class Mem implements KV {
   m = new Map<string, string>();
   getItem(k: string) { return this.m.get(k) ?? null; }
@@ -33,11 +33,11 @@ describe("unione a tre vie delle librerie", () => {
 describe("allineamento con la cartella", () => {
   it("copia le librerie del browser nei file, nel formato dell'esportazione", async () => {
     const root = new MemDir("L"), kv = new Mem();
-    kv.setItem(SYM, JSON.stringify([it_("Valvola")]));
+    kv.setItem(BLK, JSON.stringify([it_("Valvola")]));
     await new LibrarySync(root, "w1", kv).sync();
-    expect(root.files("Librerie")).toEqual(["simboli.json"]); // le librerie vuote non creano file
-    const sym = JSON.parse((root.dir("Librerie").items.get("simboli.json") as MemFile).text);
-    expect(sym).toMatchObject({ format: "pneutrack/symbols", version: 1, symbols: [it_("Valvola")] });
+    expect(root.files("Librerie")).toEqual(["blocchi.json"]); // le librerie vuote non creano file
+    const sym = JSON.parse((root.dir("Librerie").items.get("blocchi.json") as MemFile).text);
+    expect(sym).toMatchObject({ format: "pneutrack/blocks", version: 1, blocks: [it_("Valvola")] });
   });
 
   it("legge le modifiche fatte nella cartella (altro computer) e lo segnala alla pagina", async () => {
@@ -55,27 +55,27 @@ describe("allineamento con la cartella", () => {
 
   it("le modifiche fatte senza cartella non si perdono e quelle tolte non tornano", async () => {
     const root = new MemDir("L"), kv = new Mem();
-    kv.setItem(SYM, JSON.stringify([it_("A"), it_("B")]));
+    kv.setItem(BLK, JSON.stringify([it_("A"), it_("B")]));
     await new LibrarySync(root, "w1", kv).sync();
-    kv.setItem(SYM, JSON.stringify([it_("A", 5), it_("C")])); // senza cartella: B tolto, A cambiato, C nuovo
+    kv.setItem(BLK, JSON.stringify([it_("A", 5), it_("C")])); // senza cartella: B tolto, A cambiato, C nuovo
     await new LibrarySync(root, "w1", kv).sync(); // nuovo avvio
-    expect(fileList(root, "simboli.json", "symbols")).toEqual([it_("A", 5), it_("C")]);
+    expect(fileList(root, "blocchi.json", "blocks")).toEqual([it_("A", 5), it_("C")]);
   });
 
   it("un file cancellato a mano svuota la libreria e non si ricrea", async () => {
     const root = new MemDir("L"), kv = new Mem();
-    kv.setItem(SYM, JSON.stringify([it_("A"), it_("B")]));
+    kv.setItem(BLK, JSON.stringify([it_("A"), it_("B")]));
     const s = new LibrarySync(root, "w1", kv);
     await s.sync();
-    await root.dir("Librerie").removeEntry("simboli.json");
-    expect(await s.sync()).toEqual([SYM]);
-    expect(kv.list(SYM)).toEqual([]);
+    await root.dir("Librerie").removeEntry("blocchi.json");
+    expect(await s.sync()).toEqual([BLK]);
+    expect(kv.list(BLK)).toEqual([]);
     await s.sync();
     expect(root.files("Librerie")).toEqual([]);
     // un simbolo nuovo dopo la cancellazione ricrea il file con quello solo
-    kv.setItem(SYM, JSON.stringify([it_("C")]));
+    kv.setItem(BLK, JSON.stringify([it_("C")]));
     await s.sync();
-    expect(fileList(root, "simboli.json", "symbols")).toEqual([it_("C")]);
+    expect(fileList(root, "blocchi.json", "blocks")).toEqual([it_("C")]);
   });
 
   it("la cartella Librerie cancellata a mano non torna se non c'è niente da scrivere", async () => {
@@ -112,11 +112,11 @@ describe("allineamento con la cartella", () => {
 
   it("senza modifiche non riscrive i file", async () => {
     const root = new MemDir("L"), kv = new Mem();
-    kv.setItem(SYM, JSON.stringify([it_("A")]));
+    kv.setItem(BLK, JSON.stringify([it_("A")]));
     const s = new LibrarySync(root, "w1", kv);
     await s.sync();
-    const t = (root.dir("Librerie").items.get("simboli.json") as MemFile).lastModified;
+    const t = (root.dir("Librerie").items.get("blocchi.json") as MemFile).lastModified;
     await s.sync();
-    expect((root.dir("Librerie").items.get("simboli.json") as MemFile).lastModified).toBe(t);
+    expect((root.dir("Librerie").items.get("blocchi.json") as MemFile).lastModified).toBe(t);
   });
 });

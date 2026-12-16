@@ -67,7 +67,7 @@ import { contextMenuItems, placeMenu, type LineEnd, type MenuAct, type MenuEntry
 import { initPwa } from "./pwa";
 import { applyFloatIcons, schemaBarHtml, schemaCommands, updateSchemaBar, type SchemaCmdState } from "./cmdbar";
 import { designationPrefix, paletteCategories, paletteItems } from "./palette";
-import { componentSymbol, readLibrary as symbolLibrary, SYMBOL_LIBRARY_KEY } from "../symbol-editor/library";
+import { COMPONENT_LIBRARY_KEY, componentSymbol, readComponents as symbolLibrary, splitLegacyArchive } from "../symbol-editor/library";
 import { aimAt, EXIT, lineEnds, polylineCrossesBox, routePoints, sideExit, simplifyPolyline, straightenBends, type PortPoint, type RouteEnd } from "../model/route";
 
 const GRID = 10;
@@ -1330,6 +1330,7 @@ $("#issues-panel").addEventListener("click", (e) => {
 });
 
 function renderPalette() {
+  splitLegacyArchive(); // una volta: i vecchi simboli senza porte complete passano tra i simboli dell'editor
   const pal = $("#palette");
   pal.replaceChildren();
   const search = document.createElement("input");
@@ -1470,7 +1471,7 @@ function renderPalette() {
     const symbols = symbolLibrary();
     const det = document.createElement("details");
     det.className = "palette-group";
-    const cat = "I miei simboli";
+    const cat = "I miei componenti";
     det.dataset.cat = cat;
     det.open = !closed.includes(cat);
     const sum = document.createElement("summary");
@@ -1488,10 +1489,10 @@ function renderPalette() {
     open.href = "editor-simboli.html";
     open.target = "_blank";
     open.rel = "noopener";
-    open.dataset.search = "editor simboli grafici nuovo simbolo personalizzato disegna";
-    open.title = "Apre l'editor dei simboli grafici: disegna il simbolo, mettici le porte e salvalo nell'archivio";
+    open.dataset.search = "editor simboli grafici nuovo componente simbolo personalizzato disegna";
+    open.title = "Apre l'editor dei simboli grafici: disegna il simbolo, mettici le porte e usa «Salva come componente»";
     open.innerHTML = `<svg class="thumb" viewBox="0 0 40 30" aria-hidden="true"><rect x="6" y="6" width="20" height="18" fill="none"
-      stroke="currentColor"/><path d="M30 4v10M25 9h10" stroke="currentColor" stroke-width="2"/></svg><span>Nuovo simbolo ↗</span>`;
+      stroke="currentColor"/><path d="M30 4v10M25 9h10" stroke="currentColor" stroke-width="2"/></svg><span>Nuovo componente ↗</span>`;
     grid.append(open);
     symbols.forEach((sym, i) => {
       const data: ComponentData = { id: "", type: "custom_symbol", symbol: componentSymbol(sym) };
@@ -1499,7 +1500,7 @@ function renderPalette() {
       const b = document.createElement("button");
       b.className = "palette-item library-item";
       b.draggable = true;
-      b.dataset.search = `${sym.name} ${sym.iso} simbolo mio personalizzato`.toLowerCase();
+      b.dataset.search = `${sym.name} ${sym.iso} componente simbolo mio personalizzato`.toLowerCase();
       b.title = `${sym.name}${ports.length ? `\nPorte ${ports.join(", ")}` : ""}\nSolo grafica: con linee collegate la simulazione non parte` +
         "\nClic: inserisci · trascina nel foglio";
       b.innerHTML = `${thumbnail(data)}<span></span>`;
@@ -3516,7 +3517,7 @@ function insertValve(data: Partial<ComponentData>, at: { x: number; y: number })
   select({ kind: "component", id: comp.id });
 }
 
-/** Inserisce un simbolo dell'archivio: il componente tiene una copia del disegno, lo schema non dipende dall'archivio. */
+/** Inserisce un componente dell'editor dei simboli: lo schema tiene una copia del disegno, non dipende dall'archivio. */
 function insertCustomSymbol(index: number, at: { x: number; y: number }) {
   if (sim) return;
   const saved = symbolLibrary()[index];
@@ -3534,7 +3535,7 @@ function insertCustomSymbol(index: number, at: { x: number; y: number }) {
 // l'archivio dei simboli salvato dall'editor dei simboli in un'altra scheda: la palette si aggiorna
 // librerie cambiate in un'altra scheda o lette dalla cartella di lavoro
 addEventListener("storage", (e) => {
-  if (e.key === SYMBOL_LIBRARY_KEY || e.key === LIBRARY_KEY || e.key === VALVE_LIBRARY_KEY) renderPalette();
+  if (e.key === COMPONENT_LIBRARY_KEY || e.key === LIBRARY_KEY || e.key === VALVE_LIBRARY_KEY) renderPalette();
 });
 
 function select(sel: Selection) {

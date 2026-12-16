@@ -70,6 +70,7 @@ body.symbol-editor {
 .se-cv .sel g.port { color: var(--sel); }
 .se-arc-row { display: flex; gap: 4px; align-items: stretch; }
 .se-arc-row .se-el { flex: 1; }
+.se-arc-h { margin: 10px 0 2px; font-size: 13px; }
 .se-tabs button { padding-left: 4px; padding-right: 4px; }
 .se-cv g.mv-spool { color: #0e7490; }
 .se-cv g.mv-rod { color: #7c3aed; }

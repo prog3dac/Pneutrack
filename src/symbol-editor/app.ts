@@ -1,7 +1,8 @@
 /**
  * Editor dei simboli grafici: interfaccia (pagina editor-simboli.html).
- * Solo grafica: si disegnano forme in M sulla griglia, si inseriscono gli elementi della ISO 1219-1
- * sezione 8 e si salva in JSON o SVG. I simboli non entrano negli schemi né nella simulazione.
+ * Si disegnano forme in M sulla griglia, si inseriscono gli elementi della ISO 1219-1 sezione 8 e si salva
+ * come simbolo (base per altri disegni, solo nell'editor) o come componente (con le porte complete: va nella
+ * palette dello schema). Vedi `library.ts`.
  */
 import {
   type Item, type Motion, type PortItem, type Pt, type SymbolDoc, type TextAlign, type TextItem, MOTION_LABEL, TEXT_ALIGN_LABEL, TEXT_LINE, cleanText, textLines, withAlign, PORT_DIR_LABEL, defaultStep, motionOffset, PORT_KIND_LABEL, PORT_NAMES, R2, nearestSide, port, TEXT_SIZE, addItems, arc, arcPts, bbox, bboxAll,
@@ -11,7 +12,10 @@ import {
 import { ISO_ELEMENTS, ISO_SECTIONS, type IsoElement, buildElement } from "./iso-elements";
 import { type CmdState, type Command, ICON, barHtml, canRun, commandForKey, keyLabel } from "./commands";
 import { PORT_ORDER, SYMBOL_CLIP_KEY, makeSymbolClip, parseSymbolClip, pasteItems, storeSymbolClip, storedSymbolClip } from "./clipboard";
-import { type SavedSymbol, SYMBOL_LIBRARY_KEY, libraryFile, mergeLibrary, parseLibrary, readLibrary, upsertSymbol, writeLibrary } from "./library";
+import {
+  type ElementKind, type SavedSymbol, ELEMENT_FILES, LIBRARY_KEY, archiveFile, componentErrors, docSource, elementFile, mergeLibrary, parseArchive,
+  readLibrary, splitLegacyArchive, upsertSymbol, writeLibrary,
+} from "./library";
 import { saveFile, SYMBOLS_DIR } from "../ui/savefile";
 
 export const STORAGE_KEY = "pneutrack-editor-simboli";
@@ -614,11 +618,13 @@ export function startSymbolEditor(root: Document = document, opts: SymbolEditorO
   }
 
   function chkPanel() {
-    const c = checks(doc);
+    const c = checks(doc), ce = componentErrors(doc.items);
     $("#se-chk").innerHTML = !doc.items.length ? "<small>Disegna o inserisci un elemento.</small>"
       : `<small>Controlli di base sulle quote. Non sostituiscono la verifica sulla norma.</small>` +
         c.err.map((t) => `<p class="se-err">✗ ${esc(t)}</p>`).join("") +
-        c.ok.map((t) => `<p class="se-ok">✓ ${esc(t)}</p>`).join("") + c.warn.map((t) => `<p class="se-warn">• ${esc(t)}</p>`).join("");
+        c.ok.map((t) => `<p class="se-ok">✓ ${esc(t)}</p>`).join("") + c.warn.map((t) => `<p class="se-warn">• ${esc(t)}</p>`).join("") +
+        (ce.length ? `<p class="se-warn" id="se-chk-cmp">• Si salva come simbolo, non ancora come componente: ${esc(ce.filter((t) => !c.err.includes(t)).join(" ") || "correggi gli errori delle porte.")}</p>`
+          : `<p class="se-ok" id="se-chk-cmp">✓ Porte complete: si può salvare come componente.</p>`);
   }
 
   /* ===== Libreria ISO ===== */
@@ -649,62 +655,110 @@ export function startSymbolEditor(root: Document = document, opts: SymbolEditorO
   }
   root.querySelectorAll<HTMLButtonElement>("#se-tabs button").forEach((b) => (b.onclick = () => showTab(b.dataset.p!)));
 
-  /* ===== Archivio dei simboli ===== */
-  let library: SavedSymbol[] = readLibrary();
-  function arcPanel() {
-    const list = library.map((s, i) => {
+  /* ===== Archivio: componenti (palette dello schema) e simboli (base per altri disegni) ===== */
+  splitLegacyArchive();
+  const library: Record<ElementKind, SavedSymbol[]> = { component: readLibrary(undefined, "component"), symbol: readLibrary(undefined, "symbol") };
+  const KINDS: ElementKind[] = ["component", "symbol"];
+  function arcRows(kind: ElementKind): string {
+    return library[kind].map((s, i) => {
       const ports = s.items.filter((it): it is PortItem => it.t === "port").map((p) => p.name);
-      return `<div class="se-arc-row"><button class="se-el" data-open="${i}" title="Apri nell'editor">${thumbSvg(s.items)}` +
+      return `<div class="se-arc-row"><button class="se-el" data-open="${kind}:${i}" title="Apri nell'editor">${thumbSvg(s.items)}` +
         `<span><b>${esc(s.name)}</b><br>${ports.length ? `porte ${esc(ports.join(", "))}` : "senza porte"}${s.iso ? `<i>${esc(s.iso)}</i>` : ""}</span></button>` +
-        `<button class="danger" data-del="${i}" title="Togli dall'archivio">×</button></div>`;
+        `<button data-place="${kind}:${i}" title="Inserisci nel disegno aperto come pezzo (un'unione); le porte con un numero già usato si rinumerano">Inserisci</button>` +
+        `<button class="danger" data-del="${kind}:${i}" title="Togli dall'archivio">×</button></div>`;
     }).join("");
-    $("#se-arc-list").innerHTML = list || "<p><small>L'archivio è vuoto. Disegna un simbolo, dagli un nome e usa «Salva nell'archivio».</small></p>";
-    $("#se-arc-count").textContent = String(library.length);
-    root.querySelectorAll<HTMLButtonElement>("#se-arc-list [data-open]").forEach((b) => (b.onclick = () => {
-      const s = library[Number(b.dataset.open)];
-      if (!s) return;
+  }
+  function arcPanel() {
+    $("#se-arc-cmp").innerHTML = arcRows("component") || "<p><small>Nessun componente. Disegna, metti le porte e usa «Salva come componente».</small></p>";
+    $("#se-arc-sym").innerHTML = arcRows("symbol") || "<p><small>Nessun simbolo. Usa «Salva come simbolo» per tenere un disegno da riusare.</small></p>";
+    $("#se-arc-cmp-count").textContent = String(library.component.length);
+    $("#se-arc-sym-count").textContent = String(library.symbol.length);
+    $("#se-arc-count").textContent = String(library.component.length + library.symbol.length);
+    const pick = (v: string | undefined): [ElementKind, SavedSymbol] | null => {
+      const [k, i] = (v ?? "").split(":");
+      const kind = k === "symbol" ? "symbol" : "component", s = library[kind][Number(i)];
+      return s ? [kind, s] : null;
+    };
+    root.querySelectorAll<HTMLButtonElement>("#se-arc [data-open]").forEach((b) => (b.onclick = () => {
+      const p = pick(b.dataset.open);
+      if (!p) return;
       pushH();
-      doc = loadDoc({ name: s.name, items: s.items, meta: { iso: s.iso, note: "" }, anim: s.anim });
-      sel.clear(); fit(); panels(); status(`Aperto «${s.name}» dall'archivio.`);
+      doc = loadDoc({ name: p[1].name, items: p[1].items, meta: { iso: p[1].iso, note: "" }, anim: p[1].anim });
+      sel.clear(); fit(); panels(); status(`Aperto il ${ELEMENT_FILES[p[0]].label} «${p[1].name}».`);
     }));
-    root.querySelectorAll<HTMLButtonElement>("#se-arc-list [data-del]").forEach((b) => (b.onclick = () => {
-      const s = library[Number(b.dataset.del)];
-      if (!s) return;
-      library = library.filter((x) => x !== s);
-      writeLibrary(library); arcPanel(); status(`«${s.name}» tolto dall'archivio.`);
+    root.querySelectorAll<HTMLButtonElement>("#se-arc [data-place]").forEach((b) => (b.onclick = () => {
+      const p = pick(b.dataset.place);
+      if (p) placePiece(p[1]);
+    }));
+    root.querySelectorAll<HTMLButtonElement>("#se-arc [data-del]").forEach((b) => (b.onclick = () => {
+      const p = pick(b.dataset.del);
+      if (!p) return;
+      library[p[0]] = library[p[0]].filter((x) => x !== p[1]);
+      writeLibrary(library[p[0]], undefined, p[0]); arcPanel(); status(`«${p[1].name}» tolto dai ${p[0] === "symbol" ? "simboli" : "componenti"}.`);
     }));
   }
-  function saveToLibrary() {
-    const c = checks(doc), name = doc.name.trim();
+  /** Un simbolo o componente dell'archivio come pezzo del disegno aperto: stesse quote, tenuto insieme da un'unione. */
+  function placePiece(s: SavedSymbol) {
+    const r = pasteItems({ format: "pneutrack/symbol-clipboard", v: 1, from: s.name, items: s.items }, doc.items);
+    pushH();
+    insert(r.items);
+    const m = mergeItems(doc.items, sel);
+    if (m) { doc.items = m.items; sel = withGroups(doc.items, sel); }
+    if (s.anim) doc.anim = { ...s.anim, ...doc.anim };
+    setTool("select"); refresh();
+    const notes = [r.dx ? `spostato di ${r.dx} M in basso a destra` : "con le sue quote",
+      ...r.renamed.map(([a, b]) => `porta ${a} già presente, rinumerata ${b}`)];
+    status(`Inserito «${s.name}»: ${notes.join("; ")}. Dividi (Ctrl+Maiusc+G) lo scompone.`);
+  }
+  /** Salva il disegno come simbolo (anche senza porte) o come componente (porte complete, va nella palette). */
+  function saveAs(kind: ElementKind) {
+    const name = doc.name.trim();
     if (!doc.items.some((i) => i.t !== "port")) { status("Niente da salvare: disegna il simbolo."); return; }
-    if (!name) { status("Dai un nome al simbolo (scheda Proprietà) prima di salvarlo."); showTab("se-prop"); return; }
-    if (c.err.length) { status(`Non salvato: ${c.err[0]}`); showTab("se-chk"); return; }
-    const r = upsertSymbol(library, { name, items: structuredClone(doc.items), iso: doc.meta.iso, saved: new Date().toISOString(),
+    if (!name) { status("Dai un nome (scheda Proprietà) prima di salvare."); showTab("se-prop"); return; }
+    if (kind === "component") {
+      const err = componentErrors(doc.items);
+      if (err.length) { status(`Non salvato come componente: ${err[0]} Puoi salvarlo come simbolo.`); showTab("se-chk"); return; }
+    }
+    const r = upsertSymbol(library[kind], { name, items: structuredClone(doc.items), iso: doc.meta.iso, saved: new Date().toISOString(),
       ...(doc.anim ? { anim: { ...doc.anim } } : {}) });
-    library = r.list;
-    if (!writeLibrary(library)) { status("Memoria del browser piena: archivio non salvato."); return; }
-    showTab("se-arc");
-    status(r.replaced ? `«${name}» aggiornato nell'archivio.` : `«${name}» salvato nell'archivio: ora è nella palette dello schema.`);
+    if (!writeLibrary(r.list, undefined, kind)) { status("Memoria del browser piena: non salvato."); return; }
+    library[kind] = r.list;
+    arcPanel(); showTab("se-arc");
+    const where = kind === "component" ? (document.body.dataset.workspace ? ` (Librerie/…${ELEMENT_FILES.component.ext})` : "") + ": è nella palette dello schema"
+      : (document.body.dataset.workspace ? ` (Simboli/…${ELEMENT_FILES.symbol.ext})` : "") + ": resta nell'editor, come base per altri disegni";
+    status(`«${name}» ${r.replaced ? "aggiornato" : "salvato"} come ${ELEMENT_FILES[kind].label}${where}.`);
   }
-  $("#se-arc-save").onclick = saveToLibrary;
-  $("#se-arc-export").onclick = () => download("archivio-simboli.json", libraryFile(library), "application/json");
+  $("#se-save-sym").onclick = () => saveAs("symbol");
+  $("#se-save-cmp").onclick = () => saveAs("component");
+  $("#se-arc-export").onclick = () => download("archivio-editor-simboli.json", archiveFile(library.component, library.symbol), "application/json");
   const arcIn = $<HTMLInputElement>("#se-arc-file");
   $("#se-arc-import").onclick = () => arcIn.click();
   arcIn.onchange = () => {
-    const f = arcIn.files?.[0];
-    if (!f) return;
-    f.text().then((t) => {
-      let incoming: SavedSymbol[] = [];
-      try { incoming = parseLibrary(JSON.parse(t)); } catch { /* non è JSON */ }
-      if (!incoming.length) { status("Nel file non ci sono simboli validi."); return; }
-      const r = mergeLibrary(library, incoming);
-      library = r.list; writeLibrary(library); arcPanel();
-      status(`Importati ${incoming.length} simboli: ${r.added} nuovi, ${r.replaced} sostituiti.`);
+    const files = [...(arcIn.files ?? [])];
+    if (!files.length) return;
+    Promise.all(files.map((f) => f.text().then((t) => { try { return parseArchive(JSON.parse(t)); } catch { return null; } }))).then((all) => {
+      const n = { component: [0, 0], symbol: [0, 0] } as Record<ElementKind, [number, number]>;
+      for (const a of all) {
+        if (!a) continue;
+        for (const kind of KINDS) {
+          const incoming = kind === "component" ? a.components : a.symbols;
+          if (!incoming.length) continue;
+          const r = mergeLibrary(library[kind], incoming);
+          library[kind] = r.list; n[kind][0] += r.added; n[kind][1] += r.replaced;
+        }
+      }
+      const tot = (k: ElementKind) => n[k][0] + n[k][1];
+      if (!tot("component") && !tot("symbol")) { status("Nel file non ci sono simboli o componenti validi."); return; }
+      for (const kind of KINDS) if (tot(kind)) writeLibrary(library[kind], undefined, kind);
+      arcPanel();
+      status(`Importati ${tot("component")} componenti (${n.component[0]} nuovi) e ${tot("symbol")} simboli (${n.symbol[0]} nuovi); quelli con lo stesso nome sono sostituiti.`);
     });
     arcIn.value = "";
   };
-  // l'archivio cambiato in un'altra scheda
-  addEventListener("storage", (e) => { if (e.key === SYMBOL_LIBRARY_KEY) { library = readLibrary(); arcPanel(); } });
+  // archivio cambiato in un'altra scheda o letto dalla cartella di lavoro
+  addEventListener("storage", (e) => {
+    for (const kind of KINDS) if (e.key === LIBRARY_KEY[kind]) { library[kind] = readLibrary(undefined, kind); arcPanel(); }
+  });
 
   /* ===== File ===== */
   const fname = () => (doc.name || "simbolo").replace(/[^\w-]+/g, "_");
@@ -722,13 +776,15 @@ export function startSymbolEditor(root: Document = document, opts: SymbolEditorO
   }
   const fileIn = $<HTMLInputElement>("#se-file");
   $("#se-svg").onclick = () => download(fname() + ".svg", svgString(doc), "image/svg+xml");
-  $("#se-save").onclick = () => download(fname() + ".json", saveDoc(doc), "application/json");
+  $("#se-save").onclick = () => download(fname() + ELEMENT_FILES.symbol.ext,
+    elementFile({ name: doc.name.trim() || "Simbolo", items: doc.items, iso: doc.meta.iso, saved: new Date().toISOString(), ...(doc.anim ? { anim: doc.anim } : {}) }, "symbol"),
+    "application/json");
   $("#se-open").onclick = () => fileIn.click();
   fileIn.onchange = () => {
     const f = fileIn.files?.[0];
     if (!f) return;
     f.text().then((t) => {
-      try { const d = loadDoc(JSON.parse(t)); pushH(); doc = d; sel.clear(); fit(); panels(); }
+      try { const d = loadDoc(docSource(JSON.parse(t)).doc); pushH(); doc = d; sel.clear(); fit(); panels(); }
       catch (er) { status(`Impossibile aprire il file: ${(er as Error).message}`); }
     });
     fileIn.value = "";
