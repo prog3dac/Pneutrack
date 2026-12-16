@@ -16,9 +16,24 @@ const context = await browser.newContext({ viewport: { width: 1400, height: 820 
 const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
-await page.addInitScript(() => {
+await context.addInitScript(() => {
   window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle("Lavoro", { create: true });
+  // finestra «Salva con nome» del sistema: salva nella cartella da cui parte, con il nome proposto
+  window.showSaveFilePicker = async (o) => {
+    window.__lastSave = { start: o.startIn?.name ?? null, name: o.suggestedName };
+    if (!o.startIn) throw new DOMException("nessuna cartella", "AbortError");
+    return o.startIn.getFileHandle(o.suggestedName, { create: true });
+  };
 });
+/** Ripete una funzione asincrona nella pagina finché restituisce true (waitForFunction non attende le promesse). */
+async function until(pg, fn, arg, timeout = 15000) {
+  const end = Date.now() + timeout;
+  for (;;) {
+    if (await pg.evaluate(fn, arg).catch(() => false)) return;
+    if (Date.now() > end) throw new Error(`attesa scaduta: ${fn.toString().slice(0, 120)}`);
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
 const ready = () => page.waitForFunction(() => document.body.dataset.ready === "1");
 /** nomi dei file in una sottocartella della cartella di lavoro */
 const files = (path) => page.evaluate(async (path) => {
@@ -49,7 +64,7 @@ await page.click("#file-menu summary");
 assert.equal(await page.isVisible("#btn-workspace"), true, "voce «Scegli cartella di lavoro…»");
 await page.click("#btn-workspace");
 await page.waitForFunction(() => window.pneutrack.store === "folder");
-assert.deepEqual(await files([]), ["Librerie", "Schemi", "pneutrack-cartella.json"]);
+assert.deepEqual(await files([]), ["Schemi", "pneutrack-cartella.json"], "librerie vuote: niente file");
 assert.equal((await readFile(["pneutrack-cartella.json"])).format, "pneutrack/workspace");
 assert.deepEqual(await files(["Schemi"]), ["Pressa_vecchia.pneutrack"]);
 const copied = await readFile(["Schemi", "Pressa_vecchia.pneutrack"]);
@@ -75,7 +90,7 @@ assert.equal(await page.isVisible("#projects-workspace [data-dact=workspace-off]
 await page.click("#projects-list li[data-id=pvecchio] [data-pact=rename]");
 await page.fill(".rename-input", "Pressa nuova");
 await page.keyboard.press("Enter");
-await page.waitForFunction(async () => {
+await until(page, async () => {
   const d = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("Lavoro")).getDirectoryHandle("Schemi");
   const names = [];
   for await (const h of d.values()) names.push(h.name);
@@ -95,25 +110,57 @@ assert.deepEqual((await files(["Schemi"])).filter((n) => n.endsWith(".pneutrack"
 
 // librerie: dal browser al file e dal file (altro computer) al browser, che aggiorna la palette
 await page.evaluate(() => localStorage.setItem("pneutrack.blocks.v1", JSON.stringify([{ name: "Gruppo prova", components: [], connections: [] }])));
-await page.waitForFunction(async () => {
+await until(page, async () => {
   try {
     const d = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("Lavoro")).getDirectoryHandle("Librerie");
     return JSON.parse(await (await (await d.getFileHandle("blocchi.json")).getFile()).text()).blocks.length === 1;
   } catch { return false; }
-}, null, { timeout: 15000 });
-assert.deepEqual(await files(["Librerie"]), ["blocchi.json", "simboli.json", "valvole.json"]);
+});
+assert.deepEqual(await files(["Librerie"]), ["blocchi.json"]);
 await page.evaluate(async () => {
   const d = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("Lavoro")).getDirectoryHandle("Librerie");
-  const w = await (await d.getFileHandle("simboli.json")).createWritable();
+  const w = await (await d.getFileHandle("simboli.json", { create: true })).createWritable();
   await w.write(JSON.stringify({ format: "pneutrack/symbols", version: 1, symbols: [{ name: "Da fuori", items: [] }] }));
   await w.close();
 });
 await page.waitForFunction(() => (localStorage.getItem("pneutrack.symbols.v1") || "").includes("Da fuori"), null, { timeout: 15000 });
 
-// l'editor dei simboli usa la stessa cartella
+// un file di libreria cancellato a mano resta cancellato e la libreria si svuota anche nel browser
+await page.evaluate(async () => {
+  const d = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("Lavoro")).getDirectoryHandle("Librerie");
+  await d.removeEntry("blocchi.json");
+});
+await page.waitForFunction(() => localStorage.getItem("pneutrack.blocks.v1") === "[]", null, { timeout: 15000 });
+await page.waitForTimeout(3500); // un altro giro di allineamento
+assert.deepEqual(await files(["Librerie"]), ["simboli.json"], "blocchi.json non torna");
+
+// le esportazioni partono dalla cartella Esportazioni
+await page.click("#file-menu summary");
+await page.click("[data-act=export]");
+await page.waitForFunction(() => window.__lastSave);
+assert.equal(await page.evaluate(() => window.__lastSave.start), "Esportazioni");
+await until(page, async () => {
+  const d = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("Lavoro")).getDirectoryHandle("Esportazioni");
+  for await (const h of d.values()) if (h.name.endsWith(".pneutrack")) return true;
+  return false;
+});
+
+// l'editor dei simboli usa la stessa cartella, e «Salva JSON» / «Esporta SVG» partono da Simboli
 const editor = await context.newPage();
 await editor.goto(new URL("editor-simboli.html", url).href);
 await editor.waitForFunction(() => document.body.dataset.workspace === "Lavoro", null, { timeout: 15000 });
+await editor.click("#se-save");
+await editor.waitForFunction(() => window.__lastSave);
+assert.equal(await editor.evaluate(() => window.__lastSave.start), "Simboli");
+await editor.evaluate(() => { window.__lastSave = null; });
+await editor.click("#se-svg");
+await editor.waitForFunction(() => window.__lastSave);
+await until(editor, async () => {
+  const d = await (await (await navigator.storage.getDirectory()).getDirectoryHandle("Lavoro")).getDirectoryHandle("Simboli");
+  const n = [];
+  for await (const h of d.values()) n.push(h.name);
+  return n.some((x) => x.endsWith(".json")) && n.some((x) => x.endsWith(".svg"));
+});
 await editor.close();
 
 // ritorno alla memoria del browser: i file restano, il progetto aperto è anche nel browser

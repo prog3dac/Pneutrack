@@ -24,7 +24,7 @@
           <button id="btn-workspace" data-act="workspace" title="Salva i progetti come file .pneutrack in una cartella del computer (Chrome ed Edge)" hidden>Scegli cartella di lavoro…</button>
           <hr>
           <button data-act="save" title="Salva il progetto">Salva <kbd>Ctrl+S</kbd></button>
-          <button data-act="save-as" title="Salva una copia">Salva copia <kbd>Ctrl+Maiusc+S</kbd></button>
+          <button data-act="save-as" title="Salva lo schema come nuovo progetto, con il nome che scegli">Salva con nome… <kbd>Ctrl+Maiusc+S</kbd></button>
           <hr>
           <button data-act="import" title="Apri un file .pneutrack (anche i vecchi .pneu.json)">Importa file…</button>
           <button data-act="export" title="Scarica lo schema come file .pneutrack (si apre con doppio clic nell'app installata)">Esporta file .pneutrack</button>
@@ -222,6 +222,21 @@
       <div class="export-choices">
         <button id="export-all" class="primary"></button>
         <button id="export-current"></button>
+      </div>
+    </div>
+  </div>
+  <div id="saveas-dialog" class="overlay" hidden>
+    <div class="dialog narrow" role="dialog" aria-modal="true" aria-labelledby="saveas-title">
+      <header>
+        <h2 id="saveas-title">Salva con nome</h2>
+        <button data-sact="close" class="icon" aria-label="Chiudi">✕</button>
+      </header>
+      <p id="saveas-where" class="store-label"></p>
+      <input id="saveas-name" class="saveas-name" type="text" aria-label="Nome del progetto" maxlength="200" autocomplete="off">
+      <p id="saveas-note" class="saveas-note" role="status"></p>
+      <div class="dialog-bar saveas-bar">
+        <button data-sact="close">Annulla</button>
+        <button id="saveas-ok" class="primary">Salva</button>
       </div>
     </div>
   </div>

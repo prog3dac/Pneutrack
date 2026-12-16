@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.65.0**.
+Aggiornato alla versione **0.66.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -170,6 +170,13 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
 
 ### Dove si salvano i progetti: cartella di lavoro e file .pneutrack
 
+**Salva e Salva con nome.** *Salva* (`Ctrl+S`) su uno schema nuovo chiede prima il nome, proponendo quello
+dello schema; su un progetto già salvato salva e basta (poi le modifiche si salvano da sole). *Salva con
+nome…* (`Ctrl+Maiusc+S`) crea un nuovo progetto con il nome scelto: da lì si lavora su quello, e il
+progetto di prima resta com'era all'ultimo salvataggio. Il nome del progetto aperto non si può riusare
+(basta *Salva*); il nome di un altro progetto sì, ma non lo sostituisce: se ne crea un secondo e la finestra
+lo dice.
+
 I file di Pneutrack hanno l'estensione **`.pneutrack`** (il contenuto è JSON). *Esporta file .pneutrack* scarica lo
 schema aperto; *Importa file…* apre i `.pneutrack` e anche i file delle versioni precedenti (`.pneu.json`,
 `.json`). Con l'app installata da Chrome o Edge un doppio clic su un `.pneutrack` lo apre in Pneutrack.
@@ -203,7 +210,13 @@ Senza altro, i progetti restano nella memoria del browser, solo su quel computer
   piano: un simbolo, blocco o valvola cambiato o tolto da una parte sola (browser o file, per esempio da un
   altro computer sulla stessa cartella) prende quella modifica; cambiato da tutte e due, vince il browser.
   Le modifiche fatte senza cartella si portano nella cartella alla riconnessione. Un file di libreria
-  rovinato o di una versione più nuova non si tocca.
+  rovinato o di una versione più nuova non si tocca. **Cancellare a mano** un file di `Librerie` (o tutta
+  la cartella) svuota quella libreria anche nell'app, e il file non si ricrea finché non si salva un nuovo
+  elemento; le librerie vuote non hanno file. Su Windows il file cancellato resta nel Cestino.
+- **Esportazioni e simboli**: con la cartella scelta, *Esporta* (PDF, SVG, DXF, `.pneutrack`, distinta)
+  apre la finestra «Salva» del sistema nella sottocartella `Esportazioni`, e nell'editor dei simboli
+  *Salva JSON*, *Esporta SVG* ed *Esporta archivio…* nella sottocartella `Simboli`; nome e posto si possono
+  cambiare. Senza cartella i file si scaricano come prima.
 
 Safari, Firefox e iPad non permettono di scegliere una cartella: lì si usano la memoria del browser ed
 *Esporta*.

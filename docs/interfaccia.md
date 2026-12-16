@@ -31,7 +31,7 @@ La finestra ha due modalità, scelte con l'interruttore al centro della barra in
   simulazione va più piano ma la pagina resta fluida e i risultati non cambiano. *Adatta* (e l'ingresso in
   Simula) centra lo schema nella parte del foglio non coperta da legenda e zoom.
 
-Nella barra in alto il menu **File** raccoglie Progetti, Nuovo, Salva, Salva copia, Importa ed Esporta;
+Nella barra in alto il menu **File** raccoglie Progetti, Nuovo, Salva, Salva con nome, Importa ed Esporta;
 Esempi e PDF restano a vista. Sotto c'è la **barra dei comandi** con icona e nome, come nell'editor dei
 simboli: Annulla, Ripeti, Taglia, Copia, Incolla, Duplica, Elimina, Seleziona tutto, Dati, Ruota, Specchia,
 Su griglia e gli allineamenti. I pulsanti che non servono sono spenti; in Simula la barra non c'è.
@@ -138,7 +138,8 @@ dei problemi.
   finché si resta in Simula; «Riporta nello schema» li scrive nello schema. I gruppi con manometro
   (FRL, riduttore e filtro riduttore «con manometro») mostrano la pressione a valle (porta 2).
 - **Progetti**: *Salva* (`Ctrl+S`) registra lo schema nell'archivio dei progetti; da quel momento
-  ogni modifica viene salvata in automatico dopo un istante. *Salva copia* crea un nuovo progetto.
+  ogni modifica viene salvata in automatico dopo un istante. Su uno schema nuovo *Salva* chiede prima il
+  nome. *Salva con nome…* (`Ctrl+Maiusc+S`) crea un nuovo progetto con il nome scelto e continua su quello.
   La finestra *Progetti* elenca i progetti (più recenti in alto), con ricerca, apertura,
   rinomina, duplicazione, eliminazione con conferma, nuovo progetto e importazione di un file.
   Alla riapertura della pagina torna l'ultimo progetto aperto; uno schema non ancora salvato
@@ -309,6 +310,7 @@ vedere i colori.
 | `src/ui/app.ts` | stato, disegno, interazioni, annulla/ripeti, progetti, simulazione |
 | `src/ui/storage.ts` | archivio dei progetti (database della pagina, browser, memoria) |
 | `src/ui/workspace.ts` | cartella di lavoro: progetti in file `.pneutrack`, copia dal browser, permesso |
+| `src/ui/savefile.ts` | salvataggio dei file esportati con la finestra del sistema dalla cartella di lavoro (`Esportazioni`, `Simboli`) |
 | `src/ui/libraries.ts` | cartella di lavoro: simboli, blocchi e valvole in `Librerie/`, unione a tre vie con il browser |
 | `src/ui/pwa.ts` | app installabile: registrazione del service worker, «Installa l'app…», avviso di versione nuova, file aperti dal sistema |
 | `tools/pwa.ts`, `tools/sw.js` | in `npm run build` generano `dist/sw.js`, il service worker che tiene in memoria tutti i file della build per l'uso senza rete; manifest e icone sono in `public/` |

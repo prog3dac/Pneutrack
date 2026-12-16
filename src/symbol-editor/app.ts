@@ -12,6 +12,7 @@ import { ISO_ELEMENTS, ISO_SECTIONS, type IsoElement, buildElement } from "./iso
 import { type CmdState, type Command, ICON, barHtml, canRun, commandForKey, keyLabel } from "./commands";
 import { PORT_ORDER, SYMBOL_CLIP_KEY, makeSymbolClip, parseSymbolClip, pasteItems, storeSymbolClip, storedSymbolClip } from "./clipboard";
 import { type SavedSymbol, SYMBOL_LIBRARY_KEY, libraryFile, mergeLibrary, parseLibrary, readLibrary, upsertSymbol, writeLibrary } from "./library";
+import { saveFile, SYMBOLS_DIR } from "../ui/savefile";
 
 export const STORAGE_KEY = "pneutrack-editor-simboli";
 
@@ -707,12 +708,11 @@ export function startSymbolEditor(root: Document = document, opts: SymbolEditorO
 
   /* ===== File ===== */
   const fname = () => (doc.name || "simbolo").replace(/[^\w-]+/g, "_");
+  /** Salva nella cartella di lavoro (finestra del sistema da `Simboli`) o scarica il file. */
   function download(name: string, body: string, type: string) {
-    const a = root.createElement("a");
-    a.href = URL.createObjectURL(new Blob([body], { type }));
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    saveFile({ name, data: body, type, folder: SYMBOLS_DIR })
+      .then((r) => { if (r === "saved") status(`Salvato ${name}`); })
+      .catch((e: Error) => status(`Salvataggio non riuscito: ${e.message}`));
   }
   function fit() {
     const b = bboxAll(doc.items), W = cv.clientWidth, H = cv.clientHeight, w = b[2] - b[0] + 8, h = b[3] - b[1] + 8;
