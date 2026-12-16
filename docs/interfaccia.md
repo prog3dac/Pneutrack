@@ -31,7 +31,7 @@ La finestra ha due modalità, scelte con l'interruttore al centro della barra in
   simulazione va più piano ma la pagina resta fluida e i risultati non cambiano. *Adatta* (e l'ingresso in
   Simula) centra lo schema nella parte del foglio non coperta da legenda e zoom.
 
-Nella barra in alto il menu **File** raccoglie Progetti, Nuovo, Salva, Salva copia, Importa ed Esporta;
+Nella barra in alto il menu **File** raccoglie Progetti, Nuovo, Salva, Salva con nome, Importa ed Esporta;
 Esempi e PDF restano a vista. Sotto c'è la **barra dei comandi** con icona e nome, come nell'editor dei
 simboli: Annulla, Ripeti, Taglia, Copia, Incolla, Duplica, Elimina, Seleziona tutto, Dati, Ruota, Specchia,
 Su griglia e gli allineamenti. I pulsanti che non servono sono spenti; in Simula la barra non c'è.
@@ -138,7 +138,8 @@ dei problemi.
   finché si resta in Simula; «Riporta nello schema» li scrive nello schema. I gruppi con manometro
   (FRL, riduttore e filtro riduttore «con manometro») mostrano la pressione a valle (porta 2).
 - **Progetti**: *Salva* (`Ctrl+S`) registra lo schema nell'archivio dei progetti; da quel momento
-  ogni modifica viene salvata in automatico dopo un istante. *Salva copia* crea un nuovo progetto.
+  ogni modifica viene salvata in automatico dopo un istante. Su uno schema nuovo *Salva* chiede prima il
+  nome. *Salva con nome…* (`Ctrl+Maiusc+S`) crea un nuovo progetto con il nome scelto e continua su quello.
   La finestra *Progetti* elenca i progetti (più recenti in alto), con ricerca, apertura,
   rinomina, duplicazione, eliminazione con conferma, nuovo progetto e importazione di un file.
   Alla riapertura della pagina torna l'ultimo progetto aperto; uno schema non ancora salvato

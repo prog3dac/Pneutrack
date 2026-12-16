@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.65.0**.
+Aggiornato alla versione **0.66.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -169,6 +169,13 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    in [calcoli.md](calcoli.md), §3a.
 
 ### Dove si salvano i progetti: cartella di lavoro e file .pneutrack
+
+**Salva e Salva con nome.** *Salva* (`Ctrl+S`) su uno schema nuovo chiede prima il nome, proponendo quello
+dello schema; su un progetto già salvato salva e basta (poi le modifiche si salvano da sole). *Salva con
+nome…* (`Ctrl+Maiusc+S`) crea un nuovo progetto con il nome scelto: da lì si lavora su quello, e il
+progetto di prima resta com'era all'ultimo salvataggio. Il nome del progetto aperto non si può riusare
+(basta *Salva*); il nome di un altro progetto sì, ma non lo sostituisce: se ne crea un secondo e la finestra
+lo dice.
 
 I file di Pneutrack hanno l'estensione **`.pneutrack`** (il contenuto è JSON). *Esporta file .pneutrack* scarica lo
 schema aperto; *Importa file…* apre i `.pneutrack` e anche i file delle versioni precedenti (`.pneu.json`,

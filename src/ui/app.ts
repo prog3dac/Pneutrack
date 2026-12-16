@@ -53,6 +53,7 @@ import {
   type DirEntry,
 } from "./workspace";
 import { announceLibrary, keepLibrariesInSync, LibrarySync } from "./libraries";
+import { saveAsStatus } from "./saveAs";
 import { FIELD_HELP, optionHelp, paramHelp } from "./help";
 import { drawnBox, geometry, placedBox, rotate, thumbnail, type Dir, type SymbolState } from "./symbols";
 import { openValveDialog } from "./valveDialog";
@@ -5567,13 +5568,14 @@ document.addEventListener("keydown", (e) => {
   const typing = target(e).closest("input, select, textarea");
   const mod = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
-  if (mod && key === "s") { e.preventDefault(); saveProject({ asNew: e.shiftKey }); return; }
+  if (mod && key === "s") { e.preventDefault(); if (e.shiftKey) openSaveAs(); else saveCommand(); return; }
   if (key === "x" && !mod && !typing && drag?.mode === "wire") { e.preventDefault(); toggleSideKey(); return; }
   if (e.key === "Escape" && !$("#projects-dialog").hidden) { closeProjects(); return; }
   if (e.key === "Escape" && !$("#news-dialog").hidden) { closeNews(); return; }
   if (e.key === "Escape" && !$("#manual-dialog").hidden) { closeManual(); return; }
   if (e.key === "Escape" && !$("#bom-dialog").hidden) { closeBom(); return; }
   if (e.key === "Escape" && !$("#export-dialog").hidden) { closeExportScope(null); return; }
+  if (e.key === "Escape" && !$("#saveas-dialog").hidden) { closeSaveAs(); return; }
   if (e.key === "Escape" && sheetMenuFor >= 0) { closeSheetMenu(); return; }
   if (e.key === "Escape" && ctxMenu) { closeCtxMenu(); return; }
   if (!typing && (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) && $("#export-dialog").hidden && !propsDlg) {
@@ -5767,14 +5769,19 @@ function renderSaveState() {
   box.title = store?.warning ? `Attenzione: ${store.warning}` : store ? `Archivio: ${store.label}` : "";
 }
 
-async function saveProject({ asNew = false, silent = false } = {}) {
+/**
+ * Salva il progetto. `asNew`: nuovo progetto (Salva con nome), con il nome `name` se c'è; il progetto aperto
+ * diventa quello nuovo e quello di prima resta com'era all'ultimo salvataggio.
+ */
+async function saveProject({ asNew = false, silent = false, name = "" } = {}) {
   clearTimeout(autosaveTimer);
   if (!store) return;
   if (saving) { await saving; if (!asNew && !isDirty()) return; }
   const now = new Date().toISOString();
   if (!project || asNew) {
     project = { id: newProjectId(), createdAt: now };
-    if (asNew && doc.name) setProjectName(doc.name.endsWith(" (copia)") ? doc.name : `${doc.name} (copia)`);
+    if (name) setProjectName(name);
+    else if (asNew && doc.name) setProjectName(doc.name.endsWith(" (copia)") ? doc.name : `${doc.name} (copia)`);
   }
   const current = project;
   const snap = fileJson();
@@ -5788,7 +5795,7 @@ async function saveProject({ asNew = false, silent = false } = {}) {
     saveState = "saved";
     remember(SESSION_KEY, current.id);
     remember(STORAGE_KEY, null);
-    if (!silent && asNew) toast("Progetto salvato come copia");
+    if (!silent && asNew) toast(`Salvato come «${record.name}»`);
   }).catch((err: Error) => {
     saveState = "error";
     saveError = err.message || "errore";
@@ -6025,6 +6032,57 @@ async function openFile(file: File) {
   }
 }
 
+// --- Salva con nome ------------------------------------------------------------------------
+
+let saveAsNames: string[] = []; // nomi dei progetti salvati, per l'avviso sui doppioni
+
+const saveAsCheck = () => saveAsStatus($<HTMLInputElement>("#saveas-name").value,
+  { hasProject: !!project, openName: doc.name || "", existing: saveAsNames });
+function renderSaveAs() {
+  const { ok, note } = saveAsCheck();
+  $<HTMLButtonElement>("#saveas-ok").disabled = !ok;
+  $("#saveas-note").textContent = note;
+}
+async function openSaveAs() {
+  if (!store) return;
+  const dlg = $("#saveas-dialog");
+  const input = $<HTMLInputElement>("#saveas-name");
+  const base = doc.name && doc.name !== emptyCircuit().name ? doc.name : "";
+  input.value = project && base ? `${base} (copia)` : base;
+  $("#saveas-where").textContent = store.kind === "folder"
+    ? "Si crea un nuovo progetto, nella cartella di lavoro come file Schemi/<nome>.pneutrack. Da qui in poi si lavora su quello; il progetto di prima resta com'era all'ultimo salvataggio."
+    : project ? "Si crea un nuovo progetto con questo nome. Da qui in poi si lavora su quello; il progetto di prima resta com'era all'ultimo salvataggio."
+      : "Lo schema diventa un progetto con questo nome.";
+  saveAsNames = [];
+  dlg.hidden = false;
+  renderSaveAs();
+  input.focus();
+  input.select();
+  try { saveAsNames = (await store.list()).map((p) => p.name); } catch { saveAsNames = []; }
+  renderSaveAs();
+}
+/** Salva: uno schema nuovo (bozza) chiede prima il nome, un progetto si salva e basta. */
+function saveCommand() {
+  if (project) void saveProject();
+  else void openSaveAs();
+}
+function closeSaveAs() { $("#saveas-dialog").hidden = true; }
+async function confirmSaveAs() {
+  if (!saveAsCheck().ok) return;
+  const name = $<HTMLInputElement>("#saveas-name").value.trim();
+  closeSaveAs();
+  if (project && isDirty()) await saveProject(); // il progetto di prima tiene le ultime modifiche
+  stopSim();
+  await saveProject({ asNew: true, name });
+}
+$("#saveas-name").addEventListener("input", renderSaveAs);
+$("#saveas-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); void confirmSaveAs(); } });
+$("#saveas-dialog").addEventListener("click", (e) => {
+  const t = target(e);
+  if (t.closest("#saveas-ok")) void confirmSaveAs();
+  else if (t.closest("[data-sact=close]") || t === e.currentTarget) closeSaveAs();
+});
+
 // --- finestra Progetti -----------------------------------------------------------------
 
 const projectsDialogHidden = () => $("#projects-dialog").hidden;
@@ -6176,7 +6234,7 @@ $("#projects-dialog").addEventListener("click", (e) => {
   if (act === "close") closeProjects();
   if (act === "new") { closeProjects(); newDocument(); }
   if (act === "import") $("#file-input").click();
-  if (act === "save-current") saveProject().then(refreshProjectList);
+  if (act === "save-current") { if (project) saveProject().then(refreshProjectList); else openSaveAs(); }
   if (act === "workspace") void chooseWorkspace();
   if (act === "workspace-off") void leaveWorkspace();
 });
@@ -6365,8 +6423,8 @@ $("#toolbar").addEventListener("click", (e) => {
     case "projects": openProjects(); break;
     case "workspace": void chooseWorkspace(); break;
     case "new": newDocument(); break;
-    case "save": saveProject(); break;
-    case "save-as": saveProject({ asNew: true }); break;
+    case "save": saveCommand(); break;
+    case "save-as": openSaveAs(); break;
     case "export": exportCurrent(); break;
     case "pdf": exportPdf(); break;
     case "export-svg": exportSvg(); break;

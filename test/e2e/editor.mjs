@@ -600,7 +600,10 @@ const projects = () => page.evaluate(async () => {
 });
 const saveText = () => page.textContent("#save-state");
 assert.equal(await saveText(), "Bozza non salvata");
-await menuAct("save");
+await menuAct("save"); // schema nuovo: Salva chiede il nome, proposto quello dello schema
+await page.waitForSelector("#saveas-dialog:not([hidden])");
+assert.equal(await page.inputValue("#saveas-name"), "Comando indiretto cilindro doppio effetto");
+await page.click("#saveas-ok");
 await page.waitForFunction(() => document.querySelector("#save-state").textContent.startsWith("Salvato"));
 const firstId = await page.evaluate(() => window.pneutrack.project.id);
 
@@ -617,15 +620,23 @@ assert.equal(await page.evaluate(() => window.pneutrack.project?.id), firstId, "
 assert.equal(s.doc.layout.C1.rot, 1, "modifica autosalvata");
 assert.equal(s.doc.components.length, 8);
 
-// 11. finestra Progetti: salva copia, rinomina, duplica, elimina, apri
+// 11. Salva con nome, poi finestra Progetti: rinomina, duplica, elimina, apri
 await menuAct("save-as");
+await page.waitForSelector("#saveas-dialog:not([hidden])");
+assert.equal(await page.inputValue("#saveas-name"), "Comando indiretto cilindro doppio effetto (copia)");
+await page.fill("#saveas-name", "Comando indiretto cilindro doppio effetto");
+assert.equal(await page.isDisabled("#saveas-ok"), true, "stesso nome del progetto aperto: Salva spento");
+await page.fill("#saveas-name", "Variante B");
+await page.press("#saveas-name", "Enter");
+await page.waitForFunction(() => document.querySelector("#saveas-dialog").hidden);
 await page.waitForFunction(() => document.querySelector("#save-state").textContent.startsWith("Salvato"));
+assert.equal(await page.evaluate(() => window.pneutrack.doc.name), "Variante B");
 assert.notEqual(await page.evaluate(() => window.pneutrack.project.id), firstId);
 await menuAct("projects");
 await page.waitForSelector("#projects-list li[data-id]");
 let names = await projects();
 assert.deepEqual(names.sort(), ["Comando indiretto cilindro doppio effetto",
-                                "Comando indiretto cilindro doppio effetto (copia)"]);
+                                "Variante B"]);
 if (shots) await page.screenshot({ path: `${shots}/progetti.png` });
 
 const row = (name) => page.locator("#projects-list li[data-id]", { has: page.locator(".project-name", { hasText: new RegExp(`^${name.replace(/[()]/g, "\\$&")}$`) }) });
