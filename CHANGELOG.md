@@ -3,6 +3,13 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.64.0 · 2026-12-16
+
+- **Cartella di lavoro** (Chrome ed Edge su computer, app installata o pagina): *File* → «Scegli cartella di lavoro…» o il pulsante in *Progetti*. Ogni progetto diventa un file `Schemi/<nome>.pneutrack` nella cartella; rinominare rinomina il file, eliminare lo sposta in `Schemi/Eliminati`.
+- Alla scelta della cartella i progetti del browser vengono copiati e verificati; restano anche nel browser. Se all'avvio il browser chiede di nuovo il permesso compare *Riconnetti*; intanto, o se la cartella non risponde, si salva nel browser e lo stato lo dice.
+- **Estensione `.pneutrack`** per i file di Pneutrack: *Esporta* scrive `.pneutrack` e l'app installata apre con doppio clic solo questi (non più tutti i `.json`). *Importa* apre anche i vecchi `.pneu.json` e `.json`.
+- Gli schemi e i progetti salvati prima si aprono uguali. Simboli, blocchi e valvole restano per ora nel browser.
+
 ## 0.63.0 · 2026-12-15
 
 - **Editor dei simboli: Unisci e Dividi.** Si selezionano due o più parti (elementi ISO, forme disegnate, altre unioni) e *Unisci* (`Ctrl+G`, nella barra in alto o in *Proprietà*) ne fa un'unione che si seleziona, sposta, ruota, specchia, copia ed elimina tutta insieme. *Dividi* (`Ctrl+Maiusc+G`) la riporta com'era: gli elementi ISO restano interi e le unioni annidate tornano quelle di prima.

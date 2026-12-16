@@ -4,6 +4,8 @@
  *   cloud   – pagina pubblicata su claude.ai: database dell'artifact, privato per utente
  *   browser – memoria del browser (localStorage), solo su questo dispositivo (GitHub Pages)
  *   memory  – riserva quando il browser non salva nulla: si perde alla chiusura
+ *
+ * La cartella di lavoro (Chrome ed Edge, vedi `workspace.ts`) ha la stessa interfaccia, kind "folder".
  */
 import type { CircuitDoc } from "../model/circuit";
 
@@ -24,8 +26,10 @@ export interface ProjectSummary {
   components: number;
 }
 export interface Store {
-  kind: "cloud" | "browser" | "memory";
+  kind: "cloud" | "browser" | "memory" | "folder";
   label: string;
+  /** avviso da mostrare accanto allo stato del salvataggio (per esempio: cartella non raggiungibile) */
+  warning?: string;
   list(): Promise<ProjectSummary[]>;
   get(id: string): Promise<Project>;
   put(project: Project): Promise<Project>;
@@ -76,7 +80,7 @@ class CloudStore implements Store {
 
 // --- memoria del browser -----------------------------------------------------------
 
-class BrowserStore implements Store {
+export class BrowserStore implements Store {
   kind: Store["kind"] = "browser";
   label = "questo browser (solo su questo dispositivo: esporta i file per averli altrove)";
   protected keys(): string[] {

@@ -21,12 +21,13 @@
         <div class="menu-body menu-list">
           <button data-act="projects" title="Apri, rinomina, duplica o elimina i progetti">Progetti…</button>
           <button data-act="new" title="Nuovo schema">Nuovo</button>
+          <button id="btn-workspace" data-act="workspace" title="Salva i progetti come file .pneutrack in una cartella del computer (Chrome ed Edge)" hidden>Scegli cartella di lavoro…</button>
           <hr>
           <button data-act="save" title="Salva il progetto">Salva <kbd>Ctrl+S</kbd></button>
           <button data-act="save-as" title="Salva una copia">Salva copia <kbd>Ctrl+Maiusc+S</kbd></button>
           <hr>
-          <button data-act="import" title="Apri un file .pneu.json">Importa file…</button>
-          <button data-act="export" title="Scarica lo schema come file .pneu.json">Esporta file .pneu.json</button>
+          <button data-act="import" title="Apri un file .pneutrack (anche i vecchi .pneu.json)">Importa file…</button>
+          <button data-act="export" title="Scarica lo schema come file .pneutrack (si apre con doppio clic nell'app installata)">Esporta file .pneutrack</button>
           <button data-act="pdf" title="Foglio di disegno in PDF vettoriale, con cornice e cartiglio">Esporta PDF</button>
           <button data-act="export-svg" title="Foglio di disegno in SVG vettoriale, da aprire in Inkscape, Illustrator o nel browser">Esporta SVG</button>
           <button data-act="export-dxf" title="Foglio di disegno in DXF (R12, millimetri) per AutoCAD e altri CAD: un layer per cornice, linee, pilotaggi, fili, simboli e testi">Esporta DXF (AutoCAD)</button>
@@ -51,7 +52,7 @@
       <button data-act="pdf" title="Scarica il foglio di disegno in PDF">PDF</button>
       <button id="status" class="status ok" data-act="issues" aria-expanded="false" aria-controls="issues-panel" title="Validazione: fai clic per l'elenco dei problemi">…</button>
     </div>
-    <input type="file" id="file-input" accept=".json,application/json" hidden>
+    <input type="file" id="file-input" accept=".pneutrack,.json,application/json,application/vnd.pneutrack+json" hidden>
   </header>
   <!-- comandi di modifica con icona: si riempie da src/ui/cmdbar.ts -->
   <div id="cmdbar" role="toolbar" aria-label="Comandi di modifica"></div>
@@ -163,6 +164,10 @@
         <button data-dact="close" class="icon" aria-label="Chiudi">✕</button>
       </header>
       <p id="projects-store" class="store-label"></p>
+      <div id="projects-workspace" class="dialog-bar" hidden>
+        <button data-dact="workspace" title="I progetti diventano file .pneutrack in una cartella del computer; quelli del browser vengono copiati">Usa una cartella di lavoro…</button>
+        <button data-dact="workspace-off" title="I progetti tornano nella memoria del browser; i file restano nella cartella" hidden>Usa la memoria del browser</button>
+      </div>
       <div class="dialog-bar">
         <input id="projects-search" type="search" placeholder="Cerca per nome" aria-label="Cerca progetti">
         <button data-dact="save-current">Salva lo schema aperto</button>
@@ -239,6 +244,11 @@
     <span>È pronta una versione nuova di Pneutrack.</span>
     <button id="update-now" class="primary">Aggiorna</button>
     <button id="update-later" class="icon" aria-label="Più tardi" title="Più tardi: si aggiorna alla prossima apertura">✕</button>
+  </div>
+  <div id="workspace-bar" class="update-bar" role="status" hidden>
+    <span>La cartella di lavoro «<b id="workspace-bar-name"></b>» chiede di nuovo il permesso. Intanto si salva nel browser.</span>
+    <button id="workspace-reconnect" class="primary">Riconnetti</button>
+    <button id="workspace-later" class="icon" aria-label="Più tardi" title="Più tardi: si salva nel browser e si copia nella cartella alla riconnessione">✕</button>
   </div>
   <div id="toast" role="status" aria-live="polite"></div>
 </div>

@@ -145,17 +145,21 @@ dei problemi.
   resta come bozza nel browser. Aprendo un esempio, un file, un progetto o uno schema nuovo, una bozza
   con lavoro non salvato non si perde: diventa un progetto («Bozza del …» se non ha un nome) e un messaggio
   lo dice. Un esempio o un file aperto e non modificato non lascia nulla.
-- **File**: *Esporta* scarica lo schema come `.pneu.json` (formato `pneutrack/circuit` con la
+- **File**: *Esporta* scarica lo schema come `.pneutrack` (JSON, formato `pneutrack/circuit` con la
   disposizione grafica in `layout`); *Importa file…* nella finestra Progetti lo ricarica.
 
 ## Dove vengono salvati i progetti
 
 | Dove gira la pagina | Archivio |
 |---|---|
+| Chrome o Edge con una cartella di lavoro scelta | file `Schemi/<nome>.pneutrack` nella cartella (`src/ui/workspace.ts`), con la memoria del browser come riserva |
 | GitHub Pages, `npm run dev` o un altro hosting | memoria del browser (`localStorage`), solo su quel dispositivo e quel browser: usare *Esporta* per le copie o per passare a un altro computer |
 | Pagina pubblicata su claude.ai | database della pagina, sezione privata di ogni utente (`data/users/<id>`) |
 
-Un progetto è `{"id", "name", "createdAt", "updatedAt", "circuit"}`, dove `circuit` è lo schema.
+Un progetto è `{"id", "name", "createdAt", "updatedAt", "circuit"}`, dove `circuit` è lo schema. Nella
+cartella di lavoro il file ha in più `"format": "pneutrack/project", "version": 1`; la cartella ha il file
+`pneutrack-cartella.json` (`pneutrack/workspace`, versione 1). Il riferimento alla cartella è in IndexedDB
+(database `pneutrack`), le date delle copie dal browser in `localStorage` (`pneutrack.workspace.synced.v1`).
 
 ## Punti di connessione
 
@@ -304,6 +308,7 @@ vedere i colori.
 | `src/symbol-editor/` | editor dei simboli grafici (`editor-simboli.html`, solo grafica): modello del disegno in M con le porte, le 178 figure della ISO 1219-1 sezione 8, archivio dei simboli (`library.ts`, anche per la palette *I miei simboli*), interfaccia |
 | `src/ui/app.ts` | stato, disegno, interazioni, annulla/ripeti, progetti, simulazione |
 | `src/ui/storage.ts` | archivio dei progetti (database della pagina, browser, memoria) |
+| `src/ui/workspace.ts` | cartella di lavoro: progetti in file `.pneutrack`, copia dal browser, permesso |
 | `src/ui/pwa.ts` | app installabile: registrazione del service worker, «Installa l'app…», avviso di versione nuova, file aperti dal sistema |
 | `tools/pwa.ts`, `tools/sw.js` | in `npm run build` generano `dist/sw.js`, il service worker che tiene in memoria tutti i file della build per l'uso senza rete; manifest e icone sono in `public/` |
 | `src/examples/` | esempi del menu *Esempi…* (ogni `.json` aggiunto qui compare da solo) |
