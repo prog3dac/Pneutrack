@@ -78,6 +78,12 @@ export function fileBaseName(name: string | undefined): string {
   return (name ?? "").normalize("NFC").replace(/[^\p{L}\p{N}_+\- ]+/gu, " ").trim().replace(/\s+/g, "_") || "schema";
 }
 
+/** Estensione dei file di Pneutrack (contenuto JSON). Si leggono anche i vecchi `.pneu.json` e i `.json`. */
+export const FILE_EXT = ".pneutrack";
+export const FILE_MIME = "application/vnd.pneutrack+json";
+/** Nome del file senza estensione: «Pressa.pneutrack», «Pressa.pneu.json», «Pressa.json» → «Pressa». */
+export const stripFileExt = (name: string): string => name.replace(/\.pneu(track|\.json)$|\.json$/i, "");
+
 export class CircuitError extends Error {
   override name = "CircuitError";
 }

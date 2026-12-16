@@ -1,6 +1,6 @@
 {
   "name": "pneutrack",
-  "version": "0.63.0",
+  "version": "0.64.0",
   "description": "Schemi e simulazione pneumatica",
   "type": "module",
   "private": true,
@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "e2e": "node test/e2e/editor.mjs",
     "e2e:pwa": "node test/e2e/pwa.mjs",
+    "e2e:cartella": "node test/e2e/workspace.mjs",
     "demo": "tsx src/demo/run.ts",
     "manuale": "tsx tools/manuale.ts",
     "e2e:simboli": "node test/e2e/symbol-editor.mjs",

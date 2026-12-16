@@ -1,6 +1,6 @@
 /**
  * App installabile (PWA): service worker per l'uso senza rete, pulsante «Installa l'app»,
- * avviso quando è pronta una versione nuova e apertura dei file .pneu.json dal sistema
+ * avviso quando è pronta una versione nuova e apertura dei file .pneutrack dal sistema
  * (doppio clic o «Apri con» sull'app installata, dove il browser lo consente).
  */
 

@@ -440,7 +440,7 @@ assert.ok((await labelTexts()).some((t) => t.startsWith("V1")));
 
 // 9. esportazione: scarica un file che il modello sa rileggere
 const [download] = await Promise.all([page.waitForEvent("download"), menuAct("export")]);
-assert.match(download.suggestedFilename(), /\.pneu\.json$/);
+assert.match(download.suggestedFilename(), /\.pneutrack$/);
 const saved = JSON.parse(await (await download.createReadStream()).toArray().then((c) => Buffer.concat(c).toString()));
 assert.equal(saved.format, "pneutrack/circuit");
 assert.equal(saved.components.length, 8);

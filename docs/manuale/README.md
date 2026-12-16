@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.63.0**.
+Aggiornato alla versione **0.64.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -167,6 +167,37 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    cursore. Quelli con un dato mostrano i loro Nl/min accanto alla sigla e nelle *Misure* sotto *Scarichi
    in atmosfera*. Le perdite interne dei componenti (guarnizioni, valvole) non sono simulate. Il modello è
    in [calcoli.md](calcoli.md), §3a.
+
+### Dove si salvano i progetti: cartella di lavoro e file .pneutrack
+
+I file di Pneutrack hanno l'estensione **`.pneutrack`** (il contenuto è JSON). *Esporta file .pneutrack* scarica lo
+schema aperto; *Importa file…* apre i `.pneutrack` e anche i file delle versioni precedenti (`.pneu.json`,
+`.json`). Con l'app installata da Chrome o Edge un doppio clic su un `.pneutrack` lo apre in Pneutrack.
+
+Senza altro, i progetti restano nella memoria del browser, solo su quel computer e quel browser. Con
+**Chrome o Edge su computer** (app installata o pagina) si può scegliere una **cartella di lavoro**:
+*File* → «Scegli cartella di lavoro…», oppure il pulsante nella finestra *Progetti*.
+
+- Ogni progetto diventa un file `Schemi/<nome>.pneutrack` nella cartella; accanto c'è `pneutrack-cartella.json`
+  (formato e versione della cartella). Rinominare un progetto rinomina il file; due progetti con lo stesso
+  nome diventano `Nome.pneutrack` e `Nome-2.pneutrack`. Si possono salvare copie della cartella o metterla su un disco
+  condiviso.
+- **Eliminare** un progetto lo sposta in `Schemi/Eliminati`: il file non si cancella.
+- Alla scelta della cartella i progetti del browser vengono **copiati** (ogni copia si rilegge per
+  verificarla) e restano anche nel browser. Un progetto già copiato ed eliminato nella cartella non torna;
+  uno più recente nella cartella non si sovrascrive.
+- Uno schema esportato (`.pneutrack`, `.pneu.json`) messo a mano in `Schemi` compare tra i progetti; al primo
+  salvataggio diventa un file `.pneutrack` di progetto.
+- All'avvio il browser può chiedere di nuovo il permesso sulla cartella: compare una barra con
+  *Riconnetti*. Scegliendo «Consenti sempre» non lo chiede più. Finché non si riconnette, e se la cartella
+  non risponde (disco scollegato), si salva nel browser e lo stato in alto dice «Salvato solo nel
+  browser»; il progetto torna nella cartella al primo salvataggio riuscito o alla riconnessione.
+- *Usa la memoria del browser* (finestra *Progetti*) smette di usare la cartella: i file restano lì.
+- Una cartella creata da una versione più nuova di Pneutrack si apre in sola lettura.
+- Due finestre aperte sullo stesso progetto: vale l'ultimo salvataggio, come prima.
+
+Safari, Firefox e iPad non permettono di scegliere una cartella: lì si usano la memoria del browser ed
+*Esporta*. L'archivio dei simboli, i blocchi e le valvole salvate restano per ora nella memoria del browser.
 
 ### Editor dei simboli grafici
 

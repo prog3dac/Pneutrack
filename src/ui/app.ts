@@ -3,7 +3,7 @@
 import {
   blockOf, extractFragment, insertFragment, mergeBlock, parseFragment, pruneBlocks, splitBlock, type Fragment,
 } from "../model/blocks";
-import { emptyCircuit, fileBaseName, type CircuitDoc, type ConnectionData } from "../model/circuit";
+import { emptyCircuit, FILE_EXT, FILE_MIME, fileBaseName, stripFileExt, type CircuitDoc, type ConnectionData } from "../model/circuit";
 import {
   defaultPageName, duplicatePage, joinPages, mergedCircuit, newPageId, pageOfComponent, REFERENCE_TYPES,
   referenceTargets, referenceText, splitPages, type Page, type ReferenceTarget,
@@ -47,7 +47,11 @@ import {
   sheetScale, sheetSizeMm, smallestFormat, textFactor, TITLE_BLOCK, unitsPerMm,
   type Orientation, type Rect, type SheetData, type SheetFormat,
 } from "../model/sheet";
-import { exportFile, newProjectId, openStore, type ProjectSummary, type Store } from "./storage";
+import { BrowserStore, exportFile, newProjectId, openStore, type ProjectSummary, type Store } from "./storage";
+import {
+  connectWorkspace, forgetWorkspace, pickWorkspace, savedWorkspace, workspacePermission, workspaceSupported,
+  type DirEntry,
+} from "./workspace";
 import { FIELD_HELP, optionHelp, paramHelp } from "./help";
 import { drawnBox, geometry, placedBox, rotate, thumbnail, type Dir, type SymbolState } from "./symbols";
 import { openValveDialog } from "./valveDialog";
@@ -5714,7 +5718,7 @@ let saving: Promise<void> | null = null; // un solo salvataggio alla volta
 let draftBase: string | null = null;
 
 const isDirty = () => fileJson() !== savedSnapshot;
-const fileName = () => `${fileBaseName(doc.name)}.pneu.json`;
+const fileName = () => `${fileBaseName(doc.name)}${FILE_EXT}`;
 const fmtTime = (iso: string) => {
   const d = new Date(iso);
   const today = new Date().toDateString() === d.toDateString();
@@ -5749,12 +5753,14 @@ function renderSaveState() {
     text = `Non salvato: ${saveError}`; cls = "error";
   } else if (isDirty()) {
     text = "Modifiche da salvare"; cls = "draft";
+  } else if (store?.warning) {
+    text = "Salvato solo nel browser"; cls = "error";
   } else {
     text = lastSavedAt ? `Salvato ${fmtTime(lastSavedAt)}` : "Salvato"; cls = "saved";
   }
   box.textContent = text;
   box.className = `save-state ${cls}`;
-  box.title = store ? `Archivio: ${store.label}` : "";
+  box.title = store?.warning ? `Attenzione: ${store.warning}` : store ? `Archivio: ${store.label}` : "";
 }
 
 async function saveProject({ asNew = false, silent = false } = {}) {
@@ -5870,7 +5876,7 @@ function withPrintView<T>(take: (viewport: SVGGElement, sheet: SheetData & { ori
   }
 }
 
-const exportBase = () => fileName().replace(/\.pneu\.json$/, "");
+const exportBase = () => stripFileExt(fileName());
 /** un foglio da esportare: con il foglio di disegno scelto, o con qualcosa disegnato sopra */
 const printable = (i: number) => { const d = pages[i]!.doc; return !!d.sheet || !!d.components.length || !!d.annotations?.length; };
 /** suffisso del file di un foglio: «-F2-Comando» */
@@ -5975,7 +5981,7 @@ async function exportPdf() {
   try {
     toast("Preparo il PDF…");
     const blob = await svgsToPdf(sheets, doc.name || "Schema");
-    const name = fileName().replace(/\.pneu\.json$/, "") + ".pdf";
+    const name = stripFileExt(fileName()) + ".pdf";
     const r = await exportFile(name, blob);
     if (r === "saved") toast(`Esportato ${name} (${list.length > 1 ? `${list.length} fogli` : sheets[0]!.format})`);
   } catch (err) {
@@ -5985,7 +5991,7 @@ async function exportPdf() {
 
 async function exportCurrent() {
   try {
-    const r = await exportFile(fileName(), JSON.stringify(fileDoc(), null, 2) + "\n");
+    const r = await exportFile(fileName(), new Blob([JSON.stringify(fileDoc(), null, 2) + "\n"], { type: FILE_MIME }));
     if (r === "saved") toast(`Esportato ${fileName()}`);
   } catch (err) {
     toast(`Esportazione non riuscita: ${(err as Error).message}`);
@@ -5999,14 +6005,14 @@ $<HTMLInputElement>("#file-input").addEventListener("change", async (e) => {
   if (file) await openFile(file);
 });
 
-/** Apre un file .pneu.json (progetto o schema): da «Importa file…» o dal sistema con l'app installata. */
+/** Apre un file .pneutrack (o i vecchi .pneu.json e .json: progetto o schema): da «Importa file…» o dal sistema con l'app installata. */
 async function openFile(file: File) {
   try {
     const data = JSON.parse(await file.text());
     const circuit = data.circuit && data.circuit.components ? data.circuit : data; // progetto o schema
     if (circuit.format && circuit.format !== "pneutrack/circuit") throw new Error("formato non riconosciuto");
     if (!Array.isArray(circuit.components)) throw new Error("il file non contiene uno schema");
-    if (!circuit.name) circuit.name = file.name.replace(/\.pneu\.json$|\.json$/i, "");
+    if (!circuit.name) circuit.name = stripFileExt(file.name);
     await newDocument(circuit, `Importato ${file.name}`);
     await saveProject({ silent: true });
     closeProjects();
@@ -6023,7 +6029,7 @@ let pendingDelete: string | null = null;
 
 function openProjects() {
   $("#projects-dialog").hidden = false;
-  $("#projects-store").textContent = store ? `Archivio: ${store.label}` : "";
+  renderWorkspaceUi();
   $<HTMLInputElement>("#projects-search").value = "";
   $("#projects-list").replaceChildren();
   refreshProjectList();
@@ -6167,7 +6173,97 @@ $("#projects-dialog").addEventListener("click", (e) => {
   if (act === "new") { closeProjects(); newDocument(); }
   if (act === "import") $("#file-input").click();
   if (act === "save-current") saveProject().then(refreshProjectList);
+  if (act === "workspace") void chooseWorkspace();
+  if (act === "workspace-off") void leaveWorkspace();
 });
+
+// --- cartella di lavoro (Chrome ed Edge) -------------------------------------------------
+
+/** cartella scelta in passato che aspetta di nuovo il permesso (all'avvio il browser può chiederlo) */
+let pendingWorkspace: DirEntry | null = null;
+
+function renderWorkspaceUi() {
+  const ok = workspaceSupported() && store?.kind !== "cloud";
+  const inFolder = store?.kind === "folder";
+  const menu = document.querySelector<HTMLElement>("#btn-workspace");
+  if (menu) {
+    menu.hidden = !ok;
+    menu.textContent = inFolder ? "Cambia cartella di lavoro…" : "Scegli cartella di lavoro…";
+  }
+  const bar = document.querySelector<HTMLElement>("#projects-workspace");
+  if (bar) {
+    bar.hidden = !ok;
+    bar.querySelector<HTMLElement>("[data-dact=workspace]")!.textContent = inFolder ? "Cambia cartella…" : "Usa una cartella di lavoro…";
+    bar.querySelector<HTMLElement>("[data-dact=workspace-off]")!.hidden = !inFolder;
+  }
+  const reconnect = document.querySelector<HTMLElement>("#workspace-bar");
+  if (reconnect) {
+    reconnect.hidden = !pendingWorkspace;
+    if (pendingWorkspace) $("#workspace-bar-name").textContent = pendingWorkspace.name;
+  }
+  $("#projects-store").textContent = store ? `Archivio: ${store.label}` : "";
+}
+
+/** Passa alla cartella: copia i progetti del browser (le copie restano anche lì) e lo dice. */
+async function useWorkspace(h: DirEntry, quiet = false) {
+  const browser = store?.kind === "folder" ? (store as unknown as { browser: Store }).browser
+    : store instanceof BrowserStore ? store : new BrowserStore();
+  const { store: ws, result } = await connectWorkspace(h, browser, APP_VERSION);
+  store = ws;
+  pendingWorkspace = null;
+  document.body.dataset.store = store.kind;
+  renderWorkspaceUi();
+  renderStatus();
+  if (!projectsDialogHidden()) refreshProjectList();
+  const fail = result.failed.length ? ` Non copiati: ${result.failed.join(", ")}.` : "";
+  if (ws.folder.readOnly) toast(`Cartella «${h.name}» in sola lettura: è stata creata da una versione più nuova di Pneutrack`);
+  else if (result.copied) toast(`Cartella di lavoro «${h.name}»: copiati ${result.copied} progetti dal browser (restano anche nel browser).${fail}`);
+  else if (!quiet || fail) toast(`Cartella di lavoro «${h.name}».${fail}`);
+}
+
+async function chooseWorkspace() {
+  if (!workspaceSupported()) return toast("La cartella di lavoro si usa con Chrome o Edge su computer");
+  try {
+    if (project && isDirty()) await saveProject();
+    const h = await pickWorkspace();
+    if (!h) return;
+    if ((await workspacePermission(h, true)) !== "granted") return toast("Senza permesso di scrittura la cartella non si può usare");
+    await useWorkspace(h);
+  } catch (err) {
+    toast(`Cartella non disponibile: ${(err as Error).message}`);
+  }
+}
+
+async function reconnectWorkspace() {
+  const h = pendingWorkspace;
+  if (!h) return;
+  try {
+    if ((await workspacePermission(h, true)) !== "granted") return toast("Permesso non concesso: per ora si salva nel browser");
+    if (project && isDirty()) await saveProject();
+    await useWorkspace(h, true);
+    if (!project) await reopenLastProject();
+  } catch (err) {
+    toast(`Cartella non disponibile: ${(err as Error).message}`);
+  }
+}
+
+/** Torna alla memoria del browser. I file restano nella cartella. */
+async function leaveWorkspace() {
+  if (store?.kind !== "folder") return;
+  const name = (store as unknown as { name: string }).name;
+  if (project && isDirty()) await saveProject();
+  await forgetWorkspace().catch(() => {});
+  store = (store as unknown as { browser: Store }).browser;
+  document.body.dataset.store = store.kind;
+  if (project) { savedSnapshot = null; await saveProject({ silent: true }); } // il progetto aperto resta anche nel browser
+  renderWorkspaceUi();
+  renderStatus();
+  refreshProjectList();
+  toast(`Ora i progetti si salvano nel browser. I file restano nella cartella «${name}»: si riaprono con Importa file… o scegliendo di nuovo la cartella`);
+}
+
+$("#workspace-reconnect").addEventListener("click", () => void reconnectWorkspace());
+$("#workspace-later").addEventListener("click", () => { $("#workspace-bar").hidden = true; });
 
 $("#sim-bar").addEventListener("click", (e) => {
   const mode = target(e).closest<HTMLElement>("button")?.dataset.dmode;
@@ -6257,6 +6353,7 @@ $("#toolbar").addEventListener("click", (e) => {
     case "import": $("#file-input").click(); break;
     case "issues": { const open = $("#issues-panel").hidden; closePopups(); showIssues(open); break; }
     case "projects": openProjects(); break;
+    case "workspace": void chooseWorkspace(); break;
     case "new": newDocument(); break;
     case "save": saveProject(); break;
     case "save-as": saveProject({ asNew: true }); break;
@@ -6362,7 +6459,7 @@ function openBom() {
   $("#bom-dialog").hidden = false;
 }
 function closeBom() { $("#bom-dialog").hidden = true; }
-const bomBase = () => fileName().replace(/\.pneu\.json$/, "") + "-distinta";
+const bomBase = () => stripFileExt(fileName()) + "-distinta";
 async function downloadBom(kind: "csv" | "pdf") {
   const rows = billOfMaterials(mergedCircuit(pages));
   const sheetOf = bomSheetOf();
@@ -6459,10 +6556,28 @@ async function init() {
   if (allComponents().length) fitView();
 
   store = await openStore();
+  if (store.kind === "browser" && workspaceSupported()) {
+    const h = await savedWorkspace();
+    if (h) {
+      try {
+        if ((await workspacePermission(h)) === "granted") await useWorkspace(h, true);
+        else pendingWorkspace = h; // il browser vuole un clic: barra «Riconnetti»
+      } catch { pendingWorkspace = h; }
+    }
+  }
   document.body.dataset.store = store.kind;
+  renderWorkspaceUi();
+  if (!restored?.components) await reopenLastProject();
+  renderStatus();
+  document.body.dataset.ready = "1";
+}
+
+/** Riapre l'ultimo progetto aperto (all'avvio o dopo aver riconnesso la cartella). */
+async function reopenLastProject() {
+  if (!store) return;
   let lastId: string | null = null;
   try { lastId = localStorage.getItem(SESSION_KEY); } catch { lastId = null; }
-  if (lastId && !restored?.components) {
+  if (lastId) {
     try {
       const p = await store.get(lastId);
       setPages(p.circuit);
@@ -6473,10 +6588,11 @@ async function init() {
       history.past = []; history.future = [];
       changed();
       fitView();
-    } catch { remember(SESSION_KEY, null); }
+      renderStatus();
+    } catch {
+      if (!pendingWorkspace) remember(SESSION_KEY, null); // con la cartella da riconnettere il progetto può essere lì
+    }
   }
-  renderStatus();
-  document.body.dataset.ready = "1";
 }
 
 declare global {
@@ -6486,7 +6602,7 @@ window.pneutrack = {
   get doc() { return doc; }, get pages() { return pages; }, get active() { return active; },
   get file() { return fileDoc(); }, goToPage: (i: number) => goToPage(i), addPage: () => addPage(),
   get analysis() { return analysis; }, get project() { return project; }, get selection() { return selection; },
-  get store() { return store?.kind; }, get sim() { return sim?.s ?? null; },
+  get store() { return store?.kind; }, get storeWarning() { return store?.warning ?? ""; }, get sim() { return sim?.s ?? null; },
   isDirty, loadDoc, addComponent, connect: (a: string, b: string) => connect(a, b), saveProject,
   startSim, stopSim, pressCommand, releaseHeld,
 };

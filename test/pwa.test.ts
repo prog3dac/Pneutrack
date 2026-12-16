@@ -15,6 +15,10 @@ describe("app installabile", () => {
     for (const i of manifest.icons) expect(existsSync(new URL(`../public/${i.src}`, import.meta.url))).toBe(true);
   });
 
+  it("l'app installata apre con doppio clic solo i file .pneutrack, non tutti i JSON", () => {
+    expect(manifest.file_handlers).toEqual([{ action: "./", accept: { "application/vnd.pneutrack+json": [".pneutrack"] } }]);
+  });
+
   it("il service worker tiene in memoria tutti i file della build, tranne sé stesso e le mappe", () => {
     expect(precacheList(["index.html", "assets/a-1.js", "assets/a-1.js.map", "sw.js", "icons/icon-192.png"]))
       .toEqual(["./", "assets/a-1.js", "icons/icon-192.png", "index.html"]);

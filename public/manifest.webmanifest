@@ -17,7 +17,7 @@
     { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "file_handlers": [
-    { "action": "./", "accept": { "application/json": [".json"] } }
+    { "action": "./", "accept": { "application/vnd.pneutrack+json": [".pneutrack"] } }
   ],
   "launch_handler": { "client_mode": "focus-existing" },
   "shortcuts": [

@@ -644,6 +644,7 @@ button.icon { border: 0; font-size: 16px; padding: 4px 8px; }
   box-shadow: 0 8px 28px rgba(0, 0, 0, .16); padding: 8px 8px 8px 14px; font-size: 13px;
 }
 .update-bar[hidden] { display: none; }
+#workspace-bar { bottom: 64px; max-width: min(560px, calc(100vw - 32px)); }
 
 /* configuratore delle valvole */
 .symbol .dominant-label { font-size: 9px; fill: var(--accent); stroke: none; font-weight: 700; }

@@ -35,7 +35,9 @@ apertura.
 - **Safari su Mac**: menu *File* → *Aggiungi al Dock*.
 - **Safari su iPad**: *Condividi* → *Aggiungi alla schermata Home*.
 
-I progetti restano salvati nel browser con cui si è installata l'app. Quando esce una versione
+I progetti restano salvati nel browser con cui si è installata l'app. Con Chrome o Edge si può
+scegliere una **cartella di lavoro** (*File* → *Scegli cartella di lavoro…*): ogni progetto diventa un
+file `.pneutrack` nella cartella, e un doppio clic su un `.pneutrack` lo apre nell'app installata. Quando esce una versione
 nuova l'app lo segnala con il pulsante *Aggiorna*.
 
 ## Sviluppo
