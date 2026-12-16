@@ -1,6 +1,6 @@
 // Librerie (simboli, blocchi, valvole) nella cartella di lavoro: allineamento senza perdite.
 import { describe, expect, it } from "vitest";
-import { LIBRARIES, LibrarySync, mergeLibrary, type KV } from "../src/ui/libraries";
+import { LibrarySync, mergeLibrary, type KV } from "../src/ui/libraries";
 import { MemDir, MemFile } from "./helpers/memfs";
 
 const SYM = "pneutrack.symbols.v1", BLK = "pneutrack.blocks.v1";
@@ -35,7 +35,7 @@ describe("allineamento con la cartella", () => {
     const root = new MemDir("L"), kv = new Mem();
     kv.setItem(SYM, JSON.stringify([it_("Valvola")]));
     await new LibrarySync(root, "w1", kv).sync();
-    expect(root.files("Librerie")).toEqual(LIBRARIES.map((l) => l.file).sort());
+    expect(root.files("Librerie")).toEqual(["simboli.json"]); // le librerie vuote non creano file
     const sym = JSON.parse((root.dir("Librerie").items.get("simboli.json") as MemFile).text);
     expect(sym).toMatchObject({ format: "pneutrack/symbols", version: 1, symbols: [it_("Valvola")] });
   });
@@ -60,6 +60,41 @@ describe("allineamento con la cartella", () => {
     kv.setItem(SYM, JSON.stringify([it_("A", 5), it_("C")])); // senza cartella: B tolto, A cambiato, C nuovo
     await new LibrarySync(root, "w1", kv).sync(); // nuovo avvio
     expect(fileList(root, "simboli.json", "symbols")).toEqual([it_("A", 5), it_("C")]);
+  });
+
+  it("un file cancellato a mano svuota la libreria e non si ricrea", async () => {
+    const root = new MemDir("L"), kv = new Mem();
+    kv.setItem(SYM, JSON.stringify([it_("A"), it_("B")]));
+    const s = new LibrarySync(root, "w1", kv);
+    await s.sync();
+    await root.dir("Librerie").removeEntry("simboli.json");
+    expect(await s.sync()).toEqual([SYM]);
+    expect(kv.list(SYM)).toEqual([]);
+    await s.sync();
+    expect(root.files("Librerie")).toEqual([]);
+    // un simbolo nuovo dopo la cancellazione ricrea il file con quello solo
+    kv.setItem(SYM, JSON.stringify([it_("C")]));
+    await s.sync();
+    expect(fileList(root, "simboli.json", "symbols")).toEqual([it_("C")]);
+  });
+
+  it("la cartella Librerie cancellata a mano non torna se non c'è niente da scrivere", async () => {
+    const root = new MemDir("L"), kv = new Mem();
+    kv.setItem(BLK, JSON.stringify([it_("B")]));
+    const s = new LibrarySync(root, "w1", kv);
+    await s.sync();
+    await root.removeEntry("Librerie");
+    await s.sync();
+    await s.sync();
+    expect(root.items.has("Librerie")).toBe(false);
+    expect(kv.list(BLK)).toEqual([]);
+  });
+
+  it("la prima volta, senza file, copia quello che c'è nel browser", async () => {
+    const root = new MemDir("L"), kv = new Mem();
+    kv.setItem(BLK, JSON.stringify([it_("B")]));
+    await new LibrarySync(root, "nuova", kv).sync();
+    expect(fileList(root, "blocchi.json", "blocks")).toEqual([it_("B")]);
   });
 
   it("un file rovinato o di una versione più nuova non si tocca", async () => {

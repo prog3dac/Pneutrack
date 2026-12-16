@@ -12,6 +12,10 @@
  * «base»). Un elemento cambiato o tolto da una parte sola prende quella modifica; cambiato da tutte e due,
  * vince il browser. Così le modifiche fatte senza cartella (permesso non dato, altro computer sulla stessa
  * cartella) non si perdono e un elemento tolto non ricompare.
+ *
+ * Un file cancellato a mano (dopo il primo allineamento) vuol dire libreria svuotata: gli elementi che
+ * c'erano si tolgono anche dal browser e il file non si ricrea finché la libreria resta vuota. Restano solo
+ * quelli aggiunti nel browser nel frattempo.
  */
 import type { DirEntry } from "./workspace";
 
@@ -103,11 +107,27 @@ export class LibrarySync {
   /** Un giro di allineamento; restituisce le librerie cambiate nel browser. */
   sync(): Promise<string[]> {
     return withLock(async () => {
-      const dir = await this.root.getDirectoryHandle(LIBRARIES_DIR, { create: !this.readOnly });
+      // la cartella Librerie si crea solo se c'è qualcosa da scrivere (cancellata a mano non torna vuota)
+      const dir = await this.root.getDirectoryHandle(LIBRARIES_DIR).catch(() => null) ?? this.lazyDir();
       const out: string[] = [];
       for (const def of LIBRARIES) if (await this.syncOne(dir, def)) out.push(def.key);
       return out;
     });
+  }
+
+  /** Cartella Librerie creata al primo file da scrivere. */
+  private lazyDir(): DirEntry {
+    const root = this.root;
+    let real: Promise<DirEntry> | null = null;
+    const get = () => (real ??= root.getDirectoryHandle(LIBRARIES_DIR, { create: true }));
+    return {
+      kind: "directory", name: LIBRARIES_DIR,
+      getDirectoryHandle: (n, o) => get().then((d) => d.getDirectoryHandle(n, o)),
+      getFileHandle: (n, o) => o?.create || real ? get().then((d) => d.getFileHandle(n, o))
+        : Promise.reject(new DOMException("not found", "NotFoundError")),
+      removeEntry: (n) => get().then((d) => d.removeEntry(n)),
+      values: async function* () { /* vuota */ },
+    };
   }
 
   private async syncOne(dir: DirEntry, def: LibraryDef): Promise<boolean> {
@@ -121,7 +141,7 @@ export class LibrarySync {
     const parse = (t: string) => { try { return libraryItems(JSON.parse(t), def.field); } catch { return null; } };
     const local = parse(localText) ?? [];
     const file = lastModified >= 0 ? await readFile(dir, def.file) : null;
-    const remote = file ? parse(file.text) : [];
+    const remote = file ? parse(file.text) : []; // file assente: libreria vuota (cancellata, se c'era una base)
     if (remote === null) return false; // file rovinato: non si tocca
     if (file) {
       const v = (JSON.parse(file.text) as { version?: number }).version;
@@ -131,7 +151,8 @@ export class LibrarySync {
     const merged = mergeLibrary(local, remote, base);
     const mergedText = JSON.stringify(merged);
 
-    if (!this.readOnly && (!file || JSON.stringify(remote) !== mergedText)) {
+    // senza file e con la libreria vuota non si crea niente: un file cancellato a mano resta cancellato
+    if (!this.readOnly && (file ? JSON.stringify(remote) !== mergedText : merged.length > 0)) {
       await writeFile(dir, def.file, libraryFileText(def, merged));
     }
     this.seen.set(def.key, (await readFile(dir, def.file))?.lastModified ?? lastModified);

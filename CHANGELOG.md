@@ -8,6 +8,8 @@ La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 - **Salva con nome** al posto di *Salva copia* (`Ctrl+Maiusc+S`): una finestra chiede il nome del nuovo progetto, proponendo «… (copia)». Da lì si lavora sul nuovo progetto; quello di prima resta com'era all'ultimo salvataggio. Con la cartella di lavoro il file è `Schemi/<nome>.pneutrack`.
 - **Salvare uno schema nuovo chiede il nome**, proposto da quello dello schema. Un progetto già salvato si salva come prima, anche in automatico.
 - Il nome del progetto aperto non si può riusare (basta *Salva*); quello di un altro progetto sì, con l'avviso che non viene sostituito.
+- **Salvataggi nella cartella di lavoro.** Con la cartella scelta, le esportazioni (PDF, SVG, DXF, `.pneutrack`, distinta) aprono la finestra «Salva» del sistema già in `Esportazioni`; nell'editor dei simboli *Salva JSON*, *Esporta SVG* ed *Esporta archivio…* partono da `Simboli`. Senza cartella si scaricano come prima.
+- **Correzione: i file in `Librerie` cancellati a mano non si ricreano più.** Cancellare `simboli.json`, `blocchi.json` o `valvole.json` (o la cartella `Librerie`) svuota quella libreria anche nell'app; il file torna solo quando si salva un nuovo elemento. Le librerie vuote non creano file.
 
 ## 0.65.0 · 2026-12-16
 

@@ -310,6 +310,7 @@ vedere i colori.
 | `src/ui/app.ts` | stato, disegno, interazioni, annulla/ripeti, progetti, simulazione |
 | `src/ui/storage.ts` | archivio dei progetti (database della pagina, browser, memoria) |
 | `src/ui/workspace.ts` | cartella di lavoro: progetti in file `.pneutrack`, copia dal browser, permesso |
+| `src/ui/savefile.ts` | salvataggio dei file esportati con la finestra del sistema dalla cartella di lavoro (`Esportazioni`, `Simboli`) |
 | `src/ui/libraries.ts` | cartella di lavoro: simboli, blocchi e valvole in `Librerie/`, unione a tre vie con il browser |
 | `src/ui/pwa.ts` | app installabile: registrazione del service worker, «Installa l'app…», avviso di versione nuova, file aperti dal sistema |
 | `tools/pwa.ts`, `tools/sw.js` | in `npm run build` generano `dist/sw.js`, il service worker che tiene in memoria tutti i file della build per l'uso senza rete; manifest e icone sono in `public/` |

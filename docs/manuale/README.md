@@ -210,7 +210,13 @@ Senza altro, i progetti restano nella memoria del browser, solo su quel computer
   piano: un simbolo, blocco o valvola cambiato o tolto da una parte sola (browser o file, per esempio da un
   altro computer sulla stessa cartella) prende quella modifica; cambiato da tutte e due, vince il browser.
   Le modifiche fatte senza cartella si portano nella cartella alla riconnessione. Un file di libreria
-  rovinato o di una versione più nuova non si tocca.
+  rovinato o di una versione più nuova non si tocca. **Cancellare a mano** un file di `Librerie` (o tutta
+  la cartella) svuota quella libreria anche nell'app, e il file non si ricrea finché non si salva un nuovo
+  elemento; le librerie vuote non hanno file. Su Windows il file cancellato resta nel Cestino.
+- **Esportazioni e simboli**: con la cartella scelta, *Esporta* (PDF, SVG, DXF, `.pneutrack`, distinta)
+  apre la finestra «Salva» del sistema nella sottocartella `Esportazioni`, e nell'editor dei simboli
+  *Salva JSON*, *Esporta SVG* ed *Esporta archivio…* nella sottocartella `Simboli`; nome e posto si possono
+  cambiare. Senza cartella i file si scaricano come prima.
 
 Safari, Firefox e iPad non permettono di scegliere una cartella: lì si usano la memoria del browser ed
 *Esporta*.

@@ -8,6 +8,7 @@
  * La cartella di lavoro (Chrome ed Edge, vedi `workspace.ts`) ha la stessa interfaccia, kind "folder".
  */
 import type { CircuitDoc } from "../model/circuit";
+import { download, EXPORTS_DIR, saveToWorkspace } from "./savefile";
 
 const LOCAL_PREFIX = "pneutrack.project.";
 
@@ -150,7 +151,10 @@ export async function openStore(): Promise<Store> {
   return browserAvailable() ? new BrowserStore() : new MemoryStore();
 }
 
-/** Esporta un file: capability "downloads" su claude.ai, altrimenti link di download. */
+/**
+ * Esporta un file: capability "downloads" su claude.ai; con la cartella di lavoro la finestra «Salva con
+ * nome» del sistema parte da `Esportazioni`; altrimenti link di download.
+ */
 export async function exportFile(filename: string, content: string | Blob): Promise<"saved" | "declined"> {
   const blob = typeof content === "string" ? new Blob([content], { type: "application/json" }) : content;
   let downloads: any = null;
@@ -167,12 +171,9 @@ export async function exportFile(filename: string, content: string | Blob): Prom
       throw new Error(e?.message || "salvataggio del file non riuscito");
     }
   }
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  const r = await saveToWorkspace({ name: filename, data: blob, type: blob.type || "application/octet-stream", folder: EXPORTS_DIR })
+    .catch((e: Error) => { throw new Error(e?.message || "salvataggio del file non riuscito"); });
+  if (r) return r;
+  download(filename, blob, blob.type);
   return "saved";
 }
