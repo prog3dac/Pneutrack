@@ -209,6 +209,12 @@ apre fino a quando l'arrivo è morbido e senza ritorni.
 - **Servopilotata** (`solenoid_pilot`): il solenoide comanda solo se la porta 1 (pilotaggio interno) o
   la porta di pilotaggio esterna ha almeno la soglia. Ritorno pneumatico (`air_return`): riporta la valvola
   solo se c'è pressione.
+- **Collegamenti senza verso** nelle caselle (`2-3-4`, linee con il punto di giunzione): un passaggio da ogni
+  porta alla porta comune, l'alimentazione 1 se c'è, altrimenti lo scarico 3 o 5, ognuno con la C e la b della
+  valvola. Così il centro in scarico `2-3-4` dà gli stessi passaggi di `2>3 4>3` e il centro in pressione
+  `1-2-4` quelli di `1>2 1>4`.
+- **Comandi manuali** `pull`, `pushpull`, `rotary`, `grip`: azionati finché si tiene premuto (come `manual`);
+  `pushpull_detent`, `rotary_knob`, `key`, `lever_detent` restano dove li si lascia.
 - **Molla**: riporta sempre la valvola nella casella di riposo quando l'altro lato non è comandato.
 - **Bistabile**: senza comandi resta dov'è; parte nella casella `initial`.
 - **Tre posizioni**: con un solo lato comandato va in quella casella, altrimenti nella centrale.
