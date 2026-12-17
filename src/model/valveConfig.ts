@@ -7,7 +7,7 @@
  * posizione iniziale di una monostabile…) si tolgono, così il componente resta valido.
  */
 import {
-  isBistable, isElectric, isMechanical, isReturn, STANDARD_FUNCTIONS, type Actuation, type ComponentData,
+  isBistable, isElectric, isManual, isMechanical, isReturn, STANDARD_FUNCTIONS, type Actuation, type ComponentData,
 } from "./components";
 import {
   CELLS, formatBox, parseBoxes, positionsOf, sameBox, STANDARD_BOXES, valveBoxes, waysOf, type BoxItem, type Ways,
@@ -24,6 +24,9 @@ export interface ValveConfig {
   aux14: Actuation | "";
   aux12: Actuation | "";
   override: "none" | "push" | "detent";
+  /** protezione dei comandi manuali, per lato */
+  guard14: Guard;
+  guard12: Guard;
   /** bistabili: casella di partenza */
   initial: "14" | "12";
   /** "" se nessun lato è dominante */
@@ -41,6 +44,9 @@ export function defaultBoxes(ways: Ways, positions: number): string[] {
   return Array.from({ length: positions }, (_, i) => formatBox(list[i % list.length]!.items));
 }
 
+export type Guard = "none" | "cover" | "lock";
+const guardOf = (v: string | undefined): Guard => (v === "cover" || v === "lock" ? v : "none");
+
 export function valveConfigOf(c: ComponentData): ValveConfig {
   const opt = (v: string | undefined) => (v && v !== "none" ? (v as Actuation) : "");
   return {
@@ -52,6 +58,8 @@ export function valveConfigOf(c: ComponentData): ValveConfig {
     aux14: opt(c.aux_14),
     aux12: opt(c.aux_12),
     override: c.override === "push" || c.override === "detent" ? c.override : "none",
+    guard14: guardOf(c.guard_14),
+    guard12: guardOf(c.guard_12),
     initial: c.initial === "14" ? "14" : "12",
     dominant: c.dominant === "14" || c.dominant === "12" ? c.dominant : "",
     flow: c.params?.flow ?? "",
@@ -83,6 +91,10 @@ export function applyValveConfig(c: ComponentData, cfg: ValveConfig): ComponentD
     if (aux && !isReturn(act) && !(isMechanical(aux) && isMechanical(act))) out[`aux_${side}`] = aux;
     else delete out[`aux_${side}`];
     if (!isMechanical(act) && !isMechanical(out[`aux_${side}`] as Actuation | undefined)) delete out[`cam_${side}`];
+    // protezione (con o senza blocco): solo sui comandi manuali; non cambia la simulazione
+    const guard = side === "14" ? cfg.guard14 : cfg.guard12;
+    if (guard !== "none" && isManual(act)) out[`guard_${side}`] = guard;
+    else delete out[`guard_${side}`];
   }
   out.override = isElectric(cfg.act14) || isElectric(cfg.act12) ? cfg.override : "none";
   if (isBistable(out) && cfg.initial === "14") out.initial = "14"; else delete out.initial;
@@ -97,7 +109,7 @@ export function applyValveConfig(c: ComponentData, cfg: ValveConfig): ComponentD
 
 /** Campi della valvola da ricordare nella libreria «Le mie valvole» (senza sigla, finecorsa e codice). */
 export function valveTemplate(c: ComponentData): Partial<ComponentData> {
-  const keep = ["label", "function", "boxes", "actuation_14", "actuation_12", "aux_14", "aux_12", "override",
+  const keep = ["label", "function", "boxes", "actuation_14", "actuation_12", "aux_14", "aux_12", "guard_14", "guard_12", "override",
     "initial", "dominant", "params"] as const;
   const out: Partial<ComponentData> = {};
   for (const k of keep) if (c[k] !== undefined) (out as Record<string, unknown>)[k] = structuredClone(c[k]);

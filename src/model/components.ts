@@ -100,6 +100,9 @@ export interface ComponentData {
   /** secondo comando sullo stesso lato, manuale o meccanico (oltre a actuation_14 / actuation_12) */
   aux_14?: string;
   aux_12?: string;
+  /** protezione del comando manuale del lato: "cover" (protezione), "lock" (protezione con blocco) */
+  guard_14?: string;
+  guard_12?: string;
   /** ammortizzo pneumatico regolabile: "none", "both", "cap" (fondello), "rod" (testata) */
   cushioning?: string;
   /** comando manuale ausiliario dei solenoidi: "none", "push" (a impulso), "detent" (con arresto) */

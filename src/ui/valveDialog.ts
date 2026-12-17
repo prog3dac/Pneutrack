@@ -5,12 +5,13 @@
  * configurata a `onApply`, che la scrive (e la rende annullabile).
  */
 import {
-  ACTUATION_LABELS, ACTUATIONS, AUX_ACTUATIONS, buildComponent, isBistable, isElectric, isMechanical, isReturn,
+  ACTUATION_LABELS, ACTUATIONS, AUX_ACTUATIONS, buildComponent, isBistable, isElectric, isManual, isMechanical, isReturn,
   OVERRIDE_CHOICES, ParameterError, type Actuation, type ComponentData,
 } from "../model/components";
 import { applyValveConfig, defaultBoxes, valveConfigOf, type ValveConfig } from "../model/valveConfig";
 import { boxPaths, boxPosition, CELLS, formatBox, parseBox, sameBox, WAYS, WAY_PORTS, type Ways } from "../model/valveBody";
 import { geometry } from "./symbols";
+import { VALVE_ART, valveArtSvg } from "./valveArt";
 
 export interface ValveDialogOptions {
   title: string;
@@ -105,6 +106,18 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
     auxRow.title = isReturn(act) ? "Il lato con il ritorno non ha un secondo comando"
       : "Comando manuale o meccanico in più sullo stesso lato, disegnato sopra il primo";
     fs.append(auxRow);
+    const guard = select(`vc-guard-${side}`, [["none", "Nessuna"], ["cover", "Protezione"], ["lock", "Protezione con blocco"]],
+      side === "14" ? cfg.guard14 : cfg.guard12, `Protezione lato ${side}`);
+    guard.disabled = !isManual(act);
+    guard.addEventListener("change", () => {
+      const v = guard.value as ValveConfig["guard14"];
+      if (side === "14") cfg.guard14 = v; else cfg.guard12 = v;
+      update(false);
+    });
+    const guardRow = row("Protezione del comando", guard);
+    guardRow.title = isManual(act) ? "Protezione contro l'azionamento involontario; con blocco si aziona solo dopo averla sbloccata"
+      : "Solo per i comandi manuali";
+    fs.append(guardRow);
   }
 
   // --- centro: descrizione, corpo, posizione iniziale, dominante, portata ---------------------
@@ -126,6 +139,9 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
   const cells = el("div", { class: "vc-cells" });
   const extra = el("div", { class: "vc-extra" });
   const preview = el("div", { class: "vc-preview" });
+  // disegno dell'anteprima: composto con i simboli del file VALVOLE dell'editor, o quello dello schema
+  const look = select("vc-look", [["file", "Simboli del file VALVOLE"], ["schema", "Disegno attuale dello schema"]], "file", "Disegno dell'anteprima");
+  look.addEventListener("change", () => update(false));
   const msgs = el("ul", { class: "vc-msgs" });
   const table = el("table", { class: "vc-table" });
   const flow = el("input", { name: "vc-flow", placeholder: "es. 1000 l/min", inputmode: "decimal" }) as HTMLInputElement;
@@ -135,7 +151,7 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
   const head = el("div", { class: "vc-head" });
   head.append(row("Descrizione", desc), row("Vie", ways), row("Posizioni", positions));
   mid.append(head, el("div", { class: "vc-caption" }, "Caselle, da sinistra (lato 14) a destra (lato 12)"), cells,
-    preview, extra, row("Portata nominale Qn", flow), msgs, table);
+    row("Disegno", look), preview, extra, row("Portata nominale Qn", flow), msgs, table);
 
   function renderCells() {
     cells.replaceChildren();
@@ -203,10 +219,18 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
     if (full || !data) renderExtra(data ?? opts.comp);
     apply.disabled = !result;
     const shown = data ?? opts.comp;
-    const g = geometry(shown);
-    const pad = 16;
-    preview.innerHTML = `<svg class="symbol" viewBox="${-g.w / 2 - pad - 30} ${-g.h / 2 - pad - 10} ${g.w + 2 * pad + 60} ${g.h + 2 * pad + 20}"
-      role="img" aria-label="Anteprima del simbolo">${g.svg}</svg>`;
+    if (look.value === "file") {
+      const a = valveArtSvg(shown);
+      const pad = 1;
+      preview.innerHTML = `<svg class="vc-art" viewBox="${a.x0 - pad} ${a.y0 - pad} ${a.w + 2 * pad} ${a.h + 2 * pad}"
+        role="img" aria-label="Anteprima del simbolo">${a.svg}</svg>`;
+      for (const t of [...VALVE_ART.issues, ...a.notes]) notes.push(["warn", t]);
+    } else {
+      const g = geometry(shown);
+      const pad = 16;
+      preview.innerHTML = `<svg class="symbol" viewBox="${-g.w / 2 - pad - 30} ${-g.h / 2 - pad - 10} ${g.w + 2 * pad + 60} ${g.h + 2 * pad + 20}"
+        role="img" aria-label="Anteprima del simbolo">${g.svg}</svg>`;
+    }
     if (data) {
       const n = cfg.boxes.length;
       const kind = n === 3 ? "a tre posizioni, il centro è la posizione di riposo"
