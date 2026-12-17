@@ -131,3 +131,69 @@ export function sanitizeValve(c: ComponentData, changed?: string): void {
   if (c.initial && !isBistable(c)) delete c.initial;
   if (c.dominant && (isReturn(a14) || isReturn(a12))) delete c.dominant;
 }
+
+/**
+ * Comandi di un lato come li presenta la finestra (alla FluidSIM): ritorno a molla e molla pneumatica come caselle
+ * da spuntare, poi tre menu, manuale, meccanico e pneumatico/elettrico; «Pilotato» rende indiretto il solenoide
+ * (elettropilota), con l'alimentazione esterna se spuntata. Nel componente diventano il comando del lato
+ * (`actuation_14/12`) e il secondo comando (`aux_14/12`).
+ */
+export interface SideChoice {
+  spring: boolean;
+  air: boolean;
+  airExt: boolean;
+  piloted: boolean;
+  pilotExt: boolean;
+  manual: Actuation | "";
+  mech: Actuation | "";
+  /** solenoide, pilotaggio pneumatico e gli altri comandi elettrici */
+  drive: Actuation | "";
+  /** secondo comando manuale (leva e pulsante sullo stesso lato): il menu ne mostra uno solo, l'altro si conserva */
+  manual2?: Actuation;
+}
+
+/** Comandi del menu pneumatico/elettrico (il solenoide pilotato si ottiene con «Pilotato»). */
+export const DRIVE_ACTUATIONS: Actuation[] = ["solenoid", "pilot", "pilot_differential", "proportional", "piezo", "stepper"];
+export const MANUAL_ACTUATIONS: Actuation[] = ["manual", "pull", "pushpull", "pushpull_detent", "rotary", "rotary_knob", "grip",
+  "key", "lever", "lever_detent", "pedal", "pedal_double"];
+export const MECH_ACTUATIONS: Actuation[] = ["plunger", "plunger_adjustable", "mechanical", "roller_oneway"];
+
+const EMPTY_SIDE: SideChoice = { spring: false, air: false, airExt: false, piloted: false, pilotExt: false, manual: "", mech: "", drive: "" };
+
+export function sideChoiceOf(act: Actuation, aux: Actuation | ""): SideChoice {
+  const s: SideChoice = { ...EMPTY_SIDE };
+  switch (act) {
+    case "spring": s.spring = true; return s;
+    case "air_return": s.air = true; return s;
+    case "air_return_ext": s.air = true; s.airExt = true; return s;
+    case "spring_air_return": s.spring = true; s.air = true; return s;
+    case "solenoid_pilot": s.drive = "solenoid"; s.piloted = true; break;
+    case "solenoid_pilot_ext": s.drive = "solenoid"; s.piloted = true; s.pilotExt = true; break;
+    default:
+      if (DRIVE_ACTUATIONS.includes(act)) s.drive = act;
+      else if (isManual(act)) s.manual = act;
+      else if (isMechanical(act)) s.mech = act;
+  }
+  if (aux && isManual(aux) && s.manual) s.manual2 = aux;
+  else if (aux && isManual(aux)) s.manual = aux;
+  else if (aux && isMechanical(aux) && !s.mech) s.mech = aux;
+  return s;
+}
+
+/**
+ * Comando e secondo comando del lato dalle scelte della finestra, o il motivo per cui non si può. Il ritorno esclude
+ * gli altri comandi; senza ritorno vale il primo tra pneumatico/elettrico, manuale e meccanico, e il successivo
+ * diventa il secondo comando (al massimo due comandi per lato, come nel componente).
+ */
+export function applySideChoice(s: SideChoice): { act: Actuation; aux: Actuation | "" } | { error: string } {
+  if (s.spring || s.air) {
+    if (s.drive || s.manual || s.mech) return { error: "un lato con il ritorno non ha altri comandi" };
+    const act: Actuation = s.spring && s.air ? "spring_air_return" : s.air ? (s.airExt ? "air_return_ext" : "air_return") : "spring";
+    return { act, aux: "" };
+  }
+  const drive: Actuation | "" = s.drive === "solenoid" && s.piloted ? (s.pilotExt ? "solenoid_pilot_ext" : "solenoid_pilot") : s.drive;
+  const cmds = [drive, s.manual, s.mech, s.manual2 ?? ""].filter((a): a is Actuation => !!a);
+  if (!cmds.length) return { error: "manca il comando (o il ritorno)" };
+  if (cmds.length > 2) return { error: "al massimo due comandi per lato" };
+  return { act: cmds[0]!, aux: cmds[1] ?? "" };
+}

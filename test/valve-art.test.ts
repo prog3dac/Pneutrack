@@ -94,3 +94,31 @@ describe("grafica delle valvole dal file VALVOLE", () => {
     expect(r.x0).toBeLessThan(-6); // pulsante 3M + 1M di distacco + protezione con lucchetto 3M
   });
 });
+
+describe("comandi di un lato come nella finestra (ritorni, pilotato, tre menu)", () => {
+  it("ogni comando, da solo o con un secondo comando, fa andata e ritorno", async () => {
+    const { applySideChoice, sideChoiceOf } = await import("../src/model/valveConfig");
+    const { AUX_ACTUATIONS, isMechanical, isReturn } = await import("../src/model/components");
+    for (const a of ACTUATIONS) {
+      const r = applySideChoice(sideChoiceOf(a, ""));
+      expect(r).toEqual({ act: a, aux: "" });
+      if (isReturn(a)) continue;
+      for (const x of AUX_ACTUATIONS) {
+        if (isMechanical(x) && isMechanical(a)) continue;
+        const s = sideChoiceOf(a, x);
+        const back = applySideChoice(s);
+        if (!("error" in back)) expect(new Set([back.act, back.aux])).toEqual(new Set([a, x]));
+      }
+    }
+  });
+
+  it("il ritorno esclude gli altri comandi; al massimo due comandi", async () => {
+    const { applySideChoice, sideChoiceOf } = await import("../src/model/valveConfig");
+    expect(applySideChoice({ ...sideChoiceOf("spring", ""), manual: "manual" })).toHaveProperty("error");
+    expect(applySideChoice({ ...sideChoiceOf("solenoid", ""), manual: "manual", mech: "mechanical" })).toHaveProperty("error");
+    expect(applySideChoice({ ...sideChoiceOf("spring", ""), spring: false })).toHaveProperty("error");
+    expect(applySideChoice({ ...sideChoiceOf("solenoid", ""), piloted: true, pilotExt: true })).toEqual({ act: "solenoid_pilot_ext", aux: "" });
+    expect(applySideChoice({ ...sideChoiceOf("spring", ""), air: true })).toEqual({ act: "spring_air_return", aux: "" });
+    expect(applySideChoice({ ...sideChoiceOf("lever", ""), mech: "mechanical" })).toEqual({ act: "lever", aux: "mechanical" });
+  });
+});

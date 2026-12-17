@@ -1,17 +1,24 @@
 /**
- * Finestra del configuratore delle valvole distributrici: vie, caselle scelte dall'elenco ISO 1219-1, comandi
- * dei due lati (con un secondo comando manuale o meccanico), posizione iniziale, segnale dominante e portata,
- * con l'anteprima del simbolo e i passaggi di ogni posizione. Non tocca lo schema: restituisce la valvola
- * configurata a `onApply`, che la scrive (e la rende annullabile).
+ * Finestra del configuratore delle valvole distributrici, organizzata come quella di FluidSIM:
+ * - a sinistra e a destra i comandi dei lati 14 e 12: ritorno a molla, pilotato (solenoide indiretto), molla
+ *   pneumatica, con l'alimentazione esterna, e tre menu a icone, manuale, meccanico e pneumatico/elettrico;
+ * - al centro la descrizione, il corpo della valvola (quattro menu a icone con le caselle, da sinistra a destra)
+ *   e la posizione iniziale sotto le caselle;
+ * - sotto il segnale dominante, la portata, i messaggi e l'anteprima del simbolo.
+ * Le icone e l'anteprima sono disegnate con i simboli del file VALVOLE dell'editor (valveArt). La finestra non
+ * tocca lo schema: restituisce la valvola configurata a `onApply`, che la scrive (e la rende annullabile).
  */
 import {
-  ACTUATION_LABELS, ACTUATIONS, AUX_ACTUATIONS, buildComponent, isBistable, isElectric, isManual, isMechanical, isReturn,
-  OVERRIDE_CHOICES, ParameterError, type Actuation, type ComponentData,
+  ACTUATION_LABELS, buildComponent, isBistable, isElectric, isManual, isReturn, OVERRIDE_CHOICES, ParameterError,
+  restPosition, type Actuation, type ComponentData,
 } from "../model/components";
-import { applyValveConfig, defaultBoxes, valveConfigOf, type ValveConfig } from "../model/valveConfig";
-import { boxPaths, boxPosition, CELLS, formatBox, parseBox, sameBox, WAYS, WAY_PORTS, type Ways } from "../model/valveBody";
+import {
+  applySideChoice, applyValveConfig, defaultBoxes, DRIVE_ACTUATIONS, MANUAL_ACTUATIONS, MECH_ACTUATIONS, sideChoiceOf,
+  valveConfigOf, type SideChoice, type ValveConfig,
+} from "../model/valveConfig";
+import { boxIndex, boxPaths, boxPosition, CELLS, formatBox, parseBox, sameBox, WAYS, WAY_PORTS, type Ways } from "../model/valveBody";
 import { geometry } from "./symbols";
-import { VALVE_ART, valveArtSvg } from "./valveArt";
+import { actuationIconSvg, cellIconSvg, VALVE_ART, valveArtSvg } from "./valveArt";
 
 export interface ValveDialogOptions {
   title: string;
@@ -22,7 +29,11 @@ export interface ValveDialogOptions {
   onApply(data: ComponentData, saveAs: string | null): void;
 }
 
+type Side = "14" | "12";
 const POSITION_NAMES: Record<string, string> = { "14": "lato 14", "0": "centro (riposo)", "12": "lato 12" };
+/** caselle del corpo: come in FluidSIM ce ne sono quattro, Pneutrack ne usa al massimo tre */
+const SLOTS = 4;
+const MAX_POSITIONS = 3;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, text = ""): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -33,10 +44,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 
 function select(name: string, choices: [string, string][], value: string, label: string): HTMLSelectElement {
   const s = el("select", { name, "aria-label": label });
-  for (const [v, t] of choices) {
-    const o = el("option", { value: v }, t);
-    s.append(o);
-  }
+  for (const [v, t] of choices) s.append(el("option", { value: v }, t));
   s.value = value;
   return s;
 }
@@ -47,15 +55,78 @@ function row(label: string, control: HTMLElement): HTMLLabelElement {
   return l;
 }
 
+function check(name: string, label: string, checked: boolean, disabled: boolean, onChange: (v: boolean) => void, sub = false): HTMLLabelElement {
+  const i = el("input", { type: "checkbox", name }) as HTMLInputElement;
+  i.checked = checked;
+  i.disabled = disabled;
+  i.addEventListener("change", () => onChange(i.checked));
+  const l = el("label", { class: `vd-check${sub ? " vd-sub" : ""}${disabled ? " off" : ""}` });
+  l.append(i, ` ${label}`);
+  return l;
+}
+
+interface PickOption { value: string; label: string; icon: string | null }
+
+/**
+ * Menu a icone (come i menu di FluidSIM): un pulsante con l'icona della scelta e un elenco di icone con il nome.
+ * Si apre con clic, Invio o freccia giù; frecce, Invio ed Esc nell'elenco.
+ */
+function picker(name: string, label: string, options: PickOption[], value: string, disabled: boolean,
+  onChange: (v: string) => void): HTMLDivElement {
+  const wrap = el("div", { class: "vd-pick", "data-pick": name });
+  const cur = options.find((o) => o.value === value) ?? options[0]!;
+  const btn = el("button", { type: "button", class: "vd-pick-btn", "aria-haspopup": "listbox", "aria-expanded": "false",
+    "aria-label": `${label}: ${cur.label}`, title: cur.label, name });
+  (btn as HTMLButtonElement).disabled = disabled;
+  btn.innerHTML = `<span class="vd-pick-face">${cur.value ? cur.icon ?? `<span class="vd-pick-text">${cur.label}</span>` : ""}</span><span class="vd-caret">▾</span>`;
+  const list = el("ul", { class: "vd-pick-list", role: "listbox", "aria-label": label });
+  list.hidden = true;
+  options.forEach((o) => {
+    const li = el("li", { role: "option", tabindex: "-1", "data-value": o.value, title: o.label, "aria-selected": String(o.value === cur.value) });
+    li.innerHTML = `<span class="vd-pick-icon">${o.value ? o.icon ?? "" : ""}</span><span class="vd-pick-name">${o.value ? o.label : "Nessuno"}</span>`;
+    li.addEventListener("click", () => { closeList(); if (o.value !== cur.value) onChange(o.value); });
+    list.append(li);
+  });
+  const items = () => [...list.querySelectorAll<HTMLLIElement>("li")];
+  const outside = (e: MouseEvent) => { if (!wrap.contains(e.target as Node)) closeList(); };
+  function openList() {
+    document.querySelectorAll<HTMLElement>(".vd-pick-list:not([hidden])").forEach((l) => { l.hidden = true; });
+    list.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    (items().find((li) => li.dataset.value === cur.value) ?? items()[0])?.focus();
+    document.addEventListener("mousedown", outside, true);
+  }
+  function closeList() {
+    list.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+    document.removeEventListener("mousedown", outside, true);
+  }
+  btn.addEventListener("click", () => (list.hidden ? openList() : closeList()));
+  btn.addEventListener("keydown", (e) => { if (e.key === "ArrowDown") { e.preventDefault(); openList(); } });
+  list.addEventListener("keydown", (e) => {
+    const all = items(), i = all.indexOf(document.activeElement as HTMLLIElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); all[Math.max(0, Math.min(all.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]?.focus(); }
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); (document.activeElement as HTMLElement).click(); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeList(); btn.focus(); }
+  });
+  wrap.append(btn, list);
+  return wrap;
+}
+
 /** Apre la finestra. Restituisce la funzione che la chiude. */
 export function openValveDialog(opts: ValveDialogOptions): () => void {
   const cfg: ValveConfig = valveConfigOf(opts.comp);
+  const sides: Record<Side, SideChoice> = { "14": sideChoiceOf(cfg.act14, cfg.aux14), "12": sideChoiceOf(cfg.act12, cfg.aux12) };
+  const sideErrors: Partial<Record<Side, string>> = {};
+  // caselle nei quattro posti, "" = vuoto
+  let slots: string[] = Array.from({ length: SLOTS }, (_, i) => cfg.boxes[i] ?? "");
+
   const overlay = el("div", { class: "overlay vc-overlay" });
-  const dialog = el("div", { class: "dialog wide vc-dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "vc-title" });
+  const dialog = el("div", { class: "dialog wide vc-dialog vd-dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "vc-title" });
   overlay.append(dialog);
   const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey, true); };
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+    if (e.key === "Escape" && !document.querySelector(".vd-pick-list:not([hidden])")) { e.preventDefault(); e.stopPropagation(); close(); }
   };
   document.addEventListener("keydown", onKey, true);
   overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) close(); });
@@ -64,14 +135,17 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
   const closeBtn = el("button", { class: "icon", "aria-label": "Chiudi" }, "✕");
   closeBtn.addEventListener("click", close);
   header.append(el("h2", { id: "vc-title" }, opts.title), closeBtn);
-  const body = el("div", { class: "vc-body" });
+  const body = el("div", { class: "vd-body" });
   const footer = el("div", { class: "vc-footer" });
   dialog.append(header, body, footer);
 
-  const left = el("fieldset", { class: "vc-side" });
-  const mid = el("div", { class: "vc-mid" });
-  const right = el("fieldset", { class: "vc-side" });
-  body.append(left, mid, right);
+  const left = el("fieldset", { class: "vd-side vd-side-14" });
+  const mid = el("div", { class: "vd-mid" });
+  const right = el("fieldset", { class: "vd-side vd-side-12" });
+  const domRow = el("div", { class: "vd-dominant" });
+  const flowRow = el("div", { class: "vd-flowrow" });
+  const bottom = el("div", { class: "vd-bottom" });
+  body.append(left, mid, right, domRow, flowRow, bottom);
 
   // --- footer -------------------------------------------------------------------------------
   const saveBox = el("input", { type: "checkbox", id: "vc-save" }) as HTMLInputElement;
@@ -83,142 +157,221 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
   const apply = el("button", { class: "primary" }, opts.applyLabel);
   footer.append(saveLabel, el("span", { class: "vc-spacer" }), cancel, apply);
 
-  const actChoices: [string, string][] = ACTUATIONS.map((a) => [a, ACTUATION_LABELS[a]]);
-  const auxChoices: [string, string][] = [["", "Nessuno"], ...AUX_ACTUATIONS.map((a): [string, string] => [a, ACTUATION_LABELS[a]])];
+  // --- lati: comandi ----------------------------------------------------------------------------
+  const actOptions = (list: Actuation[], side: Side): PickOption[] =>
+    [{ value: "", label: "Nessuno", icon: null }, ...list.map((a) => ({ value: a, label: ACTUATION_LABELS[a].replace(/^[^:]+: /, ""), icon: actuationIconSvg(a, side) }))];
 
-  function renderSide(fs: HTMLFieldSetElement, side: "14" | "12") {
-    fs.replaceChildren(el("legend", {}, side === "14" ? "Lato sinistro (14)" : "Lato destro (12)"));
+  function setSide(side: Side, patch: Partial<SideChoice>) {
+    const s = sides[side] = { ...sides[side], ...patch };
+    if (!s.air) s.airExt = false;
+    if (s.drive !== "solenoid") { s.piloted = false; }
+    if (!s.piloted) s.pilotExt = false;
+    const r = applySideChoice(s);
+    if ("error" in r) sideErrors[side] = r.error;
+    else {
+      delete sideErrors[side];
+      if (side === "14") { cfg.act14 = r.act; cfg.aux14 = r.aux; } else { cfg.act12 = r.act; cfg.aux12 = r.aux; }
+    }
+    update();
+  }
+
+  function renderSide(fs: HTMLFieldSetElement, side: Side) {
+    const s = sides[side];
+    const ret = s.spring || s.air;
+    fs.replaceChildren(el("legend", {}, side === "14" ? "Comando sinistro (14)" : "Comando destro (12)"));
+    fs.append(
+      check(`vd-spring-${side}`, "Ritorno a molla", s.spring, false, (v) => setSide(side, { spring: v, ...(v ? { drive: "", manual: "", mech: "", manual2: undefined } : {}) })),
+      check(`vd-piloted-${side}`, "Pilotato (solenoide indiretto)", s.piloted, s.drive !== "solenoid", (v) => setSide(side, { piloted: v })),
+      check(`vd-pilotext-${side}`, "Alimentazione esterna", s.pilotExt, !s.piloted, (v) => setSide(side, { pilotExt: v }), true),
+      check(`vd-air-${side}`, "Molla pneumatica", s.air, false, (v) => setSide(side, { air: v, ...(v ? { drive: "", manual: "", mech: "", manual2: undefined } : {}) })),
+      check(`vd-airext-${side}`, "Alimentazione esterna", s.airExt, !s.air, (v) => setSide(side, { airExt: v }), true),
+    );
+    const menus: [string, keyof SideChoice, Actuation[]][] = [
+      ["Manuale", "manual", MANUAL_ACTUATIONS], ["Meccanico", "mech", MECH_ACTUATIONS], ["Pneumatico / Elettrico", "drive", DRIVE_ACTUATIONS],
+    ];
+    for (const [label, key, list] of menus) {
+      const line = el("div", { class: "vd-menu" });
+      const p = picker(`vd-${key}-${side}`, `${label} lato ${side}`, actOptions(list, side), String(s[key] ?? ""), ret,
+        (v) => setSide(side, { [key]: v } as Partial<SideChoice>));
+      line.append(el("span", { class: "vd-menu-label" }, label), p);
+      line.title = ret ? "Con il ritorno il lato non ha altri comandi" : `Comando ${label.toLowerCase()} del lato ${side}`;
+      fs.append(line);
+    }
+    if (s.manual2) {
+      const keep = el("div", { class: "vd-keep" });
+      const rm = el("button", { type: "button", class: "icon", "aria-label": "Togli il secondo comando manuale" }, "×");
+      rm.addEventListener("click", () => setSide(side, { manual2: undefined }));
+      keep.append(`Anche: ${ACTUATION_LABELS[s.manual2].replace(/^[^:]+: /, "")} `, rm);
+      keep.title = "Secondo comando manuale dello stesso lato, scelto in una versione precedente";
+      fs.append(keep);
+    }
+    // protezione del comando manuale (in più rispetto a FluidSIM, dal file VALVOLE)
+    const g = side === "14" ? cfg.guard14 : cfg.guard12;
     const act = side === "14" ? cfg.act14 : cfg.act12;
-    const main = select(`vc-act-${side}`, actChoices, act, `Comando lato ${side}`);
-    main.addEventListener("change", () => {
-      if (side === "14") cfg.act14 = main.value as Actuation; else cfg.act12 = main.value as Actuation;
-      update();
-    });
-    fs.append(row("Comando o ritorno", main));
-    const aux = select(`vc-aux-${side}`, auxChoices, side === "14" ? cfg.aux14 : cfg.aux12, `Secondo comando lato ${side}`);
-    aux.disabled = isReturn(act);
-    for (const o of aux.options) o.disabled = !!o.value && isMechanical(o.value as Actuation) && isMechanical(act);
-    aux.addEventListener("change", () => {
-      if (side === "14") cfg.aux14 = aux.value as Actuation | ""; else cfg.aux12 = aux.value as Actuation | "";
-      update();
-    });
-    const auxRow = row("Secondo comando", aux);
-    auxRow.title = isReturn(act) ? "Il lato con il ritorno non ha un secondo comando"
-      : "Comando manuale o meccanico in più sullo stesso lato, disegnato sopra il primo";
-    fs.append(auxRow);
-    const guard = select(`vc-guard-${side}`, [["none", "Nessuna"], ["cover", "Protezione"], ["lock", "Protezione con blocco"]],
-      side === "14" ? cfg.guard14 : cfg.guard12, `Protezione lato ${side}`);
+    const aux = side === "14" ? cfg.aux14 : cfg.aux12;
+    const manual = isManual(act) || (!!aux && isManual(aux));
+    const guard = select(`vc-guard-${side}`, [["none", "Nessuna"], ["cover", "Protezione"], ["lock", "Protezione con blocco"]], g,
+      `Protezione lato ${side}`);
     guard.disabled = !isManual(act);
     guard.addEventListener("change", () => {
       const v = guard.value as ValveConfig["guard14"];
       if (side === "14") cfg.guard14 = v; else cfg.guard12 = v;
       update(false);
     });
-    const guardRow = row("Protezione del comando", guard);
-    guardRow.title = isManual(act) ? "Protezione contro l'azionamento involontario; con blocco si aziona solo dopo averla sbloccata"
-      : "Solo per i comandi manuali";
-    fs.append(guardRow);
+    const gr = row("Protezione del comando manuale", guard);
+    gr.classList.add("vd-guard");
+    gr.title = isManual(act) ? "Protezione contro l'azionamento involontario; con blocco si aziona solo dopo averla sbloccata"
+      : manual ? "La protezione si mette sul comando principale del lato" : "Solo per i comandi manuali";
+    fs.append(gr);
   }
 
-  // --- centro: descrizione, corpo, posizione iniziale, dominante, portata ---------------------
-  const desc = el("input", { name: "vc-label", placeholder: "facoltativa, per esempio 5/2 elettropneumatica" }) as HTMLInputElement;
+  // --- centro: descrizione e corpo della valvola ------------------------------------------------
+  const descSet = el("fieldset", { class: "vd-box" });
+  const desc = el("input", { name: "vc-label", placeholder: "per esempio 5/2 elettropneumatica" }) as HTMLInputElement;
   desc.value = cfg.label;
   desc.addEventListener("input", () => { cfg.label = desc.value; update(false); });
   const ways = select("vc-ways", WAYS.map((w) => [String(w), `${w} vie`]), String(cfg.ways), "Vie");
-  ways.title = "Porte: " + WAYS.map((w) => `${w} vie ${WAY_PORTS[w].map(([n]) => n).join(", ")}`).join("; ");
-  const positions = select("vc-positions", [["2", "2 posizioni"], ["3", "3 posizioni"]], String(cfg.boxes.length), "Posizioni");
+  ways.title = "Bocche: " + WAYS.map((w) => `${w} vie ${WAY_PORTS[w].map(([n]) => n).join(", ")}`).join("; ");
   ways.addEventListener("change", () => {
+    const n = cfg.boxes.length || 2;
     cfg.ways = Number(ways.value) as Ways;
-    cfg.boxes = defaultBoxes(cfg.ways, cfg.boxes.length);
+    slots = Array.from({ length: SLOTS }, (_, i) => defaultBoxes(cfg.ways, n)[i] ?? "");
     update();
   });
-  positions.addEventListener("change", () => {
-    cfg.boxes = defaultBoxes(cfg.ways, Number(positions.value));
-    update();
-  });
-  const cells = el("div", { class: "vc-cells" });
-  const extra = el("div", { class: "vc-extra" });
-  const preview = el("div", { class: "vc-preview" });
-  // disegno dell'anteprima: composto con i simboli del file VALVOLE dell'editor, o quello dello schema
-  const look = select("vc-look", [["file", "Simboli del file VALVOLE"], ["schema", "Disegno attuale dello schema"]], "file", "Disegno dell'anteprima");
-  look.addEventListener("change", () => update(false));
-  const msgs = el("ul", { class: "vc-msgs" });
-  const table = el("table", { class: "vc-table" });
-  const flow = el("input", { name: "vc-flow", placeholder: "es. 1000 l/min", inputmode: "decimal" }) as HTMLInputElement;
-  flow.value = cfg.flow;
-  flow.addEventListener("input", () => { cfg.flow = flow.value; update(false); });
+  const dl = el("div", { class: "vd-desc" });
+  dl.append(desc, ways);
+  descSet.append(el("legend", {}, "Descrizione"), dl);
 
-  const head = el("div", { class: "vc-head" });
-  head.append(row("Descrizione", desc), row("Vie", ways), row("Posizioni", positions));
-  mid.append(head, el("div", { class: "vc-caption" }, "Caselle, da sinistra (lato 14) a destra (lato 12)"), cells,
-    row("Disegno", look), preview, extra, row("Portata nominale Qn", flow), msgs, table);
+  const bodySet = el("fieldset", { class: "vd-box" });
+  const rev = el("label", { class: "vd-check off vd-rev", title: "In Pneutrack ogni passaggio di una casella lavora già nei due sensi: l'aria torna indietro se la pressione a valle è più alta" });
+  const revBox = el("input", { type: "checkbox", name: "vd-reversible", checked: "", disabled: "" });
+  rev.append(revBox, " Reversibile (sempre, in Pneutrack)");
+  const cellRow = el("div", { class: "vd-cells" });
+  const initSet = el("fieldset", { class: "vd-init" });
+  bodySet.append(el("legend", {}, "Corpo della valvola"), rev, cellRow, initSet);
+  mid.append(descSet, bodySet);
 
-  function renderCells() {
-    cells.replaceChildren();
+  function renderCells(data: ComponentData | null) {
+    cellRow.replaceChildren();
     const list = CELLS[cfg.ways];
-    cfg.boxes.forEach((text, i) => {
-      const items = parseBox(text);
-      const choices: [string, string][] = list.map((c) => [formatBox(c.items), c.label]);
+    slots.forEach((text, i) => {
+      const options: PickOption[] = [{ value: "", label: "Vuota", icon: null },
+        ...list.map((c) => ({ value: formatBox(c.items), label: c.label, icon: cellIconSvg(cfg.ways, c.items) }))];
       // una casella scritta a mano nel file che non è nell'elenco resta da scegliere
-      if (!list.some((c) => sameBox(c.items, items))) choices.push([text, `personalizzata: ${text}`]);
-      const known = list.find((c) => sameBox(c.items, items));
-      const s = select(`vc-box-${i}`, choices, known ? formatBox(known.items) : text,
-        `Casella ${i + 1}, ${POSITION_NAMES[boxPosition(i, cfg.boxes.length)]}`);
-      s.addEventListener("change", () => { cfg.boxes[i] = s.value; update(); });
-      const wrap = el("label", { class: "vc-cell" });
-      wrap.append(el("span", {}, POSITION_NAMES[boxPosition(i, cfg.boxes.length)]!), s);
-      cells.append(wrap);
+      const known = text ? list.find((c) => sameBox(c.items, parseBox(text))) : undefined;
+      if (text && !known) options.push({ value: text, label: `personalizzata: ${text}`, icon: null });
+      const off = i >= MAX_POSITIONS;
+      const p = picker(`vd-cell-${i}`, `Casella ${i + 1}`, options, known ? formatBox(known.items) : text, off, (v) => {
+        slots[i] = v;
+        update();
+      });
+      if (off) p.title = "Pneutrack gestisce valvole fino a 3 posizioni";
+      cellRow.append(p);
     });
+    // posizione iniziale: un pallino sotto ogni casella; si sceglie solo nelle bistabili
+    initSet.replaceChildren(el("legend", {}, "Posizione iniziale"));
+    const radios = el("div", { class: "vd-radios4" });
+    const n = cfg.boxes.length;
+    const restIdx = data ? boxIndex(restPosition(data), n) : -1;
+    const bist = !!data && isBistable(data);
+    for (let i = 0; i < SLOTS; i++) {
+      const r = el("input", { type: "radio", name: "vd-initial", "aria-label": `Posizione iniziale casella ${i + 1}` }) as HTMLInputElement;
+      r.checked = i === restIdx;
+      r.disabled = !bist || i >= n || (i !== 0 && i !== n - 1);
+      r.addEventListener("change", () => { cfg.initial = i === 0 ? "14" : "12"; update(); });
+      const c = el("span", { class: "vd-radio" });
+      c.append(r);
+      radios.append(c);
+    }
+    initSet.append(radios);
+    initSet.title = bist ? "Valvola bistabile: scegli in quale casella parte"
+      : n === 3 ? "Tre posizioni: parte dal centro" : "Parte dalla casella del ritorno";
   }
 
-  function renderExtra(data: ComponentData) {
-    extra.replaceChildren();
-    if (isBistable(data)) {
-      const ini = el("div", { class: "vc-radios", role: "radiogroup", "aria-label": "Posizione iniziale" });
-      ini.append(el("span", {}, "Posizione iniziale"));
-      for (const side of ["14", "12"] as const) {
-        const r = el("input", { type: "radio", name: "vc-initial", value: side }) as HTMLInputElement;
-        r.checked = cfg.initial === side;
-        r.addEventListener("change", () => { cfg.initial = side; update(false); });
-        const l = el("label");
-        l.append(r, ` casella ${side}`);
-        ini.append(l);
-      }
-      extra.append(ini);
-    }
-    if (!isReturn(cfg.act14) && !isReturn(cfg.act12)) {
-      const dom = select("vc-dominant", [["", "Nessuno"], ["14", "Lato 14"], ["12", "Lato 12"]], cfg.dominant, "Segnale dominante");
-      dom.addEventListener("change", () => { cfg.dominant = dom.value as ValveConfig["dominant"]; update(false); });
-      const r = row("Segnale dominante", dom);
-      r.title = "Quando 14 e 12 sono comandati insieme vince questo lato; nel simbolo è marcato con «D»";
-      extra.append(r);
-    }
+  // --- segnale dominante, portata, comando ausiliario ---------------------------------------------
+  function renderDominant() {
+    domRow.replaceChildren();
+    const ok = !isReturn(cfg.act14) && !isReturn(cfg.act12);
+    const on = ok && !!cfg.dominant;
+    const radio = (side: Side, label: string) => {
+      const r = el("input", { type: "radio", name: "vd-dominant", value: side }) as HTMLInputElement;
+      r.checked = on && cfg.dominant === side;
+      r.disabled = !on;
+      r.addEventListener("change", () => { cfg.dominant = side; update(); });
+      const l = el("label", { class: `vd-check${on ? "" : " off"}` });
+      l.append(r, ` ${label}`);
+      return l;
+    };
+    const mid = check("vd-dominant-on", "Segnale dominante", on, !ok, (v) => { cfg.dominant = v ? (cfg.dominant || "14") : ""; update(); });
+    mid.title = ok ? "Quando 14 e 12 sono comandati insieme vince il lato scelto" : "Solo se nessun lato ha il ritorno";
+    domRow.append(radio("14", "Sinistra"), mid, radio("12", "Destra"));
+  }
+
+  const flow = el("input", { name: "vc-flow", placeholder: "es. 1000", inputmode: "decimal", class: "vd-num" }) as HTMLInputElement;
+  flow.value = cfg.flow.replace(/\s*l\/min$/, "");
+  flow.addEventListener("input", () => { cfg.flow = flow.value; update(false); });
+  const ovrWrap = el("span", { class: "vd-ovr" });
+  function renderFlow() {
+    flowRow.replaceChildren();
+    const f = el("label", { class: "vd-inline" });
+    f.append("Portata nominale Qn ", flow, " l/min");
+    flowRow.append(f);
+    ovrWrap.replaceChildren();
     if (isElectric(cfg.act14) || isElectric(cfg.act12)) {
       const ovr = select("vc-override", OVERRIDE_CHOICES, cfg.override, "Comando manuale ausiliario");
       ovr.addEventListener("change", () => { cfg.override = ovr.value as ValveConfig["override"]; update(false); });
-      extra.append(row("Comando manuale ausiliario", ovr));
+      const l = el("label", { class: "vd-inline" });
+      l.append("Comando manuale ausiliario ", ovr);
+      ovrWrap.append(l);
+      flowRow.append(ovrWrap);
     }
   }
 
+  // --- in basso: messaggi e passaggi, anteprima ---------------------------------------------------
+  const info = el("div", { class: "vd-info" });
+  const msgs = el("ul", { class: "vc-msgs" });
+  const table = el("table", { class: "vc-table" });
+  info.append(msgs, table);
+  const previewBox = el("div", { class: "vd-previewbox" });
+  const look = select("vc-look", [["file", "Simboli del file VALVOLE"], ["schema", "Disegno attuale dello schema"]], "file", "Disegno dell'anteprima");
+  look.addEventListener("change", () => update(false));
+  const preview = el("div", { class: "vc-preview vd-preview" });
+  previewBox.append(preview, look);
+  bottom.append(info, previewBox);
+
   let result: ComponentData | null = null;
+  /** valvola da disegnare quando le scelte non sono ancora complete: l'ultima valida, o quella di partenza */
+  let lastGood: ComponentData = opts.comp;
   function update(full = true) {
-    if (full) { renderSide(left, "14"); renderSide(right, "12"); renderCells(); }
-    ways.value = String(cfg.ways);
-    positions.value = String(cfg.boxes.length);
+    // caselle: piene da sinistra, almeno due
+    const filled = slots.filter(Boolean);
+    const gap = slots.findIndex((s) => !s) >= 0 && slots.slice(slots.findIndex((s) => !s)).some(Boolean);
     const notes: [string, string][] = [];
+    if (gap) notes.push(["error", "Le caselle vanno riempite da sinistra, senza lasciarne vuote in mezzo."]);
+    else if (filled.length < 2) notes.push(["error", "Servono almeno due caselle."]);
+    else cfg.boxes = filled;
+    for (const side of ["14", "12"] as const) if (sideErrors[side]) notes.push(["error", `Lato ${side}: ${sideErrors[side]}.`]);
     result = null;
     let data: ComponentData | null = null;
-    try {
-      data = applyValveConfig(opts.comp, cfg);
-      // una valvola nuova non ha ancora la sigla: la riceve quando si inserisce
-      buildComponent({ ...data, id: data.id || "V" });
-      result = data;
-    } catch (e) {
-      notes.push(["error", e instanceof ParameterError || e instanceof Error ? e.message.replace(/^[^:]+: /, "") : String(e)]);
+    if (!notes.length) {
+      try {
+        data = applyValveConfig(opts.comp, cfg);
+        // una valvola nuova non ha ancora la sigla: la riceve quando si inserisce
+        buildComponent({ ...data, id: data.id || "V" });
+        result = data;
+        lastGood = data;
+      } catch (e) {
+        data = null;
+        notes.push(["error", e instanceof ParameterError || e instanceof Error ? e.message.replace(/^[^:]+: /, "") : String(e)]);
+      }
     }
-    if (full || !data) renderExtra(data ?? opts.comp);
+    if (full) { renderSide(left, "14"); renderSide(right, "12"); }
+    renderCells(data);
+    renderDominant();
+    if (full) renderFlow();
+    ways.value = String(cfg.ways);
     apply.disabled = !result;
-    const shown = data ?? opts.comp;
+    const shown = data ?? lastGood;
     if (look.value === "file") {
       const a = valveArtSvg(shown);
       const pad = 1;
@@ -244,6 +397,7 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
     msgs.replaceChildren(...notes.map(([cls, t]) => el("li", cls ? { class: cls } : {}, t)));
     // passaggi di ogni posizione, come li vede la simulazione
     table.replaceChildren();
+    if (!data) return;
     try {
       const boxes = cfg.boxes.map(parseBox);
       const paths = boxPaths(boxes);
@@ -259,7 +413,6 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
       });
     } catch { /* caselle non leggibili: c'è già il messaggio */ }
   }
-
   apply.addEventListener("click", () => {
     if (!result) return;
     const name = saveBox.checked ? (cfg.label.trim() || result.function || "Valvola") : null;

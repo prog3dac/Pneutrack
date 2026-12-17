@@ -353,3 +353,32 @@ export function valveArtSvg(c: ComponentData, art: ValveArt = VALVE_ART): ValveA
   const svg = items.map((it) => shapeSvg(it, 0.1, "currentColor")).join("");
   return { svg, x0: bx0, y0: by0, w: bx1 - bx0, h: by1 - by0, notes: [...new Set(notes)] };
 }
+
+// --- icone per i menu della finestra ------------------------------------------------------------------------
+
+const iconSvg = (items: Item[], pad = 0.4, stub = false): string => {
+  if (!items.length) return "";
+  const [x0, y0, x1, y1] = boxOf(items);
+  const w = x1 - x0 + 2 * pad, h = y1 - y0 + 2 * pad;
+  return `<svg class="vd-icon" viewBox="${x0 - pad} ${y0 - pad} ${w} ${h}" data-w="${w}" data-h="${h}"${stub ? ` data-stub="1"` : ""} aria-hidden="true">` +
+    items.map((it) => shapeSvg(it, 0.12, "currentColor")).join("") + "</svg>";
+};
+
+/** Icona di un comando come sta sul lato indicato (specchiata sul lato 12), o null se il file non ha il disegno. */
+export function actuationIconSvg(a: Actuation, side: "14" | "12", art: ValveArt = VALVE_ART): string | null {
+  const map = a === "spring_air_return" ? null : ACTUATION_ART[a];
+  if (!map) return null;
+  const v = variant(art, map[0], map[1] === "n" ? 2 : 0);
+  if (!v) return null;
+  // un tratto di casella dove il comando si attacca, come nei menu di FluidSIM
+  const items: Item[] = [...v.art.items, { t: "line", id: 0, pts: [[0, -1.2], [0, 1.2]], dash: false }];
+  return iconSvg(side === "14" ? items : items.map((it) => mapItem(it, (x, y) => [-x, y])));
+}
+
+/** Icona di una casella con il suo contenuto, o null se il file non la disegna. */
+export function cellIconSvg(ways: Ways, box: BoxItem[], art: ValveArt = VALVE_ART): string | null {
+  const wa = art.ways.get(ways);
+  const cell = wa?.cells.find((k) => sameBox(k.box, box));
+  if (!wa || !cell) return null;
+  return iconSvg([{ t: "rect", id: 0, x: 0, y: 0, w: wa.w, h: wa.h, rx: 0, fill: "none", dash: false }, ...cell.items], 0.3);
+}
