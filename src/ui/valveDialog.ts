@@ -9,7 +9,7 @@
  * tocca lo schema: restituisce la valvola configurata a `onApply`, che la scrive (e la rende annullabile).
  */
 import {
-  ACTUATION_LABELS, buildComponent, isBistable, isElectric, isManual, isReturn, OVERRIDE_CHOICES, ParameterError,
+  ACTUATION_LABELS, buildComponent, isBistable, isElectric, isManual, isManualDetent, isReturn, ParameterError,
   restPosition, type Actuation, type ComponentData,
 } from "../model/components";
 import {
@@ -18,7 +18,7 @@ import {
 } from "../model/valveConfig";
 import { boxIndex, boxPaths, boxPosition, CELLS, formatBox, parseBox, sameBox, WAYS, WAY_PORTS, type Ways } from "../model/valveBody";
 import { geometry } from "./symbols";
-import { actuationIconSvg, cellIconSvg, VALVE_ART, valveArtSvg } from "./valveArt";
+import { actuationIconSvg, cellIconSvg, controlIconSvg, VALVE_ART, valveArtSvg } from "./valveArt";
 
 export interface ValveDialogOptions {
   title: string;
@@ -117,8 +117,11 @@ function picker(name: string, label: string, options: PickOption[], value: strin
 export function openValveDialog(opts: ValveDialogOptions): () => void {
   const cfg: ValveConfig = valveConfigOf(opts.comp);
   const sides: Record<Side, SideChoice> = {
-    "14": sideChoiceOf(cfg.act14, cfg.aux14, cfg.piloted14), "12": sideChoiceOf(cfg.act12, cfg.aux12, cfg.piloted12),
+    "14": sideChoiceOf(cfg.act14, cfg.aux14, cfg.piloted14, cfg.boxes.length),
+    "12": sideChoiceOf(cfg.act12, cfg.aux12, cfg.piloted12, cfg.boxes.length),
   };
+  /** lato senza comando: nell'anteprima non si disegna nulla */
+  const noCommand: Record<Side, boolean> = { "14": false, "12": false };
   const sideErrors: Partial<Record<Side, string>> = {};
   // caselle nei quattro posti, "" = vuoto
   let slots: string[] = Array.from({ length: SLOTS }, (_, i) => cfg.boxes[i] ?? "");
@@ -160,33 +163,57 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
   footer.append(saveLabel, el("span", { class: "vc-spacer" }), cancel, apply);
 
   // --- lati: comandi ----------------------------------------------------------------------------
-  const actOptions = (list: Actuation[], side: Side): PickOption[] =>
-    [{ value: "", label: "Nessuno", icon: null }, ...list.map((a) => ({ value: a, label: ACTUATION_LABELS[a].replace(/^[^:]+: /, ""), icon: actuationIconSvg(a, side) }))];
+  // solo i comandi disegnati nel file VALVOLE; quello già scelto resta anche se il file non lo ha
+  const actOptions = (list: Actuation[], side: Side, current: string): PickOption[] => [{ value: "", label: "Nessuno", icon: null },
+    ...list.flatMap((a): PickOption[] => {
+      const icon = actuationIconSvg(a, side);
+      const label = ACTUATION_LABELS[a].replace(/^[^:]+: /, "");
+      return icon ? [{ value: a, label, icon }] : a === current ? [{ value: a, label: `${label} (non è nel file VALVOLE)`, icon: null }] : [];
+    })];
+
+  /** posizioni scelte: le caselle piene da sinistra */
+  const positions = () => { const i = slots.findIndex((x) => !x); return i < 0 ? slots.length : i; };
+
+  /** esito delle scelte del lato, nel componente anche quando non vanno (l'anteprima le segue comunque) */
+  function syncSide(side: Side) {
+    const r = applySideChoice(sides[side], positions());
+    if (r.error) sideErrors[side] = r.error; else delete sideErrors[side];
+    noCommand[side] = !r.act;
+    if (!r.act) return;
+    if (side === "14") { cfg.act14 = r.act; cfg.aux14 = r.aux; cfg.piloted14 = r.piloted; }
+    else { cfg.act12 = r.act; cfg.aux12 = r.aux; cfg.piloted12 = r.piloted; }
+  }
+
+  /** con tre posizioni la molla di centraggio accompagna i comandi senza arresto; con due la molla è il ritorno */
+  function autoSpring(side: Side) {
+    const s = sides[side];
+    if (s.air) return;
+    const r = applySideChoice({ ...s, spring: false }, positions());
+    if (r.act && !isReturn(r.act)) s.spring = positions() === 3 && !isManualDetent(r.act);
+  }
+
+  /** dopo un cambio di caselle: molle di centraggio e controlli dei due lati con il nuovo numero di posizioni */
+  function resyncSides() { for (const side of ["14", "12"] as const) { autoSpring(side); syncSide(side); } }
 
   function setSide(side: Side, patch: Partial<SideChoice>) {
     const s = sides[side] = { ...sides[side], ...patch };
     if (!s.air) s.airExt = false;
-    if (s.spring || s.air) s.piloted = false;
+    if (s.air) s.piloted = false;
     if (!s.piloted) s.pilotExt = false;
-    const r = applySideChoice(s);
-    if ("error" in r) sideErrors[side] = r.error;
-    else {
-      delete sideErrors[side];
-      if (side === "14") { cfg.act14 = r.act; cfg.aux14 = r.aux; cfg.piloted14 = r.piloted; }
-      else { cfg.act12 = r.act; cfg.aux12 = r.aux; cfg.piloted12 = r.piloted; }
-    }
+    if (!("spring" in patch)) autoSpring(side);
+    syncSide(side);
     update();
   }
 
   function renderSide(fs: HTMLFieldSetElement, side: Side) {
     const s = sides[side];
-    const ret = s.spring || s.air;
+    const ret = s.air;
     fs.replaceChildren(el("legend", {}, side === "14" ? "Comando sinistro (14)" : "Comando destro (12)"));
     fs.append(
-      check(`vd-spring-${side}`, "Ritorno a molla", s.spring, false, (v) => setSide(side, { spring: v, ...(v ? { drive: "", manual: "", mech: "", manual2: undefined } : {}) })),
-      check(`vd-piloted-${side}`, "Pilotato (comando indiretto)", s.piloted, ret, (v) => setSide(side, { piloted: v })),
+      check(`vd-spring-${side}`, "Ritorno a molla", s.spring, false, (v) => setSide(side, { spring: v })),
+      check(`vd-piloted-${side}`, "Pilotato (comando indiretto)", s.piloted, s.air, (v) => setSide(side, { piloted: v })),
       check(`vd-pilotext-${side}`, "Alimentazione esterna", s.pilotExt, !s.piloted, (v) => setSide(side, { pilotExt: v }), true),
-      check(`vd-air-${side}`, "Molla pneumatica", s.air, false, (v) => setSide(side, { air: v, ...(v ? { drive: "", manual: "", mech: "", manual2: undefined } : {}) })),
+      check(`vd-air-${side}`, "Molla pneumatica", s.air, false, (v) => setSide(side, { air: v, ...(v ? { drive: "", manual: "", mech: "", manual2: undefined, piloted: false } : {}) })),
       check(`vd-airext-${side}`, "Alimentazione esterna", s.airExt, !s.air, (v) => setSide(side, { airExt: v }), true),
     );
     const menus: [string, keyof SideChoice, Actuation[]][] = [
@@ -194,10 +221,10 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
     ];
     for (const [label, key, list] of menus) {
       const line = el("div", { class: "vd-menu" });
-      const p = picker(`vd-${key}-${side}`, `${label} lato ${side}`, actOptions(list, side), String(s[key] ?? ""), ret,
+      const p = picker(`vd-${key}-${side}`, `${label} lato ${side}`, actOptions(list, side, String(s[key] ?? "")), String(s[key] ?? ""), ret,
         (v) => setSide(side, { [key]: v } as Partial<SideChoice>));
       line.append(el("span", { class: "vd-menu-label" }, label), p);
-      line.title = ret ? "Con il ritorno il lato non ha altri comandi" : `Comando ${label.toLowerCase()} del lato ${side}`;
+      line.title = ret ? "Con la molla pneumatica il lato non ha altri comandi" : `Comando ${label.toLowerCase()} del lato ${side}`;
       fs.append(line);
     }
     if (s.manual2) {
@@ -239,6 +266,7 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
     const n = cfg.boxes.length || 2;
     cfg.ways = Number(ways.value) as Ways;
     slots = Array.from({ length: SLOTS }, (_, i) => defaultBoxes(cfg.ways, n)[i] ?? "");
+    resyncSides();
     update();
   });
   const dl = el("div", { class: "vd-desc" });
@@ -266,6 +294,7 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
       const off = i >= MAX_POSITIONS;
       const p = picker(`vd-cell-${i}`, `Casella ${i + 1}`, options, known ? formatBox(known.items) : text, off, (v) => {
         slots[i] = v;
+        resyncSides();
         update();
       });
       if (off) p.title = "Pneutrack gestisce valvole fino a 3 posizioni";
@@ -319,15 +348,19 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
     const f = el("label", { class: "vd-inline" });
     f.append("Portata nominale Qn ", flow, " l/min");
     flowRow.append(f);
+    // comando manuale ausiliario (sezione AUSILIARI del file): si sceglie sempre, vale con un comando elettrico
     ovrWrap.replaceChildren();
-    if (isElectric(cfg.act14) || isElectric(cfg.act12)) {
-      const ovr = select("vc-override", OVERRIDE_CHOICES, cfg.override, "Comando manuale ausiliario");
-      ovr.addEventListener("change", () => { cfg.override = ovr.value as ValveConfig["override"]; update(false); });
-      const l = el("label", { class: "vd-inline" });
-      l.append("Comando manuale ausiliario ", ovr);
-      ovrWrap.append(l);
-      flowRow.append(ovrWrap);
-    }
+    const electric = (!noCommand["14"] && isElectric(cfg.act14)) || (!noCommand["12"] && isElectric(cfg.act12));
+    const ovr = picker("vd-override", "Comando manuale ausiliario", [
+      { value: "none", label: "Nessuno", icon: null },
+      { value: "push", label: "Comando manuale ausiliario", icon: controlIconSvg("override_push") },
+      { value: "detent", label: "Comando manuale ausiliario con arresto", icon: controlIconSvg("override_detent") },
+    ], cfg.override, !electric, (v) => { cfg.override = v as ValveConfig["override"]; update(); });
+    const l = el("div", { class: `vd-inline vd-ovrrow${electric ? "" : " off"}` });
+    l.append(el("span", {}, "Comando manuale ausiliario"), ovr);
+    l.title = electric ? "Pulsante sul solenoide per azionare la valvola a mano" : "Solo con un comando elettrico su un lato";
+    ovrWrap.append(l);
+    flowRow.append(ovrWrap);
   }
 
   // --- in basso: messaggi e passaggi, anteprima ---------------------------------------------------
@@ -374,9 +407,19 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
     if (full) renderFlow();
     ways.value = String(cfg.ways);
     apply.disabled = !result;
+    // l'anteprima segue ogni scelta, anche quando non va ancora bene: le caselle piene da sinistra e i comandi scelti
+    let draft: ComponentData | null = data;
+    if (!draft) {
+      try {
+        const boxes = slots.slice(0, positions());
+        draft = applyValveConfig(opts.comp, { ...cfg, boxes: boxes.length ? boxes : cfg.boxes });
+        for (const side of ["14", "12"] as const) if (noCommand[side]) draft[`actuation_${side}`] = "none" as Actuation;
+      } catch { draft = null; }
+    }
     const shown = data ?? lastGood;
     if (look.value === "file") {
-      const a = valveArtSvg(shown);
+      let a: ReturnType<typeof valveArtSvg>;
+      try { a = valveArtSvg(draft ?? shown); } catch { a = valveArtSvg(shown); }
       const pad = 1;
       preview.innerHTML = `<svg class="vc-art" viewBox="${a.x0 - pad} ${a.y0 - pad} ${a.w + 2 * pad} ${a.h + 2 * pad}"
         role="img" aria-label="Anteprima del simbolo">${a.svg}</svg>`;

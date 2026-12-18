@@ -325,6 +325,7 @@ export function valveArtSvg(c: ComponentData, art: ValveArt = VALVE_ART): ValveA
   for (const side of ["14", "12"] as const) {
     const local: Item[] = [];
     const act = (c[`actuation_${side}`] ?? (side === "14" ? "solenoid" : "spring")) as Actuation;
+    if ((act as string) === "none") continue; // lato ancora senza comando (anteprima della finestra)
     const place = (key: string, notches: number, dx: number, axis: number, what: string): number => {
       const v = variant(art, key, notches);
       if (!v) {
@@ -353,8 +354,8 @@ export function valveArtSvg(c: ComponentData, art: ValveArt = VALVE_ART): ValveA
       : pilotedOf(c[`piloted_${side}` as keyof ComponentData] as string | undefined);
     if (piloted) mainW = place(piloted === "ext" ? "pilot_box_ext" : "pilot_box", 0, -x, main, `${label}, stadio pilota`);
     if (act === "spring_air_return") {
+      // la molla meccanica con un altro comando sta sopra, nella riga in alto (esempi del file)
       mainW = place("air_return", 0, -x, main, label);
-      mainW += place("spring", 0, -x - mainW, main, label);
     } else if (piloted && act === "pilot") {
       // solo il riquadro pilota
     } else if (map) {
@@ -367,7 +368,8 @@ export function valveArtSvg(c: ComponentData, art: ValveArt = VALVE_ART): ValveA
     // riga in alto: molla di centraggio (tre posizioni senza arresto), secondo comando, comando ausiliario
     let top = x;
     const detent = map?.[1] === "n";
-    if (n === 3 && !detent && !isReturn(act)) top += place("spring", 0, -top, upper, `${label}, molla di centraggio`);
+    if (act === "spring_air_return") top += place("spring", 0, -top, upper, label);
+    else if (n === 3 && !detent && !isReturn(act)) top += place("spring", 0, -top, upper, `${label}, molla di centraggio`);
     const aux = c[`aux_${side}`] as Actuation | undefined;
     if (aux && ACTUATION_ART[aux]) top += place(ACTUATION_ART[aux]![0], 0, -top, upper, `Lato ${side}, secondo comando`);
     if (isElectric(act) && (c.override === "push" || c.override === "detent")) {
@@ -401,6 +403,12 @@ export function actuationIconSvg(a: Actuation, side: "14" | "12", art: ValveArt 
   // un tratto di casella dove il comando si attacca, come nei menu di FluidSIM
   const items: Item[] = [...v.art.items, { t: "line", id: 0, pts: [[0, -1.2], [0, 1.2]], dash: false }];
   return iconSvg(side === "14" ? items : items.map((it) => mapItem(it, (x, y) => [-x, y])));
+}
+
+/** Icona di un pezzo del file per chiave (per esempio «override_push»), o null se il file non lo ha. */
+export function controlIconSvg(key: string, art: ValveArt = VALVE_ART): string | null {
+  const v = variant(art, key, 0);
+  return v ? iconSvg([...v.art.items, { t: "line", id: 0, pts: [[0, -1.2], [0, 1.2]], dash: false }]) : null;
 }
 
 /** Icona di una casella con il suo contenuto, o null se il file non la disegna. */

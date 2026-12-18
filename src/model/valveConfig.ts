@@ -7,7 +7,7 @@
  * posizione iniziale di una monostabile…) si tolgono, così il componente resta valido.
  */
 import {
-  isBistable, isElectric, isManual, isMechanical, isReturn, pilotedOf, STANDARD_FUNCTIONS, type Actuation, type ComponentData,
+  isBistable, isElectric, isManual, isManualDetent, isMechanical, isReturn, pilotedOf, STANDARD_FUNCTIONS, type Actuation, type ComponentData,
   type Piloted,
 } from "./components";
 import {
@@ -172,9 +172,14 @@ export const MECH_ACTUATIONS: Actuation[] = ["plunger", "plunger_adjustable", "m
 
 const EMPTY_SIDE: SideChoice = { spring: false, air: false, airExt: false, piloted: false, pilotExt: false, manual: "", mech: "", drive: "" };
 
-export function sideChoiceOf(act: Actuation, aux: Actuation | "", piloted: Piloted | "" = ""): SideChoice {
+/**
+ * Scelte della finestra per un lato. Con tre posizioni la molla di centraggio sta sui lati con un comando senza
+ * arresto: nella finestra è la casella «Ritorno a molla» spuntata insieme al comando, come in FluidSIM.
+ */
+export function sideChoiceOf(act: Actuation, aux: Actuation | "", piloted: Piloted | "" = "", positions = 2): SideChoice {
   const s: SideChoice = { ...EMPTY_SIDE };
   if (piloted && !isReturn(act)) { s.piloted = true; s.pilotExt = piloted === "ext"; }
+  if (positions === 3 && !isReturn(act) && !isManualDetent(act)) s.spring = true;
   switch (act) {
     case "spring": s.spring = true; return s;
     case "air_return": s.air = true; return s;
@@ -193,25 +198,38 @@ export function sideChoiceOf(act: Actuation, aux: Actuation | "", piloted: Pilot
   return s;
 }
 
+/** Esito delle scelte di un lato: il comando (null se manca) e, se le scelte non vanno, il motivo. */
+export interface SideResult { act: Actuation | null; aux: Actuation | ""; piloted: Piloted | ""; error?: string }
+
 /**
- * Comando, secondo comando e stadio pilota del lato dalle scelte della finestra, o il motivo per cui non si può. Il
- * ritorno esclude gli altri comandi; senza ritorno vale il primo tra pneumatico/elettrico, manuale e meccanico, e il
- * successivo diventa il secondo comando (al massimo due comandi per lato, come nel componente). «Pilotato» sul
- * solenoide dà il solenoide pilotato; sugli altri comandi è lo stadio pilota disegnato; da solo è il pilotaggio
- * pneumatico con lo stadio pilota.
+ * Comando, secondo comando e stadio pilota del lato dalle scelte della finestra. Anche quando le scelte non vanno
+ * restituisce il meglio che si può disegnare, con il motivo in `error`, così l'anteprima segue ogni scelta.
+ * - La molla pneumatica è un ritorno: esclude gli altri comandi.
+ * - La molla meccanica da sola è il ritorno; insieme a un comando è la molla di centraggio, che c'è solo con tre
+ *   posizioni e con un comando senza arresto (e allora c'è sempre).
+ * - Senza ritorno vale il primo tra pneumatico/elettrico, manuale e meccanico; il successivo è il secondo comando
+ *   (al massimo due comandi per lato, come nel componente).
+ * - «Pilotato» sul solenoide dà il solenoide pilotato; sugli altri comandi è lo stadio pilota disegnato; da solo è il
+ *   pilotaggio pneumatico con lo stadio pilota.
  */
-export function applySideChoice(s: SideChoice): { act: Actuation; aux: Actuation | ""; piloted: Piloted | "" } | { error: string } {
-  if (s.spring || s.air) {
-    if (s.drive || s.manual || s.mech) return { error: "un lato con il ritorno non ha altri comandi" };
-    const act: Actuation = s.spring && s.air ? "spring_air_return" : s.air ? (s.airExt ? "air_return_ext" : "air_return") : "spring";
-    return { act, aux: "", piloted: "" };
-  }
+export function applySideChoice(s: SideChoice, positions = 2): SideResult {
   const pil: Piloted | "" = s.piloted ? (s.pilotExt ? "ext" : "int") : "";
   const solenoid = s.drive === "solenoid" && !!pil;
   const drive: Actuation | "" = solenoid ? (pil === "ext" ? "solenoid_pilot_ext" : "solenoid_pilot") : s.drive;
   const cmds = [drive, s.manual, s.mech, s.manual2 ?? ""].filter((a): a is Actuation => !!a);
-  if (!cmds.length && pil) return { act: "pilot", aux: "", piloted: pil };
-  if (!cmds.length) return { error: "manca il comando (o il ritorno)" };
-  if (cmds.length > 2) return { error: "al massimo due comandi per lato" };
-  return { act: cmds[0]!, aux: cmds[1] ?? "", piloted: canPilot(cmds[0]!) ? pil : "" };
+  if (s.air) {
+    const act: Actuation = s.spring ? "spring_air_return" : s.airExt ? "air_return_ext" : "air_return";
+    const r: SideResult = { act, aux: "", piloted: "" };
+    return cmds.length || pil ? { ...r, error: "la molla pneumatica è un ritorno: il lato non ha altri comandi" } : r;
+  }
+  if (!cmds.length && pil) cmds.push("pilot");
+  if (!cmds.length) return s.spring ? { act: "spring", aux: "", piloted: "" } : { act: null, aux: "", piloted: "", error: "manca il comando (o il ritorno)" };
+  const out: SideResult = { act: cmds[0]!, aux: cmds[1] ?? "", piloted: canPilot(cmds[0]!) ? pil : "" };
+  if (cmds.length > 2) return { ...out, error: "al massimo due comandi per lato" };
+  if (s.spring && positions !== 3) return { ...out, error: "con due posizioni la molla va sul lato senza comando" };
+  if (s.spring && isManualDetent(out.act!)) return { ...out, error: "un comando con arresto non ha la molla di centraggio" };
+  if (!s.spring && positions === 3 && !isManualDetent(out.act!)) {
+    return { ...out, error: "con tre posizioni un comando senza arresto ha la molla di centraggio" };
+  }
+  return out;
 }

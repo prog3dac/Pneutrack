@@ -122,6 +122,19 @@ describe("comandi di un lato come nella finestra (ritorni, pilotato, tre menu)",
     expect(applySideChoice({ ...sideChoiceOf("lever", ""), mech: "mechanical" })).toEqual({ act: "lever", aux: "mechanical", piloted: "" });
   });
 
+  it("molla meccanica con un comando: centraggio con tre posizioni, errore con due; l'esito c'è anche con l'errore", async () => {
+    const { applySideChoice, sideChoiceOf } = await import("../src/model/valveConfig");
+    const lever3 = sideChoiceOf("lever", "", "", 3);
+    expect(lever3.spring).toBe(true);
+    expect(applySideChoice(lever3, 3)).toEqual({ act: "lever", aux: "", piloted: "" });
+    expect(sideChoiceOf("lever_detent", "", "", 3).spring).toBe(false);
+    expect(applySideChoice({ ...lever3, spring: false }, 3)).toMatchObject({ act: "lever", error: expect.stringContaining("centraggio") });
+    expect(applySideChoice(lever3, 2)).toMatchObject({ act: "lever", error: expect.stringContaining("due posizioni") });
+    expect(applySideChoice({ ...sideChoiceOf("lever_detent", ""), spring: true }, 3)).toHaveProperty("error");
+    expect(applySideChoice({ ...sideChoiceOf("lever", ""), air: true })).toMatchObject({ act: "air_return", error: expect.any(String) });
+    expect(applySideChoice({ ...sideChoiceOf("lever", ""), manual: "" })).toEqual({ act: null, aux: "", piloted: "", error: expect.any(String) });
+  });
+
   it("«Pilotato»: solenoide pilotato, stadio pilota sugli altri comandi, da solo pilotaggio pneumatico", async () => {
     const { applySideChoice, sideChoiceOf } = await import("../src/model/valveConfig");
     const none = sideChoiceOf("pilot", "");
@@ -132,6 +145,22 @@ describe("comandi di un lato come nella finestra (ritorni, pilotato, tre menu)",
     // andata e ritorno con lo stadio pilota salvato nel componente
     expect(applySideChoice(sideChoiceOf("lever", "", "ext"))).toEqual({ act: "lever", aux: "", piloted: "ext" });
     expect(sideChoiceOf("spring", "", "int").piloted).toBe(false);
+  });
+});
+
+describe("molla meccanica insieme a un altro comando", () => {
+  it("con la molla pneumatica la molla meccanica sta nella riga in alto", () => {
+    const base = { id: "V", type: "directional_valve", function: "3/2", actuation_14: "pilot" } as const;
+    const air = valveArtSvg({ ...base, actuation_12: "air_return" } as never);
+    const both = valveArtSvg({ ...base, actuation_12: "spring_air_return" } as never);
+    expect(both.x0 + both.w).toBeCloseTo(air.x0 + air.w, 5); // non più largo a destra
+    expect(both.svg.length).toBeGreaterThan(air.svg.length); // la molla c'è, sopra la molla pneumatica
+  });
+
+  it("un lato senza comando non si disegna (anteprima della finestra)", () => {
+    const a = valveArtSvg({ id: "V", type: "directional_valve", function: "3/2", actuation_14: "none", actuation_12: "spring" } as never);
+    expect(a.x0).toBeGreaterThanOrEqual(-0.01);
+    expect(a.notes).toEqual([]);
   });
 });
 
