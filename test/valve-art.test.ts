@@ -75,9 +75,9 @@ describe("grafica delle valvole dal file VALVOLE", () => {
   it("tre posizioni senza arresto: molle di centraggio in alto; con arresto: tacche e niente molle", () => {
     const free = valveArtSvg(valve({ function: "5/3", actuation_14: "lever", actuation_12: "lever" }));
     const held = valveArtSvg(valve({ function: "5/3", actuation_14: "lever_detent", actuation_12: "lever_detent" }));
-    // la molla del file parte a 2,5M dalla casella; in alto il suo asse è a 1M dal bordo
-    expect(free.svg).toContain("-2.5,1 ");
-    expect(held.svg).not.toContain("-2.5,1 ");
+    // la molla del file parte a 2,5M dalla casella; in alto il suo asse è il lato alto della casella (y = 0)
+    expect(free.svg).toContain("-2.5,0 ");
+    expect(held.svg).not.toContain("-2.5,0 ");
     expect(held.notes).toEqual([]);
   });
 
@@ -114,7 +114,7 @@ describe("comandi di un lato come nella finestra (ritorni, pilotato, tre menu)",
 
   it("il ritorno esclude gli altri comandi; al massimo due comandi", async () => {
     const { applySideChoice, sideChoiceOf } = await import("../src/model/valveConfig");
-    expect(applySideChoice({ ...sideChoiceOf("spring", ""), manual: "manual" })).toHaveProperty("error");
+    expect(applySideChoice({ ...sideChoiceOf("air_return", ""), manual: "manual" })).toHaveProperty("error");
     expect(applySideChoice({ ...sideChoiceOf("solenoid", ""), manual: "manual", mech: "mechanical" })).toHaveProperty("error");
     expect(applySideChoice({ ...sideChoiceOf("spring", ""), spring: false })).toHaveProperty("error");
     expect(applySideChoice({ ...sideChoiceOf("solenoid", ""), piloted: true, pilotExt: true })).toEqual({ act: "solenoid_pilot_ext", aux: "", piloted: "" });
@@ -122,15 +122,20 @@ describe("comandi di un lato come nella finestra (ritorni, pilotato, tre menu)",
     expect(applySideChoice({ ...sideChoiceOf("lever", ""), mech: "mechanical" })).toEqual({ act: "lever", aux: "mechanical", piloted: "" });
   });
 
-  it("molla meccanica con un comando: centraggio con tre posizioni, errore con due; l'esito c'è anche con l'errore", async () => {
+  it("molla meccanica con un comando: centraggio con tre posizioni, altrimenti disegnata in più", async () => {
     const { applySideChoice, sideChoiceOf } = await import("../src/model/valveConfig");
     const lever3 = sideChoiceOf("lever", "", "", 3);
     expect(lever3.spring).toBe(true);
     expect(applySideChoice(lever3, 3)).toEqual({ act: "lever", aux: "", piloted: "" });
     expect(sideChoiceOf("lever_detent", "", "", 3).spring).toBe(false);
     expect(applySideChoice({ ...lever3, spring: false }, 3)).toMatchObject({ act: "lever", error: expect.stringContaining("centraggio") });
-    expect(applySideChoice(lever3, 2)).toMatchObject({ act: "lever", error: expect.stringContaining("due posizioni") });
-    expect(applySideChoice({ ...sideChoiceOf("lever_detent", ""), spring: true }, 3)).toHaveProperty("error");
+    expect(applySideChoice(lever3, 2)).toEqual({ act: "lever", aux: "", piloted: "", spring: true });
+    expect(applySideChoice({ ...sideChoiceOf("lever_detent", ""), spring: true }, 3)).toEqual({ act: "lever_detent", aux: "", piloted: "", spring: true });
+    // molla e molla pneumatica: il comando apposta; con l'alimentazione esterna la molla è in più
+    const air = sideChoiceOf("air_return", "");
+    expect(applySideChoice({ ...air, spring: true })).toEqual({ act: "spring_air_return", aux: "", piloted: "" });
+    expect(applySideChoice({ ...air, spring: true, airExt: true })).toEqual({ act: "air_return_ext", aux: "", piloted: "", spring: true });
+    expect(sideChoiceOf("air_return_ext", "", "", 2, true)).toMatchObject({ air: true, airExt: true, spring: true });
     expect(applySideChoice({ ...sideChoiceOf("lever", ""), air: true })).toMatchObject({ act: "air_return", error: expect.any(String) });
     expect(applySideChoice({ ...sideChoiceOf("lever", ""), manual: "" })).toEqual({ act: null, aux: "", piloted: "", error: expect.any(String) });
   });
@@ -155,6 +160,29 @@ describe("molla meccanica insieme a un altro comando", () => {
     const both = valveArtSvg({ ...base, actuation_12: "spring_air_return" } as never);
     expect(both.x0 + both.w).toBeCloseTo(air.x0 + air.w, 5); // non più largo a destra
     expect(both.svg.length).toBeGreaterThan(air.svg.length); // la molla c'è, sopra la molla pneumatica
+  });
+
+  it("la molla sta sopra, centrata sul lato alto della casella, anche con la molla pneumatica esterna", () => {
+    const base = { id: "V", type: "directional_valve", function: "3/2", actuation_14: "pilot" } as const;
+    const sar = valveArtSvg({ ...base, actuation_12: "spring_air_return" } as never);
+    const ext = valveArtSvg({ ...base, actuation_12: "air_return_ext", spring_12: "yes" } as never);
+    const extNo = valveArtSvg({ ...base, actuation_12: "air_return_ext" } as never);
+    // stessa molla (specchiata sul lato 12, a 2,5M dalla casella larga 8M), sul lato alto y = 0
+    expect(sar.svg).toContain("10.5,0 ");
+    expect(ext.svg).toContain("10.5,0 ");
+    expect(extNo.svg).not.toContain("10.5,0 ");
+    // la linea dell'alimentazione esterna resta
+    expect(ext.svg.match(/stroke-dasharray/g)?.length).toBe(extNo.svg.match(/stroke-dasharray/g)?.length);
+  });
+
+  it("molla in più sopra un comando con due posizioni; si salva solo dove ci sta", async () => {
+    const { applyValveConfig, valveConfigOf } = await import("../src/model/valveConfig");
+    const c = { id: "V", type: "directional_valve", function: "5/2", actuation_14: "solenoid", actuation_12: "solenoid" } as never;
+    const out = applyValveConfig(c, { ...valveConfigOf(c), spring14: true, spring12: true, act12: "spring" });
+    expect(out.spring_14).toBe("yes");
+    expect(out.spring_12).toBeUndefined();
+    expect(valveArtSvg(out).svg).toContain("-2.5,0 ");
+    expect(valveConfigOf(out).spring14).toBe(true);
   });
 
   it("un lato senza comando non si disegna (anteprima della finestra)", () => {

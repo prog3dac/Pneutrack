@@ -16,7 +16,7 @@ import {
   applySideChoice, applyValveConfig, defaultBoxes, DRIVE_ACTUATIONS, MANUAL_ACTUATIONS, MECH_ACTUATIONS, sideChoiceOf,
   valveConfigOf, type SideChoice, type ValveConfig,
 } from "../model/valveConfig";
-import { boxIndex, boxPaths, boxPosition, CELLS, formatBox, parseBox, sameBox, WAYS, WAY_PORTS, type Ways } from "../model/valveBody";
+import { boxIndex, boxPaths, boxPosition, CELLS, formatBox, parseBox, sameBox, valveBoxes, WAYS, WAY_PORTS, type Ways } from "../model/valveBody";
 import { geometry } from "./symbols";
 import { actuationIconSvg, cellIconSvg, controlIconSvg, VALVE_ART, valveArtSvg } from "./valveArt";
 
@@ -117,8 +117,8 @@ function picker(name: string, label: string, options: PickOption[], value: strin
 export function openValveDialog(opts: ValveDialogOptions): () => void {
   const cfg: ValveConfig = valveConfigOf(opts.comp);
   const sides: Record<Side, SideChoice> = {
-    "14": sideChoiceOf(cfg.act14, cfg.aux14, cfg.piloted14, cfg.boxes.length),
-    "12": sideChoiceOf(cfg.act12, cfg.aux12, cfg.piloted12, cfg.boxes.length),
+    "14": sideChoiceOf(cfg.act14, cfg.aux14, cfg.piloted14, cfg.boxes.length, cfg.spring14),
+    "12": sideChoiceOf(cfg.act12, cfg.aux12, cfg.piloted12, cfg.boxes.length, cfg.spring12),
   };
   /** lato senza comando: nell'anteprima non si disegna nulla */
   const noCommand: Record<Side, boolean> = { "14": false, "12": false };
@@ -180,20 +180,30 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
     if (r.error) sideErrors[side] = r.error; else delete sideErrors[side];
     noCommand[side] = !r.act;
     if (!r.act) return;
-    if (side === "14") { cfg.act14 = r.act; cfg.aux14 = r.aux; cfg.piloted14 = r.piloted; }
-    else { cfg.act12 = r.act; cfg.aux12 = r.aux; cfg.piloted12 = r.piloted; }
+    if (side === "14") { cfg.act14 = r.act; cfg.aux14 = r.aux; cfg.piloted14 = r.piloted; cfg.spring14 = !!r.spring; }
+    else { cfg.act12 = r.act; cfg.aux12 = r.aux; cfg.piloted12 = r.piloted; cfg.spring12 = !!r.spring; }
   }
 
-  /** con tre posizioni la molla di centraggio accompagna i comandi senza arresto; con due la molla è il ritorno */
-  function autoSpring(side: Side) {
+  /**
+   * Molla di centraggio: con tre posizioni accompagna sempre i comandi senza arresto. Al cambio del numero di
+   * posizioni la molla dei lati con un comando segue la regola; con due posizioni resta quella scelta.
+   */
+  function autoSpring(side: Side, positionsChanged = false) {
     const s = sides[side];
     if (s.air) return;
     const r = applySideChoice({ ...s, spring: false }, positions());
-    if (r.act && !isReturn(r.act)) s.spring = positions() === 3 && !isManualDetent(r.act);
+    if (!r.act || isReturn(r.act)) return;
+    if (positions() === 3) s.spring = !isManualDetent(r.act);
+    else if (positionsChanged) s.spring = false;
   }
 
   /** dopo un cambio di caselle: molle di centraggio e controlli dei due lati con il nuovo numero di posizioni */
-  function resyncSides() { for (const side of ["14", "12"] as const) { autoSpring(side); syncSide(side); } }
+  let lastPositions = positions();
+  function resyncSides() {
+    const changed = positions() !== lastPositions;
+    lastPositions = positions();
+    for (const side of ["14", "12"] as const) { autoSpring(side, changed); syncSide(side); }
+  }
 
   function setSide(side: Side, patch: Partial<SideChoice>) {
     const s = sides[side] = { ...sides[side], ...patch };
@@ -303,7 +313,7 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
     // posizione iniziale: un pallino sotto ogni casella; si sceglie solo nelle bistabili
     initSet.replaceChildren(el("legend", {}, "Posizione iniziale"));
     const radios = el("div", { class: "vd-radios4" });
-    const n = cfg.boxes.length;
+    const n = data ? valveBoxes(data).length : 0;
     const restIdx = data ? boxIndex(restPosition(data), n) : -1;
     const bist = !!data && isBistable(data);
     for (let i = 0; i < SLOTS; i++) {
@@ -315,9 +325,10 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
       c.append(r);
       radios.append(c);
     }
-    initSet.append(radios);
-    initSet.title = bist ? "Valvola bistabile: scegli in quale casella parte"
-      : n === 3 ? "Tre posizioni: parte dal centro" : "Parte dalla casella del ritorno";
+    const hint = bist ? "Bistabile: scegli la casella da cui parte."
+      : !data ? "" : n === 3 ? "Tre posizioni: parte sempre dal centro." : "Monostabile: parte dalla casella del ritorno.";
+    initSet.append(radios, el("div", { class: "vd-hint" }, hint));
+    initSet.title = hint;
   }
 
   // --- segnale dominante, portata, comando ausiliario ---------------------------------------------
@@ -401,12 +412,6 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
         notes.push(["error", e instanceof ParameterError || e instanceof Error ? e.message.replace(/^[^:]+: /, "") : String(e)]);
       }
     }
-    if (full) { renderSide(left, "14"); renderSide(right, "12"); }
-    renderCells(data);
-    renderDominant();
-    if (full) renderFlow();
-    ways.value = String(cfg.ways);
-    apply.disabled = !result;
     // l'anteprima segue ogni scelta, anche quando non va ancora bene: le caselle piene da sinistra e i comandi scelti
     let draft: ComponentData | null = data;
     if (!draft) {
@@ -416,6 +421,12 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
         for (const side of ["14", "12"] as const) if (noCommand[side]) draft[`actuation_${side}`] = "none" as Actuation;
       } catch { draft = null; }
     }
+    if (full) { renderSide(left, "14"); renderSide(right, "12"); }
+    renderCells(draft);
+    renderDominant();
+    if (full) renderFlow();
+    ways.value = String(cfg.ways);
+    apply.disabled = !result;
     const shown = data ?? lastGood;
     if (look.value === "file") {
       let a: ReturnType<typeof valveArtSvg>;

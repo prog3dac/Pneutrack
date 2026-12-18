@@ -109,6 +109,12 @@ export interface ComponentData {
    */
   piloted_14?: string;
   piloted_12?: string;
+  /**
+   * molla meccanica disegnata sopra il comando del lato ("yes"): con due posizioni o con un comando con arresto, o sopra
+   * la molla pneumatica esterna. Solo grafica: in simulazione il ritorno e i comandi restano quelli del lato
+   */
+  spring_14?: string;
+  spring_12?: string;
   /** ammortizzo pneumatico regolabile: "none", "both", "cap" (fondello), "rod" (testata) */
   cushioning?: string;
   /** comando manuale ausiliario dei solenoidi: "none", "push" (a impulso), "detent" (con arresto) */

@@ -31,6 +31,9 @@ export interface ValveConfig {
   /** stadio pilota disegnato davanti ai comandi non elettrici (solo grafica), "" se manca */
   piloted14: Piloted | "";
   piloted12: Piloted | "";
+  /** molla meccanica disegnata sopra un altro comando o sopra la molla pneumatica esterna (solo grafica) */
+  spring14: boolean;
+  spring12: boolean;
   /** bistabili: casella di partenza */
   initial: "14" | "12";
   /** "" se nessun lato è dominante */
@@ -50,6 +53,12 @@ export function defaultBoxes(ways: Ways, positions: number): string[] {
 
 export type Guard = "none" | "cover" | "lock";
 /** Comandi con lo stadio pilota disegnato a parte: non i ritorni, non i solenoidi (lì il pilotaggio è nel comando). */
+/**
+ * La molla meccanica in più si disegna dove il comando non ne ha già una: sopra la molla pneumatica esterna, sopra un
+ * comando con due posizioni o con arresto. Con tre posizioni e un comando senza arresto c'è già quella di centraggio.
+ */
+export const extraSpringFits = (a: Actuation, positions: number) =>
+  a === "air_return_ext" || (!isReturn(a) && (positions !== 3 || isManualDetent(a)));
 const canPilot = (a: Actuation) => !isReturn(a) && a !== "solenoid" && a !== "solenoid_pilot" && a !== "solenoid_pilot_ext";
 const guardOf = (v: string | undefined): Guard => (v === "cover" || v === "lock" ? v : "none");
 
@@ -68,6 +77,8 @@ export function valveConfigOf(c: ComponentData): ValveConfig {
     guard12: guardOf(c.guard_12),
     piloted14: pilotedOf(c.piloted_14) ?? "",
     piloted12: pilotedOf(c.piloted_12) ?? "",
+    spring14: c.spring_14 === "yes",
+    spring12: c.spring_12 === "yes",
     initial: c.initial === "14" ? "14" : "12",
     dominant: c.dominant === "14" || c.dominant === "12" ? c.dominant : "",
     flow: c.params?.flow ?? "",
@@ -107,6 +118,10 @@ export function applyValveConfig(c: ComponentData, cfg: ValveConfig): ComponentD
     const piloted = side === "14" ? cfg.piloted14 : cfg.piloted12;
     if (piloted && canPilot(act)) out[`piloted_${side}`] = piloted;
     else delete out[`piloted_${side}`];
+    // molla meccanica in più: solo dove il comando non la porta già (ritorno, molla di centraggio)
+    const spring = side === "14" ? cfg.spring14 : cfg.spring12;
+    if (spring && extraSpringFits(act, boxes.length)) out[`spring_${side}`] = "yes";
+    else delete out[`spring_${side}`];
   }
   out.override = isElectric(cfg.act14) || isElectric(cfg.act12) ? cfg.override : "none";
   if (isBistable(out) && cfg.initial === "14") out.initial = "14"; else delete out.initial;
@@ -121,7 +136,7 @@ export function applyValveConfig(c: ComponentData, cfg: ValveConfig): ComponentD
 
 /** Campi della valvola da ricordare nella libreria «Le mie valvole» (senza sigla, finecorsa e codice). */
 export function valveTemplate(c: ComponentData): Partial<ComponentData> {
-  const keep = ["label", "function", "boxes", "actuation_14", "actuation_12", "aux_14", "aux_12", "guard_14", "guard_12", "piloted_14", "piloted_12", "override",
+  const keep = ["label", "function", "boxes", "actuation_14", "actuation_12", "aux_14", "aux_12", "guard_14", "guard_12", "piloted_14", "piloted_12", "spring_14", "spring_12", "override",
     "initial", "dominant", "params"] as const;
   const out: Partial<ComponentData> = {};
   for (const k of keep) if (c[k] !== undefined) (out as Record<string, unknown>)[k] = structuredClone(c[k]);
@@ -176,8 +191,9 @@ const EMPTY_SIDE: SideChoice = { spring: false, air: false, airExt: false, pilot
  * Scelte della finestra per un lato. Con tre posizioni la molla di centraggio sta sui lati con un comando senza
  * arresto: nella finestra è la casella «Ritorno a molla» spuntata insieme al comando, come in FluidSIM.
  */
-export function sideChoiceOf(act: Actuation, aux: Actuation | "", piloted: Piloted | "" = "", positions = 2): SideChoice {
+export function sideChoiceOf(act: Actuation, aux: Actuation | "", piloted: Piloted | "" = "", positions = 2, spring = false): SideChoice {
   const s: SideChoice = { ...EMPTY_SIDE };
+  if (spring && extraSpringFits(act, positions)) s.spring = true;
   if (piloted && !isReturn(act)) { s.piloted = true; s.pilotExt = piloted === "ext"; }
   if (positions === 3 && !isReturn(act) && !isManualDetent(act)) s.spring = true;
   switch (act) {
@@ -199,14 +215,19 @@ export function sideChoiceOf(act: Actuation, aux: Actuation | "", piloted: Pilot
 }
 
 /** Esito delle scelte di un lato: il comando (null se manca) e, se le scelte non vanno, il motivo. */
-export interface SideResult { act: Actuation | null; aux: Actuation | ""; piloted: Piloted | ""; error?: string }
+export interface SideResult {
+  act: Actuation | null; aux: Actuation | ""; piloted: Piloted | "";
+  /** molla meccanica disegnata in più (sopra il comando o sopra la molla pneumatica esterna) */
+  spring?: true;
+  error?: string;
+}
 
 /**
  * Comando, secondo comando e stadio pilota del lato dalle scelte della finestra. Anche quando le scelte non vanno
  * restituisce il meglio che si può disegnare, con il motivo in `error`, così l'anteprima segue ogni scelta.
  * - La molla pneumatica è un ritorno: esclude gli altri comandi.
- * - La molla meccanica da sola è il ritorno; insieme a un comando è la molla di centraggio, che c'è solo con tre
- *   posizioni e con un comando senza arresto (e allora c'è sempre).
+ * - La molla meccanica da sola è il ritorno. Insieme a un comando si disegna sopra: con tre posizioni e un comando
+ *   senza arresto è la molla di centraggio (che allora c'è sempre); negli altri casi è solo disegnata.
  * - Senza ritorno vale il primo tra pneumatico/elettrico, manuale e meccanico; il successivo è il secondo comando
  *   (al massimo due comandi per lato, come nel componente).
  * - «Pilotato» sul solenoide dà il solenoide pilotato; sugli altri comandi è lo stadio pilota disegnato; da solo è il
@@ -218,16 +239,16 @@ export function applySideChoice(s: SideChoice, positions = 2): SideResult {
   const drive: Actuation | "" = solenoid ? (pil === "ext" ? "solenoid_pilot_ext" : "solenoid_pilot") : s.drive;
   const cmds = [drive, s.manual, s.mech, s.manual2 ?? ""].filter((a): a is Actuation => !!a);
   if (s.air) {
-    const act: Actuation = s.spring ? "spring_air_return" : s.airExt ? "air_return_ext" : "air_return";
-    const r: SideResult = { act, aux: "", piloted: "" };
+    // molla e molla pneumatica: c'è il comando apposta; con l'alimentazione esterna la molla è in più
+    const act: Actuation = s.airExt ? "air_return_ext" : s.spring ? "spring_air_return" : "air_return";
+    const r: SideResult = { act, aux: "", piloted: "", ...(s.spring && s.airExt ? { spring: true as const } : {}) };
     return cmds.length || pil ? { ...r, error: "la molla pneumatica è un ritorno: il lato non ha altri comandi" } : r;
   }
   if (!cmds.length && pil) cmds.push("pilot");
   if (!cmds.length) return s.spring ? { act: "spring", aux: "", piloted: "" } : { act: null, aux: "", piloted: "", error: "manca il comando (o il ritorno)" };
   const out: SideResult = { act: cmds[0]!, aux: cmds[1] ?? "", piloted: canPilot(cmds[0]!) ? pil : "" };
+  if (s.spring && extraSpringFits(out.act!, positions)) out.spring = true;
   if (cmds.length > 2) return { ...out, error: "al massimo due comandi per lato" };
-  if (s.spring && positions !== 3) return { ...out, error: "con due posizioni la molla va sul lato senza comando" };
-  if (s.spring && isManualDetent(out.act!)) return { ...out, error: "un comando con arresto non ha la molla di centraggio" };
   if (!s.spring && positions === 3 && !isManualDetent(out.act!)) {
     return { ...out, error: "con tre posizioni un comando senza arresto ha la molla di centraggio" };
   }

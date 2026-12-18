@@ -834,3 +834,4 @@ a.palette-item { color: var(--text); text-decoration: none; }
 .vd-keep { display: flex; align-items: center; justify-content: flex-end; gap: 4px; font-size: 12px; color: var(--muted); margin-top: 4px; }
 .vd-ovrrow.off > span { color: var(--muted, #8a94a3); }
 .vd-ovrrow .vd-pick { min-width: 72px; }
+.vd-hint { font-size: 12px; color: var(--muted, #6b7280); text-align: center; padding-top: 2px; }

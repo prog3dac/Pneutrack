@@ -18,6 +18,7 @@ import {
 import {
   boxIndex, CELLS, formatBox, sameBox, valveBoxes, waysOf, type BoxItem, type Ways,
 } from "../model/valveBody";
+import { extraSpringFits } from "../model/valveConfig";
 import { parseSymbol } from "../symbol-editor/library";
 import { bbox, mapItem, shapeSvg, type Item, type TextItem } from "../symbol-editor/model";
 
@@ -368,8 +369,10 @@ export function valveArtSvg(c: ComponentData, art: ValveArt = VALVE_ART): ValveA
     // riga in alto: molla di centraggio (tre posizioni senza arresto), secondo comando, comando ausiliario
     let top = x;
     const detent = map?.[1] === "n";
-    if (act === "spring_air_return") top += place("spring", 0, -top, upper, label);
-    else if (n === 3 && !detent && !isReturn(act)) top += place("spring", 0, -top, upper, `${label}, molla di centraggio`);
+    // molla meccanica insieme a un altro comando: sopra, centrata sul lato alto della casella (esempi del file)
+    const extra = c[`spring_${side}` as keyof ComponentData] === "yes" && extraSpringFits(act, n);
+    if (act === "spring_air_return" || extra) top += place("spring", 0, -top, 0, label);
+    else if (n === 3 && !detent && !isReturn(act)) top += place("spring", 0, -top, 0, `${label}, molla di centraggio`);
     const aux = c[`aux_${side}`] as Actuation | undefined;
     if (aux && ACTUATION_ART[aux]) top += place(ACTUATION_ART[aux]![0], 0, -top, upper, `Lato ${side}, secondo comando`);
     if (isElectric(act) && (c.override === "push" || c.override === "detent")) {
