@@ -116,7 +116,9 @@ function picker(name: string, label: string, options: PickOption[], value: strin
 /** Apre la finestra. Restituisce la funzione che la chiude. */
 export function openValveDialog(opts: ValveDialogOptions): () => void {
   const cfg: ValveConfig = valveConfigOf(opts.comp);
-  const sides: Record<Side, SideChoice> = { "14": sideChoiceOf(cfg.act14, cfg.aux14), "12": sideChoiceOf(cfg.act12, cfg.aux12) };
+  const sides: Record<Side, SideChoice> = {
+    "14": sideChoiceOf(cfg.act14, cfg.aux14, cfg.piloted14), "12": sideChoiceOf(cfg.act12, cfg.aux12, cfg.piloted12),
+  };
   const sideErrors: Partial<Record<Side, string>> = {};
   // caselle nei quattro posti, "" = vuoto
   let slots: string[] = Array.from({ length: SLOTS }, (_, i) => cfg.boxes[i] ?? "");
@@ -164,13 +166,14 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
   function setSide(side: Side, patch: Partial<SideChoice>) {
     const s = sides[side] = { ...sides[side], ...patch };
     if (!s.air) s.airExt = false;
-    if (s.drive !== "solenoid") { s.piloted = false; }
+    if (s.spring || s.air) s.piloted = false;
     if (!s.piloted) s.pilotExt = false;
     const r = applySideChoice(s);
     if ("error" in r) sideErrors[side] = r.error;
     else {
       delete sideErrors[side];
-      if (side === "14") { cfg.act14 = r.act; cfg.aux14 = r.aux; } else { cfg.act12 = r.act; cfg.aux12 = r.aux; }
+      if (side === "14") { cfg.act14 = r.act; cfg.aux14 = r.aux; cfg.piloted14 = r.piloted; }
+      else { cfg.act12 = r.act; cfg.aux12 = r.aux; cfg.piloted12 = r.piloted; }
     }
     update();
   }
@@ -181,7 +184,7 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
     fs.replaceChildren(el("legend", {}, side === "14" ? "Comando sinistro (14)" : "Comando destro (12)"));
     fs.append(
       check(`vd-spring-${side}`, "Ritorno a molla", s.spring, false, (v) => setSide(side, { spring: v, ...(v ? { drive: "", manual: "", mech: "", manual2: undefined } : {}) })),
-      check(`vd-piloted-${side}`, "Pilotato (solenoide indiretto)", s.piloted, s.drive !== "solenoid", (v) => setSide(side, { piloted: v })),
+      check(`vd-piloted-${side}`, "Pilotato (comando indiretto)", s.piloted, ret, (v) => setSide(side, { piloted: v })),
       check(`vd-pilotext-${side}`, "Alimentazione esterna", s.pilotExt, !s.piloted, (v) => setSide(side, { pilotExt: v }), true),
       check(`vd-air-${side}`, "Molla pneumatica", s.air, false, (v) => setSide(side, { air: v, ...(v ? { drive: "", manual: "", mech: "", manual2: undefined } : {}) })),
       check(`vd-airext-${side}`, "Alimentazione esterna", s.airExt, !s.air, (v) => setSide(side, { airExt: v }), true),

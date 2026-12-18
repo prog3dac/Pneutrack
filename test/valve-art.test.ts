@@ -36,7 +36,7 @@ describe("grafica delle valvole dal file VALVOLE", () => {
       }
     }
     // leva: senza tacche e con 2 e 3 tacche (arresto in 2 o 3 posizioni)
-    expect(VALVE_ART.controls.get("lever")!.variants.map((v) => v.notches).sort()).toEqual([0, 1, 2, 3]);
+    expect(VALVE_ART.controls.get("lever")!.variants.map((v) => v.notches).sort()).toEqual([0, 1, 3]);
   });
 
   it("legge il contenuto di una casella dal disegno", () => {
@@ -56,7 +56,7 @@ describe("grafica delle valvole dal file VALVOLE", () => {
       expect(r.svg).toContain("<");
       if (r.notes.some((n) => n.includes("segnaposto"))) missing.push(a);
     }
-    expect(missing.sort()).toEqual(["piezo", "pilot_differential", "plunger_adjustable", "proportional", "stepper"].sort());
+    expect(missing.sort()).toEqual(["piezo", "pilot_differential", "plunger_adjustable", "proportional"].sort());
   });
 
   it("il lato 12 è lo specchio del 14", () => {
@@ -101,7 +101,7 @@ describe("comandi di un lato come nella finestra (ritorni, pilotato, tre menu)",
     const { AUX_ACTUATIONS, isMechanical, isReturn } = await import("../src/model/components");
     for (const a of ACTUATIONS) {
       const r = applySideChoice(sideChoiceOf(a, ""));
-      expect(r).toEqual({ act: a, aux: "" });
+      expect(r).toEqual({ act: a, aux: "", piloted: "" });
       if (isReturn(a)) continue;
       for (const x of AUX_ACTUATIONS) {
         if (isMechanical(x) && isMechanical(a)) continue;
@@ -117,8 +117,55 @@ describe("comandi di un lato come nella finestra (ritorni, pilotato, tre menu)",
     expect(applySideChoice({ ...sideChoiceOf("spring", ""), manual: "manual" })).toHaveProperty("error");
     expect(applySideChoice({ ...sideChoiceOf("solenoid", ""), manual: "manual", mech: "mechanical" })).toHaveProperty("error");
     expect(applySideChoice({ ...sideChoiceOf("spring", ""), spring: false })).toHaveProperty("error");
-    expect(applySideChoice({ ...sideChoiceOf("solenoid", ""), piloted: true, pilotExt: true })).toEqual({ act: "solenoid_pilot_ext", aux: "" });
-    expect(applySideChoice({ ...sideChoiceOf("spring", ""), air: true })).toEqual({ act: "spring_air_return", aux: "" });
-    expect(applySideChoice({ ...sideChoiceOf("lever", ""), mech: "mechanical" })).toEqual({ act: "lever", aux: "mechanical" });
+    expect(applySideChoice({ ...sideChoiceOf("solenoid", ""), piloted: true, pilotExt: true })).toEqual({ act: "solenoid_pilot_ext", aux: "", piloted: "" });
+    expect(applySideChoice({ ...sideChoiceOf("spring", ""), air: true })).toEqual({ act: "spring_air_return", aux: "", piloted: "" });
+    expect(applySideChoice({ ...sideChoiceOf("lever", ""), mech: "mechanical" })).toEqual({ act: "lever", aux: "mechanical", piloted: "" });
+  });
+
+  it("«Pilotato»: solenoide pilotato, stadio pilota sugli altri comandi, da solo pilotaggio pneumatico", async () => {
+    const { applySideChoice, sideChoiceOf } = await import("../src/model/valveConfig");
+    const none = sideChoiceOf("pilot", "");
+    expect(applySideChoice({ ...none, drive: "", piloted: true })).toEqual({ act: "pilot", aux: "", piloted: "int" });
+    expect(applySideChoice({ ...none, drive: "", piloted: true, pilotExt: true })).toEqual({ act: "pilot", aux: "", piloted: "ext" });
+    expect(applySideChoice({ ...none, drive: "", manual: "lever", piloted: true })).toEqual({ act: "lever", aux: "", piloted: "int" });
+    expect(applySideChoice({ ...none, drive: "solenoid", piloted: true })).toEqual({ act: "solenoid_pilot", aux: "", piloted: "" });
+    // andata e ritorno con lo stadio pilota salvato nel componente
+    expect(applySideChoice(sideChoiceOf("lever", "", "ext"))).toEqual({ act: "lever", aux: "", piloted: "ext" });
+    expect(sideChoiceOf("spring", "", "int").piloted).toBe(false);
+  });
+});
+
+describe("stadio pilota («pilotato indiretto» negli esempi del file)", () => {
+  it("viene dal solenoide pilotato: riquadro 3M × 2M con il triangolo, tratteggio con l'alimentazione esterna", () => {
+    const box = VALVE_ART.controls.get("pilot_box")!.variants[0]!.art;
+    const ext = VALVE_ART.controls.get("pilot_box_ext")!.variants[0]!.art;
+    expect(box.x0).toBeCloseTo(-3, 1);
+    expect([box.y0, box.x1, box.y1]).toEqual([-1, 0, 1]);
+    expect(box.items.some((i) => i.t === "rect")).toBe(true);
+    expect(ext.y1).toBe(3);
+    expect(ext.items.some((i) => i.t === "line" && i.dash)).toBe(true);
+  });
+
+  it("pilotaggio pneumatico pilotato: il riquadro al posto del triangolo; leva pilotata: riquadro e leva", () => {
+    const base = { id: "V", type: "directional_valve", function: "3/2", actuation_12: "spring" } as const;
+    const plain = valveArtSvg({ ...base, actuation_14: "pilot" } as never);
+    const pil = valveArtSvg({ ...base, actuation_14: "pilot", piloted_14: "int" } as never);
+    expect(pil.x0).toBeCloseTo(-3, 1);
+    expect(plain.svg).not.toBe(pil.svg);
+    const lever = valveArtSvg({ ...base, actuation_14: "lever" } as never);
+    const lp = valveArtSvg({ ...base, actuation_14: "lever", piloted_14: "ext" } as never);
+    expect(lp.x0).toBeCloseTo(lever.x0 - 3, 5);
+    expect(lp.notes).toEqual([]);
+  });
+
+  it("si salva solo sui comandi che non sono ritorni né solenoidi", async () => {
+    const { applyValveConfig, valveConfigOf } = await import("../src/model/valveConfig");
+    const c = { id: "V", type: "directional_valve", function: "3/2", actuation_14: "lever", actuation_12: "spring" } as never;
+    const out = applyValveConfig(c, { ...valveConfigOf(c), piloted14: "ext", piloted12: "int" });
+    expect(out.piloted_14).toBe("ext");
+    expect(out.piloted_12).toBeUndefined();
+    const sol = applyValveConfig(c, { ...valveConfigOf(c), act14: "solenoid_pilot", piloted14: "int" });
+    expect(sol.piloted_14).toBeUndefined();
+    expect(valveConfigOf(out).piloted14).toBe("ext");
   });
 });

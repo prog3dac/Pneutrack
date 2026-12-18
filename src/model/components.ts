@@ -103,6 +103,12 @@ export interface ComponentData {
   /** protezione del comando manuale del lato: "cover" (protezione), "lock" (protezione con blocco) */
   guard_14?: string;
   guard_12?: string;
+  /**
+   * stadio pilota disegnato davanti al comando del lato: "int" (alimentazione interna), "ext" (esterna). Solo grafica:
+   * il comando agisce sulla valvola come senza; per il solenoide il pilotaggio è nel comando (solenoid_pilot…)
+   */
+  piloted_14?: string;
+  piloted_12?: string;
   /** ammortizzo pneumatico regolabile: "none", "both", "cap" (fondello), "rod" (testata) */
   cushioning?: string;
   /** comando manuale ausiliario dei solenoidi: "none", "push" (a impulso), "detent" (con arresto) */
@@ -390,6 +396,9 @@ export const isPilot = (a?: Actuation) => a === "pilot" || a === "pilot_differen
 /** Comandi con una porta di pilotaggio (12 o 14): pilotaggio pneumatico o alimentazione esterna del pilota. */
 export const hasPilotPort = (a?: Actuation) => isPilot(a) || a === "solenoid_pilot_ext" || a === "air_return_ext";
 /** Comandi di ritorno: riportano la valvola a riposo quando l'altro lato non è azionato. */
+export type Piloted = "int" | "ext";
+/** Stadio pilota scritto nel componente, o undefined se non c'è. */
+export const pilotedOf = (v?: string): Piloted | undefined => (v === "int" || v === "ext" ? v : undefined);
 export const isReturn = (a?: Actuation) =>
   a === "spring" || a === "air_return" || a === "air_return_ext" || a === "spring_air_return";
 /** Comandi manuali: si azionano a mano, anche come secondo comando dello stesso lato. */

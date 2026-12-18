@@ -13,7 +13,7 @@
  */
 import raw from "../assets/simboli/VALVOLE.json";
 import {
-  isElectric, isReturn, restPosition, type Actuation, type ComponentData,
+  isElectric, isReturn, pilotedOf, restPosition, type Actuation, type ComponentData,
 } from "../model/components";
 import {
   boxIndex, CELLS, formatBox, sameBox, valveBoxes, waysOf, type BoxItem, type Ways,
@@ -32,8 +32,8 @@ export interface ValveArt { controls: Map<string, ControlArt>; ways: Map<Ways, W
 
 /** Nome della riga nel file → chiave del pezzo. `pair`: il file disegna il lato sinistro e il destro. */
 const LABELS: [RegExp, string, "pair" | "left" | "right"][] = [
-  [/^pulsante ausiliario con ritenuta$/, "override_detent", "left"],
-  [/^pulsante ausiliario$/, "override_push", "left"],
+  [/^(pulsante ausiliario con ritenuta|comando manuale ausiliario con arresto)$/, "override_detent", "left"],
+  [/^(pulsante ausiliario|comando manuale ausiliario)$/, "override_push", "left"],
   [/^molla pneumatica alimentazione esterna$/, "air_return_ext", "pair"],
   [/^solenoide comando indiretto alimentazione esterna$/, "solenoid_pilot_ext", "pair"],
   [/^comando pneumatico$/, "pilot", "pair"],
@@ -56,8 +56,9 @@ const LABELS: [RegExp, string, "pair" | "left" | "right"][] = [
   [/^chiave$/, "key", "left"],
   [/^protezione comando con/, "guard_lock", "left"],
   [/^protezione comando$/, "guard", "left"],
-  [/^fermo meccanico 2 posizioni$/, "detent_2", "left"],
-  [/^fermo meccanico 3 posizioni$/, "detent_3", "left"],
+  [/^(fermo meccanico|mantenimento) 2 posizioni$/, "detent_2", "left"],
+  [/^(fermo meccanico|mantenimento) 3 posizioni$/, "detent_3", "left"],
+  [/^motore passo passo$/, "stepper", "left"],
 ];
 
 /**
@@ -70,7 +71,7 @@ const ACTUATION_ART: Partial<Record<Actuation, [string, "n" | 0]>> = {
   pushpull_detent: ["pushpull", "n"], rotary: ["rotary", 0], rotary_knob: ["rotary", "n"], grip: ["grip", 0],
   key: ["key", "n"], lever: ["lever", 0], lever_detent: ["lever", "n"], pedal: ["pedal", 0],
   pedal_double: ["pedal_double", 0], mechanical: ["mechanical", 0], plunger: ["plunger", 0],
-  roller_oneway: ["roller_oneway", 0], spring: ["spring", 0], air_return: ["air_return", 0],
+  roller_oneway: ["roller_oneway", 0], spring: ["spring", 0], air_return: ["air_return", 0], stepper: ["stepper", 0],
   air_return_ext: ["air_return_ext", 0],
 };
 
@@ -112,7 +113,7 @@ function clusters(items: Item[]): Item[][] {
 /** Un comando del file portato nel suo sistema: attacco in x = 0, asse in y = 0, verso l'esterno x < 0. */
 function normalize(items: Item[], side: "14" | "12"): ArtPiece {
   const [x0, , x1] = boxOf(items);
-  const attach = snap(side === "14" ? x1 : x0);
+  const attach = snap(side === "14" ? x1 : x0, 0.25);
   // asse: il centro delle forme che toccano la casella (le due linee del comando, il riquadro del solenoide…)
   const edge = items.filter((it) => { const b = bbox(it); return close(side === "14" ? b[2] : b[0], side === "14" ? x1 : x0, 0.1); });
   const [, ey0, , ey1] = boxOf(edge.length ? edge : items);
@@ -122,32 +123,44 @@ function normalize(items: Item[], side: "14" | "12"): ArtPiece {
 
 function extractControls(items: Item[], issues: string[]): Map<string, ControlArt> {
   const labels = items.filter((i): i is TextItem => i.t === "text")
-    .map((t) => ({ t, rule: LABELS.find(([re]) => re.test(t.s.trim().toLowerCase())) }))
+    .map((t) => ({ t, rule: LABELS.find(([re]) => re.test(t.s.replace(/\s+/g, " ").trim().toLowerCase())) }))
     .filter((l) => l.rule);
   const out = new Map<string, ControlArt>();
   if (!labels.length) { issues.push("Nel file non ci sono i nomi dei comandi."); return out; }
+  // solo la colonna dell'elenco: i nomi ripetuti negli esempi, più a destra, non contano
   const lx = Math.min(...labels.map((l) => l.t.x));
-  const rows = new Map<TextItem, Item[]>();
-  for (const it of items) {
-    if (it.t === "text" || it.t === "port") continue;
+  const list = labels.filter((l) => l.t.x <= lx + 5);
+  const right = Math.max(...list.map((l) => l.t.x));
+  // i disegni a sinistra dei nomi, raggruppati; ogni gruppo va al nome che gli sta accanto:
+  // il testo occupa circa [y − 1.2, y + 0.2], vince la sovrapposizione verticale maggiore
+  const drawn = items.filter((it) => {
+    if (it.t === "text" || it.t === "port") return false;
     const b = bbox(it);
-    if (b[2] > lx + 0.01 || b[0] < lx - 40) continue;
-    const cy = (b[1] + b[3]) / 2;
-    let best: TextItem | null = null, d = 2.6;
-    for (const { t } of labels) { const dd = Math.abs(cy - (t.y - 0.5)); if (dd < d) { d = dd; best = t; } }
-    if (best) rows.set(best, [...(rows.get(best) ?? []), it]);
+    return b[2] <= right + 0.01 && b[0] >= lx - 40;
+  });
+  const rows = new Map<TextItem, Item[]>();
+  for (const g of clusters(drawn)) {
+    const [, y0, , y1] = boxOf(g);
+    let best: TextItem | null = null, ov = 0, dist = Infinity;
+    for (const { t } of list) {
+      const o = Math.min(y1, t.y + 0.2) - Math.max(y0, t.y - 1.2);
+      const d = Math.abs((y0 + y1) / 2 - (t.y - 0.6));
+      if (o > ov + 1e-6 || (o > 0 && Math.abs(o - ov) <= 1e-6 && d < dist)) { best = t; ov = o; dist = d; }
+    }
+    if (best) rows.set(best, [...(rows.get(best) ?? []), ...g]);
   }
-  for (const { t, rule } of labels) {
+  for (const { t, rule } of list) {
     const [, key, kind] = rule!;
     const groups = clusters(rows.get(t) ?? []);
     if (!groups.length) { issues.push(`«${t.s}»: nessun disegno accanto al nome.`); continue; }
     const variants: ControlVariant[] = groups.map((g, i) => {
-      const side: "14" | "12" = kind === "right" || (kind === "pair" && groups.length > 1 && i === groups.length - 1) ? "12" : "14";
+      // «pair»: a sinistra il disegno del lato 14, a destra quello del 12; se ce n'è uno solo è quello del 12
+      const side: "14" | "12" = kind === "right" || (kind === "pair" && i === groups.length - 1) ? "12" : "14";
       return { side, notches: g.filter(isNotch).length, art: normalize(g, side) };
     });
-    out.set(key, { key, label: t.s.trim(), variants });
+    out.set(key, { key, label: t.s.replace(/\s+/g, " ").trim(), variants });
   }
-  for (const [re, key] of LABELS) if (!out.has(key)) issues.push(`Nel file manca il comando «${re.source.replace(/[\^$]/g, "")}».`);
+  for (const [re, key] of LABELS) if (!out.has(key)) issues.push(`Nel file manca il comando «${re.source.replace(/[\^$()]/g, "").split("|").at(-1)}».`);
   return out;
 }
 
@@ -247,7 +260,14 @@ function extractWays(items: Item[], issues: string[]): Map<Ways, WaysArt> {
 
 export function extractValveArt(items: Item[]): ValveArt {
   const issues: string[] = [];
-  return { controls: extractControls(items, issues), ways: extractWays(items, issues), issues };
+  const controls = extractControls(items, issues);
+  // stadio pilota da solo («pilotato indiretto» negli esempi): la parte del solenoide pilotato attaccata alla casella
+  for (const [from, to] of [["solenoid_pilot", "pilot_box"], ["solenoid_pilot_ext", "pilot_box_ext"]] as const) {
+    const v = controls.get(from)?.variants.find((x) => x.side === "14") ?? controls.get(from)?.variants[0];
+    const part = v?.art.items.filter((it) => bbox(it)[0] >= -3.05) ?? [];
+    if (part.length) controls.set(to, { key: to, label: `pilotato indiretto${to.endsWith("ext") ? " alimentazione esterna" : ""}`, variants: [{ side: "14", notches: 0, art: piece(part) }] });
+  }
+  return { controls, ways: extractWays(items, issues), issues };
 }
 
 const SOURCE = parseSymbol((raw as { symbol?: unknown }).symbol ?? raw, "symbol");
@@ -267,7 +287,8 @@ function variant(art: ValveArt, key: string, notches: number): ControlVariant | 
 }
 
 const shift = (p: ArtPiece, dx: number, dy: number): Item[] => p.items.map((it) => mapItem(it, (x, y) => [x + dx, y + dy]));
-const width = (p: ArtPiece) => Math.max(0, -p.x0);
+/** ingombro verso l'esterno; gli scarti sotto 0,05M (punte dei triangoli) tornano sulla griglia di 0,25M */
+const width = (p: ArtPiece) => { const w = Math.max(0, -p.x0), g = snap(w, 0.25); return Math.abs(w - g) < 0.05 ? g : w; };
 
 /**
  * Simbolo della valvola composto con i pezzi del file. Coordinate in M: le caselle stanno tra x = 0 e
@@ -326,13 +347,20 @@ export function valveArtSvg(c: ComponentData, art: ValveArt = VALVE_ART): ValveA
     const map = ACTUATION_ART[act];
     const label = `Lato ${side}, ${act}`;
     let mainW = 0;
+    // stadio pilota («Pilotato»): il riquadro con il triangolo attaccato alla casella, il comando più in fuori;
+    // con il pilotaggio pneumatico il riquadro basta da solo
+    const piloted = isReturn(act) || act === "solenoid_pilot" || act === "solenoid_pilot_ext" ? undefined
+      : pilotedOf(c[`piloted_${side}` as keyof ComponentData] as string | undefined);
+    if (piloted) mainW = place(piloted === "ext" ? "pilot_box_ext" : "pilot_box", 0, -x, main, `${label}, stadio pilota`);
     if (act === "spring_air_return") {
       mainW = place("air_return", 0, -x, main, label);
       mainW += place("spring", 0, -x - mainW, main, label);
+    } else if (piloted && act === "pilot") {
+      // solo il riquadro pilota
     } else if (map) {
-      mainW = place(map[0], map[1] === "n" ? n : 0, -x, main, label);
+      mainW += place(map[0], map[1] === "n" ? n : 0, -x - mainW, main, label);
     } else {
-      mainW = place(`?${act}`, 0, -x, main, `${label} (comando senza disegno nel file)`);
+      mainW += place(`?${act}`, 0, -x - mainW, main, `${label} (comando senza disegno nel file)`);
     }
     const guard = c[`guard_${side}` as keyof ComponentData] as string | undefined;
     if (guard === "cover" || guard === "lock") place(guard === "lock" ? "guard_lock" : "guard", 0, -x - mainW - 1, main, `${label}, protezione`);
@@ -343,7 +371,7 @@ export function valveArtSvg(c: ComponentData, art: ValveArt = VALVE_ART): ValveA
     const aux = c[`aux_${side}`] as Actuation | undefined;
     if (aux && ACTUATION_ART[aux]) top += place(ACTUATION_ART[aux]![0], 0, -top, upper, `Lato ${side}, secondo comando`);
     if (isElectric(act) && (c.override === "push" || c.override === "detent")) {
-      const inner = act === "solenoid_pilot" || act === "solenoid_pilot_ext" ? x + 3 : x;
+      const inner = act === "solenoid_pilot" || act === "solenoid_pilot_ext" || piloted ? x + 3 : x;
       place(c.override === "detent" ? "override_detent" : "override_push", 0, -Math.max(top, inner), upper, "Comando manuale ausiliario");
     }
     const R = n * W;

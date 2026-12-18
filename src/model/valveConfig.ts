@@ -7,7 +7,8 @@
  * posizione iniziale di una monostabile…) si tolgono, così il componente resta valido.
  */
 import {
-  isBistable, isElectric, isManual, isMechanical, isReturn, STANDARD_FUNCTIONS, type Actuation, type ComponentData,
+  isBistable, isElectric, isManual, isMechanical, isReturn, pilotedOf, STANDARD_FUNCTIONS, type Actuation, type ComponentData,
+  type Piloted,
 } from "./components";
 import {
   CELLS, formatBox, parseBoxes, positionsOf, sameBox, STANDARD_BOXES, valveBoxes, waysOf, type BoxItem, type Ways,
@@ -27,6 +28,9 @@ export interface ValveConfig {
   /** protezione dei comandi manuali, per lato */
   guard14: Guard;
   guard12: Guard;
+  /** stadio pilota disegnato davanti ai comandi non elettrici (solo grafica), "" se manca */
+  piloted14: Piloted | "";
+  piloted12: Piloted | "";
   /** bistabili: casella di partenza */
   initial: "14" | "12";
   /** "" se nessun lato è dominante */
@@ -45,6 +49,8 @@ export function defaultBoxes(ways: Ways, positions: number): string[] {
 }
 
 export type Guard = "none" | "cover" | "lock";
+/** Comandi con lo stadio pilota disegnato a parte: non i ritorni, non i solenoidi (lì il pilotaggio è nel comando). */
+const canPilot = (a: Actuation) => !isReturn(a) && a !== "solenoid" && a !== "solenoid_pilot" && a !== "solenoid_pilot_ext";
 const guardOf = (v: string | undefined): Guard => (v === "cover" || v === "lock" ? v : "none");
 
 export function valveConfigOf(c: ComponentData): ValveConfig {
@@ -60,6 +66,8 @@ export function valveConfigOf(c: ComponentData): ValveConfig {
     override: c.override === "push" || c.override === "detent" ? c.override : "none",
     guard14: guardOf(c.guard_14),
     guard12: guardOf(c.guard_12),
+    piloted14: pilotedOf(c.piloted_14) ?? "",
+    piloted12: pilotedOf(c.piloted_12) ?? "",
     initial: c.initial === "14" ? "14" : "12",
     dominant: c.dominant === "14" || c.dominant === "12" ? c.dominant : "",
     flow: c.params?.flow ?? "",
@@ -95,6 +103,10 @@ export function applyValveConfig(c: ComponentData, cfg: ValveConfig): ComponentD
     const guard = side === "14" ? cfg.guard14 : cfg.guard12;
     if (guard !== "none" && isManual(act)) out[`guard_${side}`] = guard;
     else delete out[`guard_${side}`];
+    // stadio pilota: solo grafica; sui solenoidi è già nel comando, sui ritorni non c'è
+    const piloted = side === "14" ? cfg.piloted14 : cfg.piloted12;
+    if (piloted && canPilot(act)) out[`piloted_${side}`] = piloted;
+    else delete out[`piloted_${side}`];
   }
   out.override = isElectric(cfg.act14) || isElectric(cfg.act12) ? cfg.override : "none";
   if (isBistable(out) && cfg.initial === "14") out.initial = "14"; else delete out.initial;
@@ -109,7 +121,7 @@ export function applyValveConfig(c: ComponentData, cfg: ValveConfig): ComponentD
 
 /** Campi della valvola da ricordare nella libreria «Le mie valvole» (senza sigla, finecorsa e codice). */
 export function valveTemplate(c: ComponentData): Partial<ComponentData> {
-  const keep = ["label", "function", "boxes", "actuation_14", "actuation_12", "aux_14", "aux_12", "guard_14", "guard_12", "override",
+  const keep = ["label", "function", "boxes", "actuation_14", "actuation_12", "aux_14", "aux_12", "guard_14", "guard_12", "piloted_14", "piloted_12", "override",
     "initial", "dominant", "params"] as const;
   const out: Partial<ComponentData> = {};
   for (const k of keep) if (c[k] !== undefined) (out as Record<string, unknown>)[k] = structuredClone(c[k]);
@@ -160,8 +172,9 @@ export const MECH_ACTUATIONS: Actuation[] = ["plunger", "plunger_adjustable", "m
 
 const EMPTY_SIDE: SideChoice = { spring: false, air: false, airExt: false, piloted: false, pilotExt: false, manual: "", mech: "", drive: "" };
 
-export function sideChoiceOf(act: Actuation, aux: Actuation | ""): SideChoice {
+export function sideChoiceOf(act: Actuation, aux: Actuation | "", piloted: Piloted | "" = ""): SideChoice {
   const s: SideChoice = { ...EMPTY_SIDE };
+  if (piloted && !isReturn(act)) { s.piloted = true; s.pilotExt = piloted === "ext"; }
   switch (act) {
     case "spring": s.spring = true; return s;
     case "air_return": s.air = true; return s;
@@ -181,19 +194,24 @@ export function sideChoiceOf(act: Actuation, aux: Actuation | ""): SideChoice {
 }
 
 /**
- * Comando e secondo comando del lato dalle scelte della finestra, o il motivo per cui non si può. Il ritorno esclude
- * gli altri comandi; senza ritorno vale il primo tra pneumatico/elettrico, manuale e meccanico, e il successivo
- * diventa il secondo comando (al massimo due comandi per lato, come nel componente).
+ * Comando, secondo comando e stadio pilota del lato dalle scelte della finestra, o il motivo per cui non si può. Il
+ * ritorno esclude gli altri comandi; senza ritorno vale il primo tra pneumatico/elettrico, manuale e meccanico, e il
+ * successivo diventa il secondo comando (al massimo due comandi per lato, come nel componente). «Pilotato» sul
+ * solenoide dà il solenoide pilotato; sugli altri comandi è lo stadio pilota disegnato; da solo è il pilotaggio
+ * pneumatico con lo stadio pilota.
  */
-export function applySideChoice(s: SideChoice): { act: Actuation; aux: Actuation | "" } | { error: string } {
+export function applySideChoice(s: SideChoice): { act: Actuation; aux: Actuation | ""; piloted: Piloted | "" } | { error: string } {
   if (s.spring || s.air) {
     if (s.drive || s.manual || s.mech) return { error: "un lato con il ritorno non ha altri comandi" };
     const act: Actuation = s.spring && s.air ? "spring_air_return" : s.air ? (s.airExt ? "air_return_ext" : "air_return") : "spring";
-    return { act, aux: "" };
+    return { act, aux: "", piloted: "" };
   }
-  const drive: Actuation | "" = s.drive === "solenoid" && s.piloted ? (s.pilotExt ? "solenoid_pilot_ext" : "solenoid_pilot") : s.drive;
+  const pil: Piloted | "" = s.piloted ? (s.pilotExt ? "ext" : "int") : "";
+  const solenoid = s.drive === "solenoid" && !!pil;
+  const drive: Actuation | "" = solenoid ? (pil === "ext" ? "solenoid_pilot_ext" : "solenoid_pilot") : s.drive;
   const cmds = [drive, s.manual, s.mech, s.manual2 ?? ""].filter((a): a is Actuation => !!a);
+  if (!cmds.length && pil) return { act: "pilot", aux: "", piloted: pil };
   if (!cmds.length) return { error: "manca il comando (o il ritorno)" };
   if (cmds.length > 2) return { error: "al massimo due comandi per lato" };
-  return { act: cmds[0]!, aux: cmds[1] ?? "" };
+  return { act: cmds[0]!, aux: cmds[1] ?? "", piloted: canPilot(cmds[0]!) ? pil : "" };
 }
