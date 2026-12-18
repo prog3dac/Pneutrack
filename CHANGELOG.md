@@ -3,6 +3,12 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.67.1 · 2026-12-18
+
+- **Editor dei simboli: Controlli verifica il lato delle porte.** Avvisa se una porta esce dentro una forma chiusa, lungo un tratto del simbolo (la linea dello schema ci correrebbe sopra) o di traverso rispetto alla linea che finisce sulla porta. Il lato giusto prosegue il tratto verso l'esterno.
+- Così si vede anche una porta girata male da due *Ruota 45°*: il disegno gira di 90° ma la porta, che ha solo quattro lati, scatta di 180°. Per i componenti con porte conviene *Ruota 90°*.
+- Sono avvisi: simboli, componenti e schemi già salvati si aprono e si salvano come prima.
+
 ## 0.67.0 · 2026-12-16
 
 - **Editor dei simboli: simboli e componenti separati.** Al posto di «Salva nell'archivio» ci sono due pulsanti. **Salva come simbolo** tiene un disegno da riusare nell'editor, anche senza porte; non va nella palette. **Salva come componente** chiede almeno una porta e porte complete (numero, tipo, lato) sui nodi di 1M; solo i componenti sono nella palette dello schema, ora *I miei componenti*. **Controlli** dice se il disegno si può già salvare come componente.
