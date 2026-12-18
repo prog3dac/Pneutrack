@@ -777,6 +777,70 @@ function distSeg(p: Pt, a: Pt, b: Pt): number {
   return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
 }
 
+/** il punto sta dentro una forma chiusa (rettangolo, poligono, cerchio), bordo escluso */
+function insideShape(it: Item, q: Pt): boolean {
+  switch (it.t) {
+    case "rect": return q[0] > it.x + 1e-9 && q[0] < it.x + it.w - 1e-9 && q[1] > it.y + 1e-9 && q[1] < it.y + it.h - 1e-9;
+    case "circle": return Math.hypot(q[0] - it.x, q[1] - it.y) < it.r - 1e-9;
+    case "poly": {
+      let k = false;
+      for (let i = 0, j = it.pts.length - 1; i < it.pts.length; j = i++) {
+        const a = it.pts[i]!, b = it.pts[j]!;
+        if ((a[1] > q[1]) !== (b[1] > q[1]) && q[0] < ((b[0] - a[0]) * (q[1] - a[1])) / (b[1] - a[1]) + a[0]) k = !k;
+      }
+      return k;
+    }
+    default: return false;
+  }
+}
+
+/**
+ * Coerenza tra il lato d'uscita di una porta e il disegno (avvisi, non errori). La linea dello schema esce dalla
+ * porta nel verso `dir`, quindi:
+ *  - non deve entrare in una forma chiusa (rettangolo, poligono, cerchio) su cui sta la porta;
+ *  - non deve correre sopra un tratto del simbolo che dalla porta prosegue nello stesso verso;
+ *  - se la porta chiude una linea aperta, deve proseguirla (non uscire di traverso).
+ * Un tratto che arriva alla porta da dietro (verso opposto) va bene, e anche una porta a metà di una linea che
+ * esce di traverso (come una derivazione). Così si vede anche una porta girata male, per esempio dopo due
+ * rotazioni da 45°, che fanno scattare il lato a ogni passo. Le porte che non toccano il
+ * disegno hanno già il loro avviso.
+ */
+export function portDirWarnings(items: readonly Item[]): string[] {
+  const warn: string[] = [];
+  const shapes = items.filter((i) => i.t !== "port");
+  for (const p of items) {
+    if (p.t !== "port") continue;
+    const at: Pt = [p.x, p.y], v = dirVec(p.dir), side = PORT_DIR_LABEL[p.dir];
+    const touched = shapes.filter((it) => segments(it).some(([a, b]) => distSeg(at, a, b) < 0.05));
+    if (!touched.length) continue;
+    const step: Pt = [p.x + v[0] * 0.3, p.y + v[1] * 0.3];
+    if (touched.some((it) => insideShape(it, step))) {
+      warn.push(`La porta ${p.name} esce ${side}, cioè dentro il disegno: la linea dello schema attraverserebbe il simbolo. Scegli il lato opposto.`);
+      continue;
+    }
+    // estremi dei tratti toccati sulla retta della porta: davanti (stesso verso) o dietro
+    const along = touched.flatMap((it) => segments(it).filter(([a, b]) => distSeg(at, a, b) < 0.05).flatMap((s) => s))
+      .map((e) => [e[0] - p.x, e[1] - p.y] as const)
+      .filter(([dx, dy]) => Math.hypot(dx, dy) > 0.05 && Math.abs(dx * v[1] - dy * v[0]) < 1e-6)
+      .map(([dx, dy]) => Math.sign(dx * v[0] + dy * v[1]));
+    if (along.includes(1)) {
+      warn.push(`La porta ${p.name} esce ${side} lungo un tratto del simbolo: la linea dello schema ci correrebbe sopra. Di solito la porta esce nel verso in cui finisce il tratto.`);
+      continue;
+    }
+    if (along.includes(-1)) continue;
+    // la porta chiude una linea aperta che arriva di traverso: la linea dello schema farebbe un gomito sulla porta
+    const ends = touched.flatMap((it): Pt[] => {
+      if (it.t === "line") return [it.pts[0]!, it.pts[it.pts.length - 1]!];
+      if (it.t === "arc") { const q = arcPts(it.x, it.y, it.r, it.a0, it.a1, 1); return [q[0]!, q[q.length - 1]!]; }
+      return [];
+    });
+    if (ends.some((e) => Math.hypot(e[0] - p.x, e[1] - p.y) < 0.05)) {
+      warn.push(`La porta ${p.name} esce ${side}, di traverso rispetto al tratto che finisce sulla porta: di solito la porta esce nel verso in cui finisce il tratto.`);
+    }
+  }
+  return warn;
+}
+
 /** controlli sulle porte: errori che impediscono di usare il simbolo negli schemi */
 export function portErrors(items: readonly Item[]): string[] {
   const err: string[] = [];
@@ -805,6 +869,7 @@ export function checks(doc: SymbolDoc): { ok: string[]; warn: string[]; err: str
       warn.push(`La porta ${p.name} non tocca nessuna linea del simbolo: di solito la porta sta alla fine di un tratto.`);
     }
   }
+  warn.push(...portDirWarnings(doc.items));
   const off = doc.items.filter((i) => bbox(i).some((v) => Math.abs(v * 8 - Math.round(v * 8)) > 1e-6));
   if (off.length) warn.push(`${off.length} elementi con quote fuori dalla griglia di 0,125M (può essere voluto: 0,35M, 0,6M, 2,825M…).`);
   else ok.push("Tutte le quote sono multiple di 0,125M.");

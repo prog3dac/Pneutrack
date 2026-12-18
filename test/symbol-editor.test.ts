@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  type Item, TEXT_SIZE, addItems, port, portErrors, arc, bbox, bboxAll, checks, emptyDoc, line, loadDoc, mapItem, rect, saveDoc, svgString, text, translate,
+  type Item, TEXT_SIZE, addItems, port, portDirWarnings, rotateItem, portErrors, poly, circle, arc, bbox, bboxAll, checks, emptyDoc, line, loadDoc, mapItem, rect, saveDoc, svgString, text, translate,
 } from "../src/symbol-editor/model";
 import { ISO_ELEMENTS, ISO_SECTIONS, buildElement } from "../src/symbol-editor/iso-elements";
 
@@ -159,6 +159,43 @@ describe("editor dei simboli: porte", () => {
     expect(c.warn.join()).toMatch(/porta 2 non tocca/);
     addItems(d, [port(0, 0, "2")]);
     expect(checks(d).err.join()).toMatch(/2 compare 2 volte/);
+  });
+  it("controlli: la porta esce verso l'esterno, in prosecuzione del tratto", () => {
+    const box = rect(-2, -1, 4, 2);
+    // tratti di 1M sopra e sotto la casella, porte alla fine del tratto: coerenti
+    const ok = [box, line([[0, -1], [0, -2]]), line([[0, 1], [0, 2]]), port(0, -2, "2", "up"), port(0, 2, "1", "down")];
+    expect(portDirWarnings(ok)).toEqual([]);
+    // porta sul bordo della casella, rivolta fuori: coerente; rivolta dentro: avviso
+    expect(portDirWarnings([box, port(2, 0, "12", "right")])).toEqual([]);
+    expect(portDirWarnings([box, port(2, 0, "12", "left")]).join()).toMatch(/porta 12 esce a sinistra, cioè dentro il disegno/);
+    // porta in fondo al tratto ma rivolta indietro: la linea correrebbe sul tratto
+    expect(portDirWarnings([line([[0, 1], [0, 2]]), port(0, 2, "1", "up")]).join()).toMatch(/porta 1 esce verso l'alto lungo un tratto/);
+    // porta a metà di una linea orizzontale, rivolta in basso (derivazione): va bene
+    expect(portDirWarnings([line([[-2, 2], [2, 2]]), port(0, 2, "3", "down")])).toEqual([]);
+    // porta in fondo a una linea orizzontale ma rivolta in basso: di traverso
+    expect(portDirWarnings([line([[-2, 2], [0, 2]]), port(0, 2, "3", "down")]).join()).toMatch(/porta 3 esce verso il basso, di traverso/);
+    // poligono e cerchio: dentro la forma è un avviso, fuori no
+    const tri = poly([[0, 0], [2, 0], [1, 2]]);
+    expect(portDirWarnings([tri, port(1, 0, "1", "down")]).join()).toMatch(/dentro il disegno/);
+    expect(portDirWarnings([tri, port(1, 0, "1", "up")])).toEqual([]);
+    expect(portDirWarnings([circle(0, 0, 1), port(0, 1, "A", "up")]).join()).toMatch(/dentro il disegno/);
+    expect(portDirWarnings([circle(0, 0, 1), port(0, 1, "A", "down")])).toEqual([]);
+    // la porta che non tocca il disegno ha già il suo avviso: niente doppioni
+    expect(portDirWarnings([box, port(5, 5, "4", "left")])).toEqual([]);
+  });
+  it("controlli: una porta girata male da due rotazioni di 45° viene segnalata", () => {
+    const d = emptyDoc();
+    addItems(d, [line([[0, 0], [2, 0]]), port(2, 0, "2", "right")]);
+    expect(checks(d).warn.join()).not.toMatch(/porta 2 esce/);
+    d.items = d.items.map((i) => rotateItem(rotateItem(i, 45, 0, 0), 45, 0, 0));
+    // il disegno ha girato di 90° (tratto verticale verso il basso), la porta di 180°: esce a sinistra, di traverso
+    expect(d.items.find((i) => i.t === "port")).toMatchObject({ x: 0, y: 2, dir: "left" });
+    expect(checks(d).warn.join()).toMatch(/porta 2 esce a sinistra, di traverso/);
+    // ruotata di 90° in un colpo solo resta coerente
+    const e = emptyDoc();
+    addItems(e, [line([[0, 0], [2, 0]]), port(2, 0, "2", "right")]);
+    e.items = e.items.map((i) => rotateItem(i, 90, 0, 0));
+    expect(checks(e).warn.join()).not.toMatch(/porta 2 esce/);
   });
   it("nell'SVG esportato c'è il numero della porta", () => {
     const d = emptyDoc();
