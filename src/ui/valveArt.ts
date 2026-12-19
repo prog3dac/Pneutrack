@@ -346,8 +346,18 @@ export function valveArtSvg(c: ComponentData, art: ValveArt = VALVE_ART): ValveA
       local.push({ t: "rect", id: 0, x: -1, y: big ? H - 3 : H - 1.5, w: 1, h: big ? 3 : 1.5, rx: 0, fill: "none", dash: false });
       x = 1;
     }
-    const map = ACTUATION_ART[act];
     const label = `Lato ${side}, ${act}`;
+    // mantenimento in posizione: su questo lato il riquadro con una tacca per posizione, e nient'altro
+    if (c.detent_at === side) {
+      place(n === 3 ? "detent_3" : "detent_2", n, -x, main, `${label}, mantenimento in posizione`);
+      const R = n * W;
+      items.push(...local.map((it) => (side === "14" ? it : mapItem(it, (px, py) => [R - px, py]))));
+      continue;
+    }
+    // con il mantenimento dall'altra parte la leva non ha le tacche
+    const plainOpp = c.detent_at === (side === "14" ? "12" : "14");
+    const map0 = ACTUATION_ART[act];
+    const map: [string, "n" | 0] | undefined = map0 && plainOpp ? [map0[0], 0] : map0;
     let mainW = 0;
     // stadio pilota («Pilotato»): il riquadro con il triangolo attaccato alla casella, il comando più in fuori;
     // con il pilotaggio pneumatico il riquadro basta da solo
@@ -368,7 +378,7 @@ export function valveArtSvg(c: ComponentData, art: ValveArt = VALVE_ART): ValveA
     if (guard === "cover" || guard === "lock") place(guard === "lock" ? "guard_lock" : "guard", 0, -x - mainW - 1, main, `${label}, protezione`);
     // riga in alto: molla di centraggio (tre posizioni senza arresto), secondo comando, comando ausiliario
     let top = x;
-    const detent = map?.[1] === "n";
+    const detent = map0?.[1] === "n";
     // molla meccanica insieme a un altro comando: sopra, centrata sul lato alto della casella (esempi del file)
     const extra = c[`spring_${side}` as keyof ComponentData] === "yes" && extraSpringFits(act, n);
     if (act === "spring_air_return" || extra) top += place("spring", 0, -top, 0, label);

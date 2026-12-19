@@ -115,6 +115,11 @@ export interface ComponentData {
    */
   spring_14?: string;
   spring_12?: string;
+  /**
+   * lato in cui sta il meccanismo di mantenimento ("14" o "12"): il riquadro con le tacche disegnato dalla parte
+   * opposta alla leva. Funziona come la leva con arresto (i due lati hanno lo stesso comando con arresto)
+   */
+  detent_at?: string;
   /** ammortizzo pneumatico regolabile: "none", "both", "cap" (fondello), "rod" (testata) */
   cushioning?: string;
   /** comando manuale ausiliario dei solenoidi: "none", "push" (a impulso), "detent" (con arresto) */
@@ -412,16 +417,22 @@ export const isManual = (a?: Actuation) => isManualMomentary(a) || isManualDeten
 /** Secondi comandi ammessi sullo stesso lato (configuratore): manuali e meccanici. */
 export const AUX_ACTUATIONS: Actuation[] = ACTUATIONS.filter((a) => isManual(a) || isMechanical(a));
 
-/**
- * Casella di riposo, in cui la valvola parte: la centrale con tre posizioni, quella del ritorno nelle
- * monostabili, quella scelta (`initial`, predefinita 12) nelle bistabili.
- */
-export function restPosition(c: { function?: string; actuation_14?: string; actuation_12?: string; initial?: string }): BoxPosition {
+/** Casella di riposo senza la scelta di `initial`: la centrale, quella del ritorno, la 12 nelle bistabili. */
+export function naturalRestPosition(c: { function?: string; actuation_14?: string; actuation_12?: string }): BoxPosition {
   if (isThreePosition(c.function ?? "5/2")) return "0";
   const a14 = (c.actuation_14 ?? "solenoid") as Actuation, a12 = (c.actuation_12 ?? "spring") as Actuation;
   if (isReturn(a14) && !isReturn(a12)) return "14";
-  if (isReturn(a12)) return "12";
-  return c.initial === "14" ? "14" : "12";
+  return "12";
+}
+/** Caselle in cui una valvola può partire: le due estreme, e la centrale con tre posizioni. */
+export const initialChoices = (fn?: string): BoxPosition[] => (isThreePosition(fn ?? "5/2") ? ["14", "0", "12"] : ["14", "12"]);
+/**
+ * Casella in cui la valvola parte: quella scelta (`initial`, come in FluidSIM, per ogni valvola) o la casella di
+ * riposo. Una valvola che parte fuori riposo senza un comando che la tenga torna a riposo al primo passo.
+ */
+export function restPosition(c: { function?: string; actuation_14?: string; actuation_12?: string; initial?: string }): BoxPosition {
+  const i = c.initial as BoxPosition | undefined;
+  return i && initialChoices(c.function).includes(i) ? i : naturalRestPosition(c);
 }
 /** Valvola bistabile: due posizioni e nessun ritorno, resta dove l'ultimo comando l'ha portata. */
 export const isBistable = (c: { function?: string; actuation_14?: string; actuation_12?: string }): boolean =>
@@ -1539,13 +1550,11 @@ export function buildComponent(raw: ComponentData): Component {
       comp[`cam_${side}`] = cam;
     }
     if (raw.initial != null && raw.initial !== "") {
-      if (raw.initial !== "14" && raw.initial !== "12") {
-        throw new ParameterError(`${id}: posizione iniziale '${raw.initial}' non valida (ammesse '14' e '12')`);
+      const choices = initialChoices(comp.function);
+      if (!choices.includes(raw.initial as BoxPosition)) {
+        throw new ParameterError(`${id}: posizione iniziale '${raw.initial}' non valida (ammesse ${choices.map((c) => `'${c}'`).join(", ")})`);
       }
-      if (!isBistable(comp)) {
-        throw new ParameterError(`${id}: la posizione iniziale si sceglie solo nelle valvole bistabili (le altre partono dalla casella di riposo)`);
-      }
-      comp.initial = raw.initial;
+      comp.initial = raw.initial as BoxPosition;
     }
     if (raw.dominant != null && raw.dominant !== "" && raw.dominant !== "none") {
       if (raw.dominant !== "14" && raw.dominant !== "12") {

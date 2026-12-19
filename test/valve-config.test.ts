@@ -105,14 +105,15 @@ describe("corpo delle valvole: caselle uniche per simbolo e simulazione", () => 
 });
 
 describe("posizione iniziale, segnale dominante e secondo comando", () => {
-  it("la casella di riposo dipende dal ritorno; nelle bistabili si sceglie", () => {
+  it("la casella di riposo dipende dal ritorno; la posizione iniziale si sceglie per ogni valvola", () => {
     expect(restPosition({ function: "3/2", actuation_14: "spring", actuation_12: "manual" })).toBe("14");
     expect(restPosition({ function: "3/2", actuation_14: "manual", actuation_12: "spring" })).toBe("12");
     expect(restPosition({ function: "5/3", actuation_14: "solenoid", actuation_12: "solenoid" })).toBe("0");
     expect(restPosition({ function: "5/2", actuation_14: "solenoid", actuation_12: "solenoid" })).toBe("12");
     expect(restPosition({ function: "5/2", actuation_14: "solenoid", actuation_12: "solenoid", initial: "14" })).toBe("14");
-    expect(() => buildComponent(valve({ function: "5/2", actuation_14: "solenoid", actuation_12: "spring", initial: "14" })))
-      .toThrow(/solo nelle valvole bistabili/);
+    expect(() => buildComponent(valve({ function: "5/2", actuation_14: "solenoid", actuation_12: "spring", initial: "14" }))).not.toThrow();
+    expect(() => buildComponent(valve({ function: "5/2", actuation_14: "solenoid", actuation_12: "spring", initial: "0" })))
+      .toThrow(/ammesse '14', '12'/);
   });
 
   it("il segnale dominante e il secondo comando si controllano", () => {
@@ -154,6 +155,25 @@ describe("posizione iniziale, segnale dominante e secondo comando", () => {
     c.setCommand("V1", "14", true);
     c.setCommand("V1", "12", true);
     expect(c.valvePosition("V1")).toBe("14");
+  });
+
+  it("posizione iniziale fuori riposo: la monostabile torna subito, la leva con arresto resta", () => {
+    const parts = (extra: Partial<ComponentData>) => doc(
+      [
+        { id: "P", type: "pressure_source", params: { pressure: "6 bar" } },
+        valve({ function: "5/3", ...extra }),
+        { id: "C1", type: "double_acting_cylinder", params: { bore: "32 mm", rod: "12 mm", stroke: "100 mm" } },
+      ],
+      [["P.1", "V1.1"], ["V1.4", "C1.A"], ["V1.2", "C1.B"]],
+    );
+    const mono = sim(parts({ function: "5/2", actuation_14: "manual", actuation_12: "spring", initial: "14" }));
+    mono.advance(0.01);
+    expect(mono.valvePosition("V1")).toBe("12");
+    const held = sim(parts({ actuation_14: "lever_detent", actuation_12: "lever_detent", initial: "14" }));
+    held.advance(0.5);
+    expect(held.valvePosition("V1")).toBe("14");
+    expect(held.command("V1", "14")).toBe(true);
+    expect(held.cylinder("C1")!.fraction).toBe(1);
   });
 
   it("il secondo comando manuale aziona il lato come il comando ausiliario", () => {
@@ -227,7 +247,7 @@ describe("configuratore", () => {
     const cfg = { ...valveConfigOf(base), initial: "14" as const, dominant: "14" as const, act12: "spring" as const,
       aux12: "manual" as const, flow: "1000" };
     const out = applyValveConfig(base, cfg);
-    expect(out.initial).toBeUndefined();
+    expect(out.initial).toBe("14"); // la monostabile parte azionata (come in FluidSIM)
     expect(out.dominant).toBeUndefined();
     expect(out.aux_12).toBeUndefined();
     expect(out.params?.flow).toBe("1000 l/min");

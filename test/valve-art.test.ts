@@ -226,3 +226,40 @@ describe("stadio pilota («pilotato indiretto» negli esempi del file)", () => {
     expect(valveConfigOf(out).piloted14).toBe("ext");
   });
 });
+
+describe("mantenimento in posizione e posizione iniziale", () => {
+  it("il mantenimento dal lato opposto vale come la leva con arresto; la leva si disegna senza tacche", () => {
+    const c = { id: "V", type: "directional_valve", function: "5/2", actuation_14: "lever", actuation_12: "spring" } as ComponentData;
+    const out = applyValveConfig(c, { ...valveConfigOf(c), hold: "12" });
+    expect([out.actuation_14, out.actuation_12, out.detent_at]).toEqual(["lever_detent", "lever_detent", "12"]);
+    const plain = valveArtSvg({ ...c, actuation_12: "lever_detent", actuation_14: "lever_detent" });
+    const held = valveArtSvg(out);
+    expect(held.notes).toEqual([]);
+    expect(held.svg).not.toBe(plain.svg);
+    // torna nella finestra: il lato 12 ha il mantenimento, il 14 la leva semplice
+    const cfg = valveConfigOf(out);
+    expect(cfg.hold).toBe("12");
+    // senza un comando che abbia l'arresto il mantenimento non si scrive
+    const bad = applyValveConfig(c, { ...valveConfigOf(c), act14: "manual", hold: "12" });
+    expect(bad.detent_at).toBeUndefined();
+  });
+
+  it("finestra: il lato con il mantenimento non ha altri comandi; l'altro lato mostra la leva senza tacche", async () => {
+    const { applySideChoice, sideChoiceOf } = await import("../src/model/valveConfig");
+    expect(sideChoiceOf("lever_detent", "", "", 2, false, "here")).toMatchObject({ hold: true, manual: "" });
+    expect(sideChoiceOf("lever_detent", "", "", 2, false, "opposite")).toMatchObject({ manual: "lever" });
+    expect(applySideChoice({ ...sideChoiceOf("spring", ""), hold: true, spring: false })).toEqual({ act: null, aux: "", piloted: "", hold: true });
+    expect(applySideChoice({ ...sideChoiceOf("lever", ""), hold: true })).toHaveProperty("error");
+  });
+
+  it("la posizione iniziale si sceglie per ogni valvola e si scrive solo se non è quella di riposo", async () => {
+    const { restPosition, buildComponent } = await import("../src/model/components");
+    expect(restPosition({ function: "3/2", actuation_14: "mechanical", actuation_12: "spring", initial: "14" })).toBe("14");
+    expect(restPosition({ function: "5/3", actuation_14: "solenoid", actuation_12: "solenoid", initial: "12" })).toBe("12");
+    expect(restPosition({ function: "5/2", actuation_14: "solenoid", actuation_12: "spring", initial: "0" })).toBe("12");
+    const c = { id: "V", type: "directional_valve", function: "3/2", actuation_14: "mechanical", actuation_12: "spring" } as ComponentData;
+    expect(applyValveConfig(c, { ...valveConfigOf(c), initial: "14" }).initial).toBe("14");
+    expect(applyValveConfig(c, { ...valveConfigOf(c), initial: "12" }).initial).toBeUndefined();
+    expect(() => buildComponent({ ...c, params: {}, initial: "14" } as never)).not.toThrow();
+  });
+});
