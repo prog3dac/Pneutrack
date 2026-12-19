@@ -48,7 +48,8 @@ describe("corpo delle valvole: caselle uniche per simbolo e simulazione", () => 
     const text = "1>4 1>2 x3 | x1 x2 x3 x4 | 1>2 4>3";
     expect(formatBoxes(parseBoxes(text, 4))).toBe(text);
     expect(() => parseBoxes("1>5 | x1", 4)).toThrow(/porta 5 non esiste/);
-    expect(() => parseBoxes("1>2", 3)).toThrow(/2 o 3 caselle/);
+    expect(parseBoxes("1>2", 3)).toHaveLength(1); // una posizione
+    expect(() => parseBoxes("1>2 | x1 | x2 | x3", 3)).toThrow(/da 1 a 3 caselle/);
     expect(() => parseBoxes("1>1 | x1", 3)).toThrow(/a sé stessa/);
     expect(() => parseBox("1-")).toThrow(/non valido/);
     expect(() => parseBox("1~2")).toThrow(/non valido/);

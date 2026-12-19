@@ -389,7 +389,8 @@ function valveGeometry(comp: ComponentData, state?: SymbolState): Geometry {
   const a14 = comp.actuation_14 ?? "solenoid";
   const a12 = comp.actuation_12 ?? "spring";
   // le tacche d'arresto dei comandi manuali sono una per posizione
-  moving += actuator(a14, x0, -1, !!state?.active14, ACT_Y, n) + actuator(a12, -x0, 1, !!state?.active12, ACT_Y, n);
+  // una posizione: nessun comando
+  if (n > 1) moving += actuator(a14, x0, -1, !!state?.active14, ACT_Y, n) + actuator(a12, -x0, 1, !!state?.active12, ACT_Y, n);
   // secondo comando dello stesso lato (configuratore)
   if (comp.aux_14 && comp.aux_14 !== "none") moving += auxActuator(comp.aux_14, x0, -1, !!state?.override14, n);
   if (comp.aux_12 && comp.aux_12 !== "none") moving += auxActuator(comp.aux_12, -x0, 1, !!state?.override12, n);

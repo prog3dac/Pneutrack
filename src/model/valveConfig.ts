@@ -145,10 +145,18 @@ export function applyValveConfig(c: ComponentData, cfg: ValveConfig): ComponentD
     for (const k of ["aux", "guard", "piloted", "spring", "cam"] as const) delete out[`${k}_${cfg.hold}`];
   } else delete out.detent_at;
   out.override = isElectric(out.actuation_14 as Actuation) || isElectric(out.actuation_12 as Actuation) ? cfg.override : "none";
+  // una posizione: passaggi fissi, nessun comando né scelta legata ai comandi
+  if (boxes.length === 1) {
+    out.actuation_14 = "spring";
+    out.actuation_12 = "spring";
+    for (const side of ["14", "12"] as const) for (const k of ["aux", "guard", "piloted", "spring", "cam"] as const) delete out[`${k}_${side}`];
+    delete out.detent_at;
+    out.override = "none";
+  }
   // posizione iniziale: per ogni valvola, come in FluidSIM; si scrive solo se non è la casella di riposo
   if (cfg.initial && initialChoices(out.function).includes(cfg.initial) && cfg.initial !== naturalRestPosition(out)) out.initial = cfg.initial;
   else delete out.initial;
-  if (cfg.dominant && !isReturn(cfg.act14) && !isReturn(cfg.act12)) out.dominant = cfg.dominant;
+  if (cfg.dominant && !isReturn(out.actuation_14 as Actuation) && !isReturn(out.actuation_12 as Actuation)) out.dominant = cfg.dominant;
   else delete out.dominant;
   if (cfg.flow.trim()) {
     const f = cfg.flow.trim();

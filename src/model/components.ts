@@ -22,7 +22,7 @@ export type Actuation =
   | "spring" | "air_return" | "air_return_ext" | "spring_air_return";
 /** Funzioni normalizzate (con il loro contenuto delle caselle) e funzioni n/m dei corpi personalizzati. */
 export type StandardFunction = "2/2" | "3/2" | "3/3" | "4/2" | "4/3" | "4/3E" | "5/2" | "5/3" | "5/3E" | "5/3P";
-export type ValveFunction = StandardFunction | `${2 | 3 | 4 | 5}/${2 | 3}`;
+export type ValveFunction = StandardFunction | `${2 | 3 | 4 | 5}/${1 | 2 | 3}`;
 export const STANDARD_FUNCTIONS: StandardFunction[] = ["2/2", "3/2", "3/3", "4/2", "4/3", "4/3E", "5/2", "5/3", "5/3E", "5/3P"];
 
 export interface PortSpec {
@@ -402,6 +402,8 @@ export const isManualMomentary = (a?: Actuation) => a === "manual" || a === "pul
   a === "grip" || a === "lever" || a === "pedal" || a === "pedal_double";
 /** Valvole a tre posizioni (la centrale è quella di riposo). */
 export const isThreePosition = (fn: string) => fn.includes("/3");
+/** Valvola a una posizione: passaggi fissi, senza comandi (la casella è sempre quella). */
+export const isOnePosition = (fn?: string) => !!fn && /^\d\/1$/.test(fn);
 /** Pilotaggi pneumatici diretti. */
 export const isPilot = (a?: Actuation) => a === "pilot" || a === "pilot_differential";
 /** Comandi con una porta di pilotaggio (12 o 14): pilotaggio pneumatico o alimentazione esterna del pilota. */
@@ -419,13 +421,14 @@ export const AUX_ACTUATIONS: Actuation[] = ACTUATIONS.filter((a) => isManual(a) 
 
 /** Casella di riposo senza la scelta di `initial`: la centrale, quella del ritorno, la 12 nelle bistabili. */
 export function naturalRestPosition(c: { function?: string; actuation_14?: string; actuation_12?: string }): BoxPosition {
-  if (isThreePosition(c.function ?? "5/2")) return "0";
+  if (isThreePosition(c.function ?? "5/2") || isOnePosition(c.function)) return "0";
   const a14 = (c.actuation_14 ?? "solenoid") as Actuation, a12 = (c.actuation_12 ?? "spring") as Actuation;
   if (isReturn(a14) && !isReturn(a12)) return "14";
   return "12";
 }
 /** Caselle in cui una valvola può partire: le due estreme, e la centrale con tre posizioni. */
-export const initialChoices = (fn?: string): BoxPosition[] => (isThreePosition(fn ?? "5/2") ? ["14", "0", "12"] : ["14", "12"]);
+export const initialChoices = (fn?: string): BoxPosition[] =>
+  (isOnePosition(fn) ? ["0"] : isThreePosition(fn ?? "5/2") ? ["14", "0", "12"] : ["14", "12"]);
 /**
  * Casella in cui la valvola parte: quella scelta (`initial`, come in FluidSIM, per ogni valvola) o la casella di
  * riposo. Una valvola che parte fuori riposo senza un comando che la tenga torna a riposo al primo passo.
@@ -1502,7 +1505,7 @@ export function buildComponent(raw: ComponentData): Component {
     const fn = raw.function ?? "5/2";
     if (raw.boxes != null && raw.boxes !== "") {
       // corpo personalizzato: la funzione dice solo vie e posizioni (n/m)
-      if (!/^[2-5]\/[23]$/.test(fn)) {
+      if (!/^[2-5]\/[123]$/.test(fn)) {
         throw new ParameterError(`${id}: con le caselle personalizzate la funzione è vie/posizioni, per esempio '5/2' (non '${fn}')`);
       }
       let boxes: BoxItem[][];
@@ -1523,7 +1526,9 @@ export function buildComponent(raw: ComponentData): Component {
       if (!ACTUATIONS.includes(v as Actuation)) throw new ParameterError(`'${v}' non è un comando valido`);
       comp[side] = v as Actuation;
     }
-    if (isReturn(comp.actuation_14) && isReturn(comp.actuation_12)) {
+    // una posizione: niente comandi, i due lati restano «molla» (non disegnati, non azionabili)
+    if (isOnePosition(fn)) { comp.actuation_14 = "spring"; comp.actuation_12 = "spring"; }
+    else if (isReturn(comp.actuation_14) && isReturn(comp.actuation_12)) {
       throw new ParameterError(`${id}: almeno un lato deve avere un comando attivo`);
     }
     for (const side of ["14", "12"] as const) {

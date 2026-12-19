@@ -235,6 +235,9 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
     const s = sides[side];
     const ret = s.air || !!s.hold;
     fs.replaceChildren(el("legend", {}, side === "14" ? "Comando sinistro (14)" : "Comando destro (12)"));
+    // una posizione: la valvola non si comanda
+    fs.disabled = positions() === 1;
+    fs.title = fs.disabled ? "Valvola a una posizione: passaggi fissi, senza comandi" : "";
     fs.append(
       check(`vd-spring-${side}`, "Ritorno a molla", s.spring, false, (v) => setSide(side, { spring: v })),
       check(`vd-piloted-${side}`, "Pilotato (comando indiretto)", s.piloted, s.air, (v) => setSide(side, { piloted: v })),
@@ -356,7 +359,7 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
   // --- segnale dominante, portata, comando ausiliario ---------------------------------------------
   function renderDominant() {
     domRow.replaceChildren();
-    const ok = !isReturn(cfg.act14) && !isReturn(cfg.act12);
+    const ok = positions() > 1 && !isReturn(cfg.act14) && !isReturn(cfg.act12);
     const on = ok && !!cfg.dominant;
     const radio = (side: Side, label: string) => {
       const r = el("input", { type: "radio", name: "vd-dominant", value: side }) as HTMLInputElement;
@@ -383,7 +386,7 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
     flowRow.append(f);
     // comando manuale ausiliario (sezione AUSILIARI del file): si sceglie sempre, vale con un comando elettrico
     ovrWrap.replaceChildren();
-    const electric = (!noCommand["14"] && isElectric(cfg.act14)) || (!noCommand["12"] && isElectric(cfg.act12));
+    const electric = positions() > 1 && ((!noCommand["14"] && isElectric(cfg.act14)) || (!noCommand["12"] && isElectric(cfg.act12)));
     const ovr = picker("vd-override", "Comando manuale ausiliario", [
       { value: "none", label: "Nessuno", icon: null },
       { value: "push", label: "Comando manuale ausiliario", icon: controlIconSvg("override_push") },
@@ -417,10 +420,12 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
     const gap = slots.findIndex((s) => !s) >= 0 && slots.slice(slots.findIndex((s) => !s)).some(Boolean);
     const notes: [string, string][] = [];
     if (gap) notes.push(["error", "Le caselle vanno riempite da sinistra, senza lasciarne vuote in mezzo."]);
-    else if (filled.length < 2) notes.push(["error", "Servono almeno due caselle."]);
+    else if (filled.length < 1) notes.push(["error", "Serve almeno una casella."]);
     else cfg.boxes = filled;
-    for (const side of ["14", "12"] as const) if (sideErrors[side]) notes.push(["error", `Lato ${side}: ${sideErrors[side]}.`]);
-    if (cfg.hold && !sideErrors[cfg.hold]) {
+    // una posizione: i lati non hanno comandi, le loro scelte non contano
+    const one = positions() === 1;
+    if (!one) for (const side of ["14", "12"] as const) if (sideErrors[side]) notes.push(["error", `Lato ${side}: ${sideErrors[side]}.`]);
+    if (!one && cfg.hold && !sideErrors[cfg.hold]) {
       const o = sides[opposite(cfg.hold)];
       if (!o.manual || !DETENT_OF[o.manual] || o.drive || o.mech || o.spring || o.air) {
         notes.push(["error", `Il mantenimento del lato ${cfg.hold} va con una leva, un pulsante a spingere e tirare, un selettore o una chiave da solo sul lato opposto.`]);
@@ -473,7 +478,8 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
     }
     if (data) {
       const n = cfg.boxes.length;
-      const kind = n === 3 ? "a tre posizioni, il centro è la posizione di riposo"
+      const kind = n === 1 ? "a una posizione: passaggi fissi, senza comandi"
+        : n === 3 ? "a tre posizioni, il centro è la posizione di riposo"
         : isBistable(data) ? "bistabile: resta dove l'ha portata l'ultimo comando" : "monostabile: il ritorno la riporta a riposo";
       notes.unshift(["", `Valvola ${data.function?.replace(/[EP]$/, "")} ${kind}.`]);
       if (data.boxes) notes.push(["", "Corpo personalizzato: nel file la valvola porta le sue caselle."]);
@@ -495,7 +501,7 @@ export function openValveDialog(opts: ValveDialogOptions): () => void {
         const pos = boxPosition(i, boxes.length);
         const tr = el("tr");
         const pairs = paths[pos] ?? [];
-        tr.append(el("td", {}, POSITION_NAMES[pos]!), el("td", {}, pairs.length ? pairs.map(([a, b]) => `${a}–${b}`).join(", ") : "tutte chiuse"));
+        tr.append(el("td", {}, boxes.length === 1 ? "unica" : POSITION_NAMES[pos]!), el("td", {}, pairs.length ? pairs.map(([a, b]) => `${a}–${b}`).join(", ") : "tutte chiuse"));
         table.append(tr);
       });
     } catch { /* caselle non leggibili: c'è già il messaggio */ }

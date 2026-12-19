@@ -140,7 +140,7 @@ export function parseBox(text: string): BoxItem[] {
 /** Corpo personalizzato dal testo del file, controllato per il numero di vie. Lancia un Error leggibile. */
 export function parseBoxes(text: string, ways: Ways): BoxItem[][] {
   const boxes = text.split("|").map((b) => parseBox(b));
-  if (boxes.length < 2 || boxes.length > 3) throw new Error(`servono 2 o 3 caselle, ne sono scritte ${boxes.length}`);
+  if (boxes.length < 1 || boxes.length > 3) throw new Error(`servono da 1 a 3 caselle, ne sono scritte ${boxes.length}`);
   const ports = new Set(WAY_PORTS[ways].map(([n]) => n));
   boxes.forEach((box, i) => {
     for (const it of box) {
@@ -178,10 +178,11 @@ export function valveBoxes(c: { function?: string; boxes?: string }): BoxItem[][
 
 /** Posizione corrispondente alla casella `index` di una valvola con `count` caselle. */
 export const boxPosition = (index: number, count: number): BoxPosition =>
-  index === 0 ? "14" : index === count - 1 ? "12" : "0";
+  count === 1 ? "0" : index === 0 ? "14" : index === count - 1 ? "12" : "0";
 
 /** Indice della casella di una posizione. */
-export const boxIndex = (pos: BoxPosition, count: number): number => (pos === "14" ? 0 : pos === "12" ? count - 1 : 1);
+export const boxIndex = (pos: BoxPosition, count: number): number =>
+  (count === 1 ? 0 : pos === "14" ? 0 : pos === "12" ? count - 1 : 1);
 
 /**
  * Porta comune di un collegamento senza verso: l'alimentazione 1 se c'è, altrimenti lo scarico 3 o 5, altrimenti

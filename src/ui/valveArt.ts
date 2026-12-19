@@ -323,7 +323,7 @@ export function valveArtSvg(c: ComponentData, art: ValveArt = VALVE_ART): ValveA
   }
   // comandi dei due lati
   const main = H - 1, upper = 1;
-  for (const side of ["14", "12"] as const) {
+  for (const side of n > 1 ? (["14", "12"] as const) : []) {
     const local: Item[] = [];
     const act = (c[`actuation_${side}`] ?? (side === "14" ? "solenoid" : "spring")) as Actuation;
     if ((act as string) === "none") continue; // lato ancora senza comando (anteprima della finestra)

@@ -16,7 +16,7 @@ import { signedFlow } from "../solver/flow";
 import { camPressed } from "../model/cams";
 import type { CylinderSpec, Position, SimNetwork, Tunable, ValveSpec } from "./network";
 import { ElectricState, type ElectricSnapshot } from "./electric";
-import { isElectric, isManual, profileForce, isMechanical, isPilot, isReturn, isThreePosition, type Actuation, type Cam } from "../model/components";
+import { isElectric, isManual, profileForce, isMechanical, isOnePosition, isPilot, isReturn, isThreePosition, type Actuation, type Cam } from "../model/components";
 
 
 
@@ -437,7 +437,9 @@ export class Simulator {
     this.net.valves.forEach((v, i) => {
       const s14 = this.sideActive(v, "14", P), s12 = this.sideActive(v, "12", P);
       let pos = this.positions[i]!;
-      if (s14 && s12 && v.dominant) {
+      if (isOnePosition(v.fn)) {
+        pos = "0"; // una posizione: passaggi fissi
+      } else if (s14 && s12 && v.dominant) {
         // segnale dominante: con i due comandi insieme vince il lato indicato
         pos = v.dominant;
       } else if (isThreePosition(v.fn)) {

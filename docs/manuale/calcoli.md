@@ -216,7 +216,17 @@ apre fino a quando l'arrivo è morbido e senza ritorni.
 - **Comandi manuali** `pull`, `pushpull`, `rotary`, `grip`: azionati finché si tiene premuto (come `manual`);
   `pushpull_detent`, `rotary_knob`, `key`, `lever_detent` restano dove li si lascia.
 - **Molla**: riporta sempre la valvola nella casella di riposo quando l'altro lato non è comandato.
-- **Bistabile**: senza comandi resta dov'è; parte nella casella `initial`.
+- **Bistabile**: senza comandi resta dov'è.
+- **Posizione iniziale** (`initial`): si sceglie per ogni valvola, come in FluidSIM (`14`, `12`, e `0` con tre
+  posizioni); senza la scelta la valvola parte dalla casella di riposo. Una valvola che parte fuori riposo senza un
+  comando che la tenga torna a riposo al primo passo; con un comando manuale con arresto da quel lato la leva parte
+  già spostata e la valvola ci resta.
+- **Una posizione** (funzione `n/1`, una sola casella): passaggi fissi, nessun comando; la casella è sempre attiva.
+- **Mantenimento in posizione** (`detent_at`): il riquadro con le tacche disegnato dalla parte opposta alla leva.
+  Funziona come la leva con arresto: i due lati hanno lo stesso comando con arresto.
+- **Solo grafica**: stadio pilota davanti a un comando non elettrico (`piloted_14`, `piloted_12`), molla meccanica
+  disegnata sopra un altro comando (`spring_14`, `spring_12`) e protezione del comando manuale (`guard_14`,
+  `guard_12`) non cambiano la simulazione.
 - **Tre posizioni**: con un solo lato comandato va in quella casella, altrimenti nella centrale.
 - **Segnale dominante** (`dominant`): con 14 e 12 comandati insieme vince il lato indicato.
 - **Rulli e tastatori** (`cam_14`, `cam_12`): premuti negli ultimi **2 mm** di corsa del cilindro indicato

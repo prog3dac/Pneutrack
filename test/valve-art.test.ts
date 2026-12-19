@@ -263,3 +263,32 @@ describe("mantenimento in posizione e posizione iniziale", () => {
     expect(() => buildComponent({ ...c, params: {}, initial: "14" } as never)).not.toThrow();
   });
 });
+
+describe("valvola a una posizione", () => {
+  it("passaggi fissi, nessun comando: si costruisce, si disegna senza comandi e in simulazione non cambia", async () => {
+    const { buildComponent, restPosition } = await import("../src/model/components");
+    const { compileSim } = await import("../src/sim/network");
+    const { Simulator } = await import("../src/sim/simulator");
+    const c = { id: "V", type: "directional_valve", function: "3/2", actuation_14: "lever", actuation_12: "spring" } as ComponentData;
+    const out = applyValveConfig(c, { ...valveConfigOf(c), boxes: ["1>2 x3"] });
+    expect(out.function).toBe("3/1");
+    expect(out.boxes).toBe("1>2 x3");
+    expect([out.actuation_14, out.actuation_12]).toEqual(["spring", "spring"]);
+    expect(restPosition(out)).toBe("0");
+    expect(() => buildComponent({ ...out, params: {} } as never)).not.toThrow();
+    const art = valveArtSvg(out);
+    expect(art.x0).toBeGreaterThanOrEqual(-0.01); // niente comandi a sinistra
+    expect(art.notes).toEqual([]);
+    const doc = { components: [
+      { id: "P", type: "pressure_source", params: { pressure: "6 bar" } },
+      { ...out, id: "V1" },
+      { id: "C1", type: "single_acting_cylinder", params: { bore: "32 mm", rod: "12 mm", stroke: "50 mm" } },
+    ], connections: [{ from: "P.1", to: "V1.1" }, { from: "V1.2", to: "C1.A" }] };
+    const r = compileSim(doc as never);
+    if (!r.ok) throw new Error(r.errors.join("; "));
+    const s = new Simulator(r.network);
+    s.advance(0.5);
+    expect(s.valvePosition("V1")).toBe("0");
+    expect(s.cylinder("C1")!.fraction).toBeGreaterThan(0.9);
+  });
+});
