@@ -23,7 +23,7 @@ import {
   CYLINDER_SERIES, seriesOf, STANDARD_BORES, STANDARD_RODS, STANDARD_STROKES, toMm,
 } from "../model/cylinders";
 import {
-  ACTUATION_SHORT, buildComponent, cylinderInfo, isCylinder, isElectric, isLatching, isManual, isManualDetent, isMechanical, isMomentary, isElectricType, typeList,
+  ACTUATION_SHORT, buildComponent, cylinderInfo, isCylinder, isElectric, isLatching, isManual, isManualDetent, isMechanical, isMomentary, isElectricType, isOnePosition, typeList,
   type Actuation, type ComponentData, type ParamSpec, type TypeDef,
   paramApplies, upgradeComponent,
 } from "../model/components";
@@ -1672,26 +1672,36 @@ function camLinkField(comp: ComponentData, key: string, label: string, hint: str
   return f;
 }
 
-/** Riassunto delle scelte del configuratore e pulsante che lo apre. */
+/** Riassunto delle scelte del configuratore e pulsante che lo apre: nel pannello la valvola si vede solo da qui. */
 function valveConfigButton(comp: ComponentData) {
   const box = document.createElement("div");
   box.className = "valve-config";
-  const notes: string[] = [];
-  if (comp.boxes) notes.push(`caselle personalizzate: ${comp.boxes}`);
-  for (const side of ["14", "12"] as const) {
-    const aux = comp[`aux_${side}`];
-    if (aux) notes.push(`secondo comando ${side}: ${ACTUATION_SHORT[aux as Actuation] ?? aux}`);
+  const fn = comp.function ?? "5/2";
+  const lines: string[] = [];
+  if (isOnePosition(fn)) lines.push(`${fn}: una posizione, passaggi fissi`);
+  else {
+    lines.push(comp.boxes ? `${fn} con le caselle ${comp.boxes}` : fn);
+    for (const side of ["14", "12"] as const) {
+      const act = (comp[`actuation_${side}`] ?? (side === "14" ? "solenoid" : "spring")) as Actuation;
+      const parts = [comp.detent_at === side ? "mantenimento in posizione" : ACTUATION_SHORT[act] ?? act];
+      if (comp[`piloted_${side}`]) parts.push(comp[`piloted_${side}`] === "ext" ? "pilotato, alimentazione esterna" : "pilotato");
+      const aux = comp[`aux_${side}`];
+      if (aux) parts.push(`e ${ACTUATION_SHORT[aux as Actuation] ?? aux}`);
+      if (comp[`spring_${side}`] === "yes") parts.push("con la molla");
+      if (comp[`guard_${side}`]) parts.push(comp[`guard_${side}`] === "lock" ? "protetto con blocco" : "protetto");
+      lines.push(`lato ${side}: ${parts.join(", ")}`);
+    }
+    if (comp.override && comp.override !== "none") lines.push(`comando manuale ausiliario ${comp.override === "detent" ? "con arresto" : "a impulso"}`);
+    if (comp.initial) lines.push(`parte nella casella ${comp.initial}`);
+    if (comp.dominant) lines.push(`segnale dominante ${comp.dominant}`);
   }
-  if (comp.initial) notes.push(`parte nella casella ${comp.initial}`);
-  if (comp.dominant) notes.push(`segnale dominante ${comp.dominant}`);
-  if (notes.length) {
-    const p = document.createElement("p");
-    p.className = "help";
-    p.textContent = notes.join(" · ");
-    box.append(p);
-  }
+  if (comp.params?.flow) lines.push(`portata ${comp.params.flow}`);
+  const p = document.createElement("p");
+  p.className = "help";
+  p.textContent = lines.join(" · ");
+  box.append(p);
   box.append(button("Configura valvola…", () => configureValve(comp.id),
-    "Vie e caselle, due comandi per lato, posizione iniziale, segnale dominante e portata, con l'anteprima del simbolo",
+    "Funzione e caselle, comandi dei due lati, posizione iniziale, segnale dominante, comando ausiliario e portata, con l'anteprima del simbolo",
     "", "wide"));
   return box;
 }
@@ -2481,7 +2491,9 @@ function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: Com
     const c = byId(comp.id)!;
     if (labIn.value.trim()) c.label = labIn.value.trim(); else delete c.label;
   }));
-  panel.append(field("Descrizione", labIn, FIELD_HELP.label));
+  // la valvola ha la descrizione nel configuratore: qui solo i dati che il configuratore non ha
+  const valve = comp.type === "directional_valve";
+  if (!valve) panel.append(field("Descrizione", labIn, FIELD_HELP.label));
   if (REFERENCE_TYPES[comp.type]) panel.append(...referenceFields(comp, labIn));
   if (!isJunctionType(comp.type)) {
     const codeIn = document.createElement("input");
@@ -2505,7 +2517,16 @@ function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: Com
     panel.append(p);
   }
 
-  for (const opt of meta?.options ?? []) {
+  if (valve) {
+    panel.append(valveConfigButton(comp));
+    // rullo: quale cilindro lo preme a fine corsa (non è nel configuratore)
+    for (const side of ["14", "12"] as const) {
+      if (isMechanical(comp[`actuation_${side}`] as Actuation | undefined) || isMechanical(comp[`aux_${side}`] as Actuation | undefined)) {
+        panel.append(camField(comp, side));
+      }
+    }
+  }
+  for (const opt of valve ? [] : meta?.options ?? []) {
     const sel = document.createElement("select");
     sel.name = opt.name;
     const choices = [...opt.choices];
@@ -2533,7 +2554,6 @@ function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: Com
     if (side && (isMechanical((comp[opt.name] ?? opt.default) as Actuation) ||
         isMechanical(comp[`aux_${side}`] as Actuation | undefined))) panel.append(camField(comp, side));
   }
-  if (comp.type === "directional_valve") panel.append(valveConfigButton(comp));
   if (CONFIGURABLE_CYLINDERS.has(comp.type)) panel.append(cylinderConfigButton(comp));
   else if (comp.type.endsWith("_cylinder")) {
     panel.append(button("Sensori e finecorsa…", () => configureCylinder(comp.id, { tab: "links" }),
@@ -2547,9 +2567,10 @@ function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: Com
   if (catalogParams.length) heading(more, "Parametri da catalogo");
   if (partsFor(comp.type).length) more.append(...partField(comp));
   if (comp.type.endsWith("_cylinder") && !NO_ISO_SIZES.has(comp.type)) more.append(cylinderSizeField(comp));
-  for (const p of catalogParams) if (paramApplies(comp, p.name)) more.append(paramInput(comp, p));
+  // la portata della valvola si sceglie nel configuratore
+  for (const p of catalogParams) if (paramApplies(comp, p.name) && !(valve && p.name === "flow")) more.append(paramInput(comp, p));
   if (simParams.length) heading(more, "Parametri di simulazione");
-  for (const p of simParams) if (paramApplies(comp, p.name)) more.append(paramInput(comp, p));
+  for (const p of simParams) if (paramApplies(comp, p.name) && !(valve && p.name === "flow")) more.append(paramInput(comp, p));
 
   const portsIn = Object.keys(geometry(comp).ports);
   if (portsIn.length) {

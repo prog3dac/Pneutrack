@@ -3,6 +3,16 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.68.0 · 2026-12-22
+
+- **Configuratore delle valvole come FluidSIM, con la grafica del file `VALVOLE`.** Comandi ai lati (ritorno a molla, pilotato, molla pneumatica con alimentazione esterna, mantenimento in posizione, menu a icone manuale, meccanico, pneumatico/elettrico), corpo al centro con le caselle a icone, sotto segnale dominante, portata, comando manuale ausiliario e anteprima che segue ogni scelta.
+- **Dati del componente più corti per le valvole:** solo il riassunto, il pulsante *Configura valvola…* e i dati che il configuratore non ha (sigla, codice, finecorsa dei rulli, pressioni e conduttanza). Funzione, comandi, descrizione e portata si cambiano nel configuratore.
+- **Posizione iniziale per ogni valvola**, come in FluidSIM: una monostabile che parte azionata torna a riposo se nessun comando la tiene; con la leva con arresto parte già spostata.
+- **Valvole a una posizione** (funzione `n/1`): passaggi fissi, senza comandi.
+- **Mantenimento in posizione:** il meccanismo con le tacche dal lato opposto alla leva; funziona come la leva con arresto.
+- Solo grafica: stadio pilota davanti a un comando non elettrico, molla meccanica sopra un altro comando, protezione del comando manuale.
+- Gli schemi salvati si aprono uguali.
+
 ## 0.67.1 · 2026-12-18
 
 - **Editor dei simboli: Controlli verifica il lato delle porte.** Avvisa se una porta esce dentro una forma chiusa, lungo un tratto del simbolo (la linea dello schema ci correrebbe sopra) o di traverso rispetto alla linea che finisce sulla porta. Il lato giusto prosegue il tratto verso l'esterno.

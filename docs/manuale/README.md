@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.67.1**.
+Aggiornato alla versione **0.68.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -422,6 +422,30 @@ non cambia la simulazione.
 
 Le caselle di una valvola si chiamano come il lato che le comanda: casella **14** (quella vicino al comando
 14), casella **12**, e casella **0** (centrale) nelle valvole a tre posizioni.
+
+### Configuratore delle valvole
+
+Una valvola distributrice si definisce solo dal configuratore (*Configura valvola…* nei dati del componente,
+nel menu del tasto destro o *Nuova valvola…*). I dati del componente mostrano il riassunto e solo quello che
+il configuratore non ha: sigla, codice articolo, finecorsa dei rulli e parametri (pressioni, conduttanza).
+La finestra è organizzata come quella di FluidSIM, con i disegni del file `VALVOLE` dell'editor dei simboli
+(`src/assets/simboli/VALVOLE.json`):
+
+- **ai lati** i comandi 14 (sinistra) e 12 (destra): *Ritorno a molla*, *Pilotato* (con *Alimentazione
+  esterna*), *Molla pneumatica* (con *Alimentazione esterna*), *Mantenimento in posizione* e i menu a icone
+  *Manuale*, *Meccanico*, *Pneumatico / Elettrico* (solo i comandi disegnati nel file), più la protezione del
+  comando manuale. Al massimo due comandi per lato;
+- **al centro** descrizione, vie e quattro menu delle caselle (da 1 a 3 posizioni; la quarta è spenta), con
+  i pallini della **posizione iniziale** sotto le caselle;
+- **sotto** segnale dominante, portata Qn, comando manuale ausiliario (vale con un comando elettrico),
+  messaggi, passaggi di ogni posizione in simulazione e anteprima, che segue ogni scelta anche quando non va
+  ancora bene.
+
+Regole del disegno prese dagli esempi del file: la molla meccanica insieme a un altro comando sta sopra,
+centrata sul lato alto della casella (con tre posizioni è la molla di centraggio); il comando ausiliario sta
+sopra il solenoide; *Pilotato* disegna il riquadro pilota attaccato alla casella; il *Mantenimento in
+posizione* disegna il riquadro con le tacche dal lato opposto alla leva, che perde le tacche. Stadio pilota sui
+comandi non elettrici, molla in più e protezione sono solo grafica (vedi [calcoli.md](calcoli.md)).
 
 Le porte di pilotaggio 12 e 14 (anche con alimentazione esterna) stanno dove si trova il comando con la
 valvola a riposo, così nel disegno la linea arriva dritta sul comando, fuori dal corpo. In simulazione il
