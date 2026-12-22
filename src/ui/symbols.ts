@@ -10,6 +10,7 @@ import { boxIndex, valveBoxes, waysOf, type BoxItem, type Ways } from "../model/
 import { Quantity } from "../model/units";
 import type { Position } from "../sim/network";
 import { arcPts, arrowParts, bbox, bboxAll, dirVec, mapItem, motionOffset, textLinesSvg, type Dash, type Item as SymbolItem } from "../symbol-editor/model";
+import { airArt, airDrawing, usesAirArt } from "./airArt";
 import { actuatorArt, usesFileArt } from "./cylinderArt";
 import { actuationHasArt, composeValve, VALVE_ART, type PortArt } from "./valveArt";
 
@@ -588,9 +589,10 @@ const dryerGeometry = (): Geometry => ({
 /**
  * Filtro riduttore: filtro e riduttore nello stesso corpo, quindi cornice continua (5.9), non a tratto e punto.
  */
-function filterRegulatorGeometry(gauge: boolean, state?: SymbolState): Geometry {
+function filterRegulatorGeometry(gauge: boolean, state?: SymbolState, relief = false): Geometry {
   const filter = diamond(-16, 0, 10) + line(-16, -10, -16, 5, "dash") + line(-20, 5, -12, 5) + line(-16, 10, -16, 16);
-  const reg = rect(4, -10, 16, 20, "box") + arrow(12, 8, 12, -8) + zigzag(20, 4, 27, 4, 4, 3) + adjustArrow(20, 10, 27, -2);
+  const reg = rect(4, -10, 16, 20, "box") + arrow(12, 8, 12, -8) + zigzag(20, 4, 27, 4, 4, 3) + adjustArrow(20, 10, 27, -2) +
+    (relief ? path("M20,-9 L24,-6.5 L20,-4", "nofill") : "");
   return {
     w: 84, h: 48, ports: { 1: { x: -40, y: 0, dir: left }, 2: { x: 40, y: 0, dir: right } },
     svg: line(-40, 0, -26, 0) + line(-6, 0, 4, 0) + line(20, 0, 40, 0) + filter + reg + rect(-30, -18, 60, 38, "nofill") +
@@ -866,7 +868,7 @@ const plugGeometry = (): Geometry => ({
   svg: line(0, -10, 0, 0) + line(-7, 0, 7, 0),
 });
 
-function regulatorGeometry(gauge: boolean, state?: SymbolState): Geometry {
+function regulatorGeometry(gauge: boolean, state?: SymbolState, relief = false): Geometry {
   const h = S / 2;
   const svg = rect(-h, -h, S, S, "box") +
     line(0, h, 0, h + STUB) + line(0, -h, 0, -h - STUB) +
@@ -874,6 +876,7 @@ function regulatorGeometry(gauge: boolean, state?: SymbolState): Geometry {
     zigzag(h, 6, h + 16, 6, 5, 5) + adjustArrow(h + 2, 16, h + 14, -4) +
     line(-h, -h + 8, -h - 8, -h + 8, "dash") + line(-h - 8, -h + 8, -h - 8, -h - STUB + 2, "dash") +
     line(-h - 8, -h - STUB + 2, 0, -h - STUB + 2, "dash") +
+    (relief ? path(`M${h},-14 L${h + 8},-9 L${h},-4`, "nofill") : "") +
     (gauge ? line(0, -h - 5, 14, -h - 5) + dial(19, -h - 5, 5, state?.gauge) : "");
   return {
     w: S + 30, h: S + 2 * STUB,
@@ -1491,9 +1494,43 @@ function fileActuatorGeometry(comp: ComponentData, state?: SymbolState): Geometr
   };
 }
 
+/** Componente senza configuratore disegnato con i simboli del file TRATTAMENTO ARIA. */
+function fileAirGeometry(comp: ComponentData, state?: SymbolState): Geometry | null {
+  const key = airDrawing(comp);
+  const art = key && airArt(key, state?.position === "14");
+  if (!art) return null;
+  const now = bboxAll(art.items);
+  // riquadro simmetrico con gli attacchi e tutte le posizioni della valvola d'ingresso
+  const all = [now, ...(art.valve ? [bboxAll(airArt(key, true)!.items)] : [])];
+  const reach = (i: 0 | 1) => Math.max(...all.flatMap((b) => [-b[i], b[i + 2]!]), ...art.ports.map((p) => Math.abs(i ? p.y : p.x)));
+  const live = state?.gauge !== undefined ? art.gauge : undefined;
+  let svg = "";
+  // segnalazione accesa: il corpo si colora, sotto gli altri tratti
+  if (state?.energized || state?.actuated) {
+    const body = art.items.find((i) => i.t === "rect" && i.h === 3);
+    if (body) svg += customShape(body).replace("<rect ", '<rect class="body coil active" ');
+  }
+  svg += art.items.filter((it) => !live?.items.includes(it)).map(customShape).join("");
+  if (live) svg += dial(n10(live.x), n10(live.y), n10(live.r), state?.gauge);
+  if (art.valve) {
+    const [x0, y0, x1, y1] = bboxAll(art.valve);
+    svg += `<g${state?.active14 ? ` class="active"` : ""} data-side="14"><rect class="side-hit" x="${n10(x0)}" y="${n10(y0)}" ` +
+      `width="${n10(x1 - x0)}" height="${n10(y1 - y0)}"/></g>`;
+  }
+  return {
+    w: n10(2 * reach(0)), h: n10(2 * reach(1)),
+    ports: Object.fromEntries(art.ports.map((p) => [p.name, { x: n10(p.x), y: n10(p.y), dir: p.dir }])),
+    svg, box: [n10(now[0]), n10(now[1]), n10(now[2]), n10(now[3])],
+  };
+}
+
 function catalogGeometry(comp: ComponentData, state?: SymbolState): Geometry {
   if (usesFileArt(comp)) {
     const g = fileActuatorGeometry(comp, state);
+    if (g) return g;
+  }
+  if (usesAirArt(comp)) {
+    const g = fileAirGeometry(comp, state);
     if (g) return g;
   }
   switch (comp.type) {
@@ -1505,11 +1542,11 @@ function catalogGeometry(comp: ComponentData, state?: SymbolState): Geometry {
     case "exhaust": return exhaustGeometry();
     case "throttle_silencer": return throttleSilencerGeometry();
     case "throttle_exhaust": return throttleExhaustGeometry();
-    case "pressure_regulator": return regulatorGeometry(comp.gauge_fitted === "yes", state);
+    case "pressure_regulator": return regulatorGeometry(comp.gauge_fitted === "yes", state, comp.relief === "yes");
     case "flow_control_valve": return flowControlGeometry();
     case "compressor": return compressorGeometry();
     case "vacuum_pump": return vacuumPumpGeometry();
-    case "filter_regulator": return filterRegulatorGeometry(comp.gauge_fitted === "yes", state);
+    case "filter_regulator": return filterRegulatorGeometry(comp.gauge_fitted === "yes", state, comp.relief === "yes");
     case "air_dryer": return dryerGeometry();
     case "roller_flow_control": return rollerThrottleGeometry(comp, state);
     case "relieving_regulator": return relievingRegulatorGeometry(false);

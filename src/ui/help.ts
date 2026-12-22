@@ -292,8 +292,16 @@ const OPTIONS: Record<string, string> = {
     "Pistone con l'anello magnetico, necessario per i sensori magnetici (reed) montati sulla canna. Cambia solo " +
     "il simbolo e il codice da ordinare, non la simulazione.",
   look:
-    "Il disegno dell'attuatore: quello del file CILINDRI o quello delle versioni precedenti, che gli schemi già " +
-    "salvati tengono finché non si riapre il configuratore. Cambia solo il simbolo, non la simulazione.",
+    "Il disegno del componente: quello del file dell'editor dei simboli (CILINDRI, TRATTAMENTO ARIA) o quello delle " +
+    "versioni precedenti, che gli schemi già salvati tengono finché non lo si cambia. Con l'altro disegno gli " +
+    "attacchi possono stare in altri punti: poi vanno controllate le linee. La simulazione non cambia.",
+  relief:
+    "Riduttore con scarico: se la pressione a valle supera la taratura di 0,1 bar (per esempio quando la si abbassa) " +
+    "l'eccesso esce in atmosfera dal corpo. Senza scarico l'aria a valle resta finché non la si consuma.",
+  frl_inlet:
+    "Valvola 3/2 manuale con arresto prima del filtro: aperta alimenta il gruppo, chiusa toglie l'aria e scarica " +
+    "l'impianto a valle. In simulazione parte aperta; un clic sulla valvola la chiude. Con la valvola il gruppo ha lo " +
+    "scarico manuale della condensa e il riduttore con scarico.",
   cushion_fixed:
     "Fine corsa con l'ammortizzo senza vite di regolazione. In simulazione frena come una vite aperta al 30 % e " +
     "non si può regolare.",

@@ -490,6 +490,12 @@ cambia gli schemi già fatti.
 
 - `look` (cilindri, pinze, rotanti, motori): `classic` (se manca: simbolo delle versioni precedenti) o `file`
   (simbolo del file CILINDRI, scritto nei componenti nuovi). Cambia il disegno e il punto degli attacchi.
+- `look` negli altri componenti pneumatici: `classic` (se manca) o `file` (simbolo del file TRATTAMENTO ARIA). In
+  `quick_exhaust_valve` `file` toglie la porta 3 (silenziatore incorporato).
+- `relief` (`pressure_regulator`, `filter_regulator`, `piloted_regulator`): `no` (se manca) o `yes`, sfogo della
+  sovrapressione in atmosfera; con `yes` e senza manometro il simbolo è quello del file.
+- `frl_inlet` (`frl_unit`): `no` (se manca) o `yes`, valvola 3/2 manuale d'ingresso. Con `yes` valgono sempre
+  `frl_style` `detailed`, `filter_drain` `manual`, `frl_relief` `yes`.
 - `cushion_fixed`: fine corsa con ammortizzo non regolabile, `none` (se manca), `both`, `cap`, `rod`; vale solo per
   i lati presenti in `cushioning`.
 - `double_acting_cylinder`: `stroke_adjust` `yes` o `no` (se manca) e parametro `stroke_reduction`.

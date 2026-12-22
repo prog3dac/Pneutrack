@@ -63,7 +63,7 @@ export type OptionName =
   | "check_spring" | "rotary_kind" | "motor_kind" | "filter_kind" | "frl_style" | "filter_drain" | "frl_relief" | "lub_drain"
   | "switch_kind"
   | "indicator_kind" | "blowoff" | "gauge_fitted" | "single_kind" | "spring_return" | "rodless_kind"
-  | "look" | "cushion_fixed" | "stroke_adjust" | "grip";
+  | "look" | "cushion_fixed" | "stroke_adjust" | "grip" | "relief" | "frl_inlet";
 
 export interface OptionSpec {
   name: OptionName;
@@ -132,8 +132,12 @@ export interface ComponentData {
   stroke_adjust?: string;
   /** pinza: "external" (afferra dall'esterno, chiudendo) o "internal" (dall'interno, aprendo) */
   grip?: string;
-  /** disegno: "classic" (fino alla 0.68, anche se manca) o "file" (simboli del file CILINDRI) */
+  /** disegno: "classic" (quello delle versioni precedenti, anche se manca) o "file" (CILINDRI, TRATTAMENTO ARIA) */
   look?: string;
+  /** riduttori: "yes" se l'eccesso di pressione a valle sfoga in atmosfera dal corpo */
+  relief?: string;
+  /** gruppo FRL con la valvola 3/2 manuale d'ingresso: "no" o "yes" */
+  frl_inlet?: string;
   /** comando manuale ausiliario dei solenoidi: "none", "push" (a impulso), "detent" (con arresto) */
   override?: string;
   /** pistone magnetico (per i sensori magnetici): "no" o "yes" */
@@ -220,6 +224,8 @@ export interface Component {
   stroke_adjust?: "no" | "yes";
   grip?: "external" | "internal";
   look?: "classic" | "file";
+  relief?: "no" | "yes";
+  frl_inlet?: "no" | "yes";
   override?: "none" | "push" | "detent";
   magnet?: "no" | "yes";
   single_kind?: "push" | "pull";
@@ -313,7 +319,7 @@ export interface TypeDef {
   /** non ancora proposto nella palette dell'editor (manca il simbolo) */
   hidden?: boolean;
   ports(c: Pick<Component, "function" | "actuation_14" | "actuation_12" | "contact" | "gripper_kind" | "rotary_kind" |
-    "blowoff" | "symbol">): PortSpec[];
+    "blowoff" | "look" | "symbol">): PortSpec[];
   paths?(c: Component): InternalPath[];
   sources?(c: Component): Record<string, Quantity>;
 }
@@ -334,6 +340,12 @@ const SET_MAX = p("setpoint_max", "Campo di regolazione max", "pressure");
 /** campo di regolazione dei riduttori nuovi, come nei cataloghi più comuni */
 const REG_RANGE = { setpoint_min: "0.5 bar", setpoint_max: "10 bar" };
 /** manometro montato sul corpo del riduttore */
+/** Grafica dei componenti senza configuratore: chi non scrive l'opzione (schemi fino alla 0.69) tiene il simbolo di allora. */
+const AIR_LOOK: OptionSpec = { name: "look", label: "Grafica", default: "classic", initial: "file",
+  choices: [["classic", "Simbolo delle versioni precedenti"], ["file", "Simbolo del file TRATTAMENTO ARIA"]] };
+/** Sfogo del riduttore dal corpo. Gli schemi fino alla 0.69 non hanno l'opzione e restano senza sfogo. */
+const RELIEF_OPTION: OptionSpec = { name: "relief", label: "Scarico della sovrapressione", default: "no", initial: "yes",
+  choices: [["no", "Senza scarico"], ["yes", "Con scarico (sfogo in atmosfera)"]] };
 const GAUGE_OPTION: OptionSpec = { name: "gauge_fitted", label: "Manometro", default: "no",
   choices: [["no", "Senza manometro"], ["yes", "Con manometro"]] };
 const conductance = (def: string) =>
@@ -619,6 +631,7 @@ const DEFS: TypeDef[] = [
     doc: "Serbatoio d'aria (polmone): accumula aria e smorza i picchi di consumo. Le porte 1 e 2 " +
       "sono sullo stesso volume; la 2 può restare tappata.",
     params: [p("volume", "Volume", "volume", { required: true }), MAX_P],
+    options: [AIR_LOOK],
     defaults: { volume: "1 l", max_pressure: "11 bar" },
     presets: [
       { label: "Serbatoio 1 l", params: { volume: "1 l" } },
@@ -637,7 +650,7 @@ const DEFS: TypeDef[] = [
       ["manual", "Con scarico manuale della condensa"], ["auto", "Con scarico automatico della condensa"],
       ["coalescing", "A coalescenza (disoleatore, microfiltro)"], ["carbon", "A carboni attivi"],
       ["separator", "Separatore di condensa"], ["centrifugal", "Separatore centrifugo (ciclone)"],
-      ["indicator", "Con indicatore di intasamento"], ["double", "Doppio (prefiltro e filtro fine)"]] }],
+      ["indicator", "Con indicatore di intasamento"], ["double", "Doppio (prefiltro e filtro fine)"]] }, AIR_LOOK],
     defaults: { max_pressure: "16 bar" },
     presets: [
       { label: "Filtro con scarico manuale", options: { filter_kind: "manual" } },
@@ -656,7 +669,7 @@ const DEFS: TypeDef[] = [
     type: "lubricator", label: "Lubrificatore", category: AIR,
     doc: "Lubrificatore: nebulizza olio nell'aria.",
     params: [MAX_P, FLOW, conductance("2 dm3/(s·bar)"), critical("0.4")],
-    options: [{ name: "lub_drain", label: "Scarico", default: "no", choices: [["no", "Senza scarico"], ["yes", "Con scarico manuale"]] }],
+    options: [{ name: "lub_drain", label: "Scarico", default: "no", choices: [["no", "Senza scarico"], ["yes", "Con scarico manuale"]] }, AIR_LOOK],
     defaults: { max_pressure: "16 bar" },
     ports: () => [port("1", "supply"), port("2", "work")],
     paths: () => both("1", "2"),
@@ -664,19 +677,26 @@ const DEFS: TypeDef[] = [
   {
     type: "frl_unit", label: "Gruppo FRL", category: AIR,
     doc: "Gruppo filtro, riduttore con manometro e lubrificatore: l'uscita 2 non supera la pressione regolata. " +
-      "Con il riduttore con scarico, se la pressione a valle supera la taratura l'eccesso esce in atmosfera.",
+      "Con il riduttore con scarico, se la pressione a valle supera la taratura l'eccesso esce in atmosfera. " +
+      "Con la valvola d'ingresso, una 3/2 manuale con arresto apre l'aria al gruppo; chiusa, la toglie e scarica l'impianto. " +
+      "In simulazione parte aperta; un clic sul comando la chiude.",
     params: [p("setpoint", "Pressione regolata", "pressure", { required: true }), SET_MIN, SET_MAX, MAX_P,
              FLOW, conductance("1.5 dm3/(s·bar)"), critical("0.35")],
     options: [
+      { name: "frl_inlet", label: "Valvola d'ingresso", default: "no", choices: [
+        ["no", "Senza"], ["yes", "3/2 manuale con arresto"]] },
       { name: "frl_style", label: "Simbolo", default: "detailed", choices: [
         ["detailed", "Dettagliato (filtro, riduttore, manometro, lubrificatore)"], ["simplified", "Semplificato"]] },
       { name: "filter_drain", label: "Scarico condensa", default: "manual", choices: [
         ["manual", "Manuale"], ["auto", "Automatico"]] },
       { name: "frl_relief", label: "Riduttore", default: "no", choices: [
         ["no", "Senza scarico"], ["yes", "Con scarico (sfogo in atmosfera)"]] },
+      AIR_LOOK,
     ],
     defaults: { setpoint: "6 bar", max_pressure: "16 bar", ...REG_RANGE },
     presets: [
+      { label: "Gruppo FRL con valvola d'ingresso",
+        options: { frl_inlet: "yes", frl_style: "detailed", filter_drain: "manual", frl_relief: "yes" } },
       { label: "Gruppo FRL, scarico condensa manuale",
         options: { frl_style: "detailed", filter_drain: "manual", frl_relief: "yes" } },
       { label: "Gruppo FRL, scarico condensa automatico",
@@ -688,10 +708,11 @@ const DEFS: TypeDef[] = [
   },
   {
     type: "pressure_regulator", label: "Riduttore di pressione", category: AIR,
-    doc: "Riduttore di pressione: l'uscita 2 non supera la pressione regolata.",
+    doc: "Riduttore di pressione: l'uscita 2 non supera la pressione regolata." +
+      " Con lo scarico, se la pressione a valle supera la taratura l'eccesso esce in atmosfera dal corpo.",
     params: [p("setpoint", "Pressione regolata", "pressure", { required: true }), SET_MIN, SET_MAX, MAX_P,
              FLOW, conductance("1 dm3/(s·bar)"), critical("0.35")],
-    options: [GAUGE_OPTION],
+    options: [GAUGE_OPTION, RELIEF_OPTION],
     defaults: { setpoint: "4 bar", max_pressure: "16 bar", ...REG_RANGE },
     presets: [
       { label: "Riduttore di pressione", options: { gauge_fitted: "no" } },
@@ -703,10 +724,11 @@ const DEFS: TypeDef[] = [
   {
     type: "filter_regulator", label: "Filtro riduttore", category: AIR,
     doc: "Filtro e riduttore di pressione in un solo corpo, con scarico della condensa: l'uscita 2 non supera la " +
-      "pressione regolata.",
+      "pressione regolata." +
+      " Con lo scarico, se la pressione a valle supera la taratura l'eccesso esce in atmosfera dal corpo.",
     params: [p("setpoint", "Pressione regolata", "pressure", { required: true }), SET_MIN, SET_MAX, MAX_P,
              FLOW, conductance("1.5 dm3/(s·bar)"), critical("0.35")],
-    options: [GAUGE_OPTION],
+    options: [GAUGE_OPTION, RELIEF_OPTION],
     defaults: { setpoint: "6 bar", max_pressure: "16 bar", ...REG_RANGE },
     presets: [
       { label: "Filtro riduttore", options: { gauge_fitted: "no" } },
@@ -719,6 +741,7 @@ const DEFS: TypeDef[] = [
     type: "air_dryer", label: "Essiccatore", category: AIR,
     doc: "Essiccatore: toglie l'umidità dall'aria compressa. In simulazione è un passaggio con la sua conduttanza.",
     params: [MAX_P, FLOW, conductance("2 dm3/(s·bar)"), critical("0.4")],
+    options: [AIR_LOOK],
     defaults: { max_pressure: "16 bar" },
     ports: () => [port("1", "supply"), port("2", "work")],
     paths: () => both("1", "2"),
@@ -736,6 +759,7 @@ const DEFS: TypeDef[] = [
       "portata nominale presa come nei cataloghi dei silenziatori: a 6 bar con scarico libero (C = Qn / 7,013 bar).",
     params: [MAX_P, p("flow", "Portata nominale Qn (6 bar, scarico libero)", "flow"),
              p("conductance", "Conduttanza C", "conductance", { group: "sim", simDefault: "libero" }), critical("0.5")],
+    options: [AIR_LOOK],
     defaults: {},
     ports: () => [port("1", "exhaust")],
   },
@@ -814,6 +838,7 @@ const DEFS: TypeDef[] = [
         ["plain", "Nessuna"], ["check_one", "Una, nella presa"], ["check_both", "Due, nella presa e nella spina"]] },
       { name: "coupling_state", label: "Stato", default: "coupled", choices: [
         ["coupled", "Innestato"], ["uncoupled", "Staccato"]] },
+      AIR_LOOK,
     ],
     defaults: { max_pressure: "10 bar" },
     presets: [
@@ -946,7 +971,7 @@ const DEFS: TypeDef[] = [
     params: [MAX_P, p("cracking_pressure", "Pressione di apertura", "pressure",
                { group: "sim", simDefault: "0,1 bar (0,5 bar con la molla)" }),
              FLOW, conductance("2 dm3/(s·bar)"), critical("0.4")],
-    options: [{ name: "check_spring", label: "Molla", default: "no", choices: [["no", "Senza molla"], ["yes", "Con molla"]] }],
+    options: [{ name: "check_spring", label: "Molla", default: "no", choices: [["no", "Senza molla"], ["yes", "Con molla"]] }, AIR_LOOK],
     defaults: { max_pressure: "10 bar" },
     presets: [
       { label: "Valvola di non ritorno", options: { check_spring: "no" } },
@@ -960,6 +985,7 @@ const DEFS: TypeDef[] = [
     doc: "Non ritorno pilotata: passa da 1 a 2; da 2 a 1 solo con il pilotaggio 21 in pressione.",
     params: [MAX_P, p("pilot_pressure", "Pressione di pilotaggio", "pressure", { group: "sim", simDefault: "1.5 bar" }),
              FLOW, conductance("2 dm3/(s·bar)"), critical("0.4")],
+    options: [AIR_LOOK],
     defaults: { max_pressure: "10 bar" },
     ports: () => [port("1", "supply"), port("2", "work"), port("21", "pilot")],
     paths: () => both("1", "2"),
@@ -971,6 +997,7 @@ const DEFS: TypeDef[] = [
       "pressione. Senza comando il cilindro resta bloccato dove si trova.",
     params: [MAX_P, p("pilot_pressure", "Pressione di pilotaggio", "pressure", { group: "sim", simDefault: "1.5 bar" }),
              FLOW, conductance("2 dm3/(s·bar)"), critical("0.4")],
+    options: [AIR_LOOK],
     defaults: { max_pressure: "10 bar" },
     ports: () => [port("1", "supply"), port("2", "work"), port("3", "supply"), port("4", "work")],
     paths: () => [...both("1", "2"), ...both("3", "4")],
@@ -979,6 +1006,7 @@ const DEFS: TypeDef[] = [
     type: "shuttle_valve", label: "Valvola selettrice (OR)", category: LOGIC,
     doc: "Funzione O: l'uscita 2 riceve l'aria dall'ingresso (1 o 3) a pressione maggiore.",
     params: [MAX_P, FLOW, conductance("1 dm3/(s·bar)"), critical("0.4")],
+    options: [AIR_LOOK],
     defaults: { max_pressure: "10 bar" },
     ports: () => [port("1", "supply"), port("3", "supply"), port("2", "work")],
     paths: () => [oneWay("1", "2"), oneWay("3", "2")],
@@ -987,18 +1015,21 @@ const DEFS: TypeDef[] = [
     type: "and_valve", label: "Valvola a due pressioni (AND)", category: LOGIC,
     doc: "Funzione E: l'uscita 2 è in pressione solo se lo sono entrambi gli ingressi 1 e 3.",
     params: [MAX_P, FLOW, conductance("1 dm3/(s·bar)"), critical("0.4")],
+    options: [AIR_LOOK],
     defaults: { max_pressure: "10 bar" },
     ports: () => [port("1", "supply"), port("3", "supply"), port("2", "work")],
     paths: () => [oneWay("1", "2"), oneWay("3", "2")],
   },
   {
     type: "quick_exhaust_valve", label: "Valvola di scarico rapido", category: LOGIC,
-    doc: "Scarico rapido: l'aria va da 1 a 2; quando 1 si scarica, 2 sfoga subito dallo scarico 3.",
+    doc: "Scarico rapido: l'aria va da 1 a 2; quando 1 si scarica, 2 sfoga subito dallo scarico 3. " +
+      "Con il simbolo del file TRATTAMENTO ARIA il silenziatore è incorporato: scarica in atmosfera e la porta 3 non c'è.",
     params: [MAX_P, FLOW, conductance("1.5 dm3/(s·bar)"), critical("0.4"),
              p("exhaust_conductance", "Conduttanza di scarico", "conductance", { group: "sim", simDefault: "4 dm3/(s·bar)" })],
+    options: [AIR_LOOK],
     defaults: { max_pressure: "10 bar" },
-    ports: () => [port("1", "supply"), port("2", "work"), port("3", "exhaust", true)],
-    paths: () => [oneWay("1", "2"), oneWay("2", "3")],
+    ports: (c) => [port("1", "supply"), port("2", "work"), ...(c.look === "file" ? [] : [port("3", "exhaust", true)])],
+    paths: (c) => [oneWay("1", "2"), ...(c.look === "file" ? [] : [oneWay("2", "3")])],
   },
 
   // --- regolazione di portata e pressione ---------------------------------------------
@@ -1025,6 +1056,7 @@ const DEFS: TypeDef[] = [
     doc: "Strozzatore con non ritorno: da 1 a 2 strozzato, da 2 a 1 libero.",
     params: [MAX_P, FLOW_MAX, OPENING, maxConductance("1.5 dm3/(s·bar)"), critical("0.5"),
              p("free_conductance", "Conduttanza in senso libero", "conductance", { group: "sim", simDefault: "2 dm3/(s·bar)" })],
+    options: [AIR_LOOK],
     defaults: { max_pressure: "10 bar", opening: "20 %" },
     ports: () => [port("1", "work"), port("2", "work")],
     paths: () => both("1", "2"),
@@ -1061,6 +1093,7 @@ const DEFS: TypeDef[] = [
       "sale oltre la taratura (per esempio quando la si abbassa), l'eccesso esce dallo scarico 3.",
     params: [p("setpoint", "Pressione regolata", "pressure", { required: true }), SET_MIN, SET_MAX, MAX_P,
              FLOW, conductance("1 dm3/(s·bar)"), critical("0.35")],
+    options: [AIR_LOOK],
     defaults: { setpoint: "4 bar", max_pressure: "16 bar", ...REG_RANGE },
     ports: () => [port("1", "supply"), port("2", "work"), port("3", "exhaust", true)],
     paths: (c) => [{ src: "1", dst: "2", cap: c.params.setpoint!.si }, oneWay("2", "3")],
@@ -1068,9 +1101,11 @@ const DEFS: TypeDef[] = [
   {
     type: "piloted_regulator", label: "Riduttore pilotato a distanza", category: REGULATION,
     doc: "Riduttore di pressione con la taratura data da un pilotaggio: l'uscita 2 segue la pressione del " +
-      "pilotaggio 12 (moltiplicata per il rapporto), che può arrivare da un riduttore lontano.",
+      "pilotaggio 12 (moltiplicata per il rapporto), che può arrivare da un riduttore lontano." +
+      " Con lo scarico, se la pressione a valle supera quella richiesta dal pilotaggio l'eccesso esce in atmosfera dal corpo.",
     params: [MAX_P, p("ratio", "Rapporto uscita / pilotaggio", "dimensionless", { group: "sim", simDefault: "1" }),
              FLOW, conductance("1 dm3/(s·bar)"), critical("0.35")],
+    options: [RELIEF_OPTION],
     defaults: { max_pressure: "16 bar" },
     ports: () => [port("1", "supply"), port("2", "work"), port("12", "pilot")],
     paths: () => [oneWay("1", "2")],
@@ -1100,6 +1135,7 @@ const DEFS: TypeDef[] = [
     doc: "Valvola di sicurezza: scarica da 1 a 3 quando la pressione supera la taratura.",
     params: [p("setpoint", "Pressione di taratura", "pressure", { required: true }), SET_MIN, SET_MAX, MAX_P,
              FLOW, conductance("2 dm3/(s·bar)"), critical("0.4")],
+    options: [AIR_LOOK],
     defaults: { setpoint: "7 bar", max_pressure: "16 bar" },
     ports: () => [port("1", "supply"), port("3", "exhaust", true)],
     paths: () => [oneWay("1", "3")],
@@ -1360,7 +1396,7 @@ const DEFS: TypeDef[] = [
       "acustico. In simulazione si accende sopra la soglia.",
     params: [p("threshold", "Soglia", "pressure", { group: "sim", simDefault: "1 bar" }), MAX_P],
     options: [{ name: "indicator_kind", label: "Tipo", default: "optical", choices: [
-      ["optical", "Ottico"], ["digital", "Digitale (display)"], ["acoustic", "Acustico"]] }],
+      ["optical", "Ottico"], ["digital", "Digitale (display)"], ["acoustic", "Acustico"]] }, AIR_LOOK],
     defaults: { max_pressure: "10 bar" },
     presets: [
       { label: "Indicatore ottico", options: { indicator_kind: "optical" } },
@@ -1373,6 +1409,7 @@ const DEFS: TypeDef[] = [
     type: "flow_meter", label: "Misuratore di portata", category: MEASURE,
     doc: "Flussometro in linea tra 1 e 2: in simulazione mostra la portata che lo attraversa.",
     params: [MAX_P, conductance("3 dm3/(s·bar)"), critical("0.45")],
+    options: [AIR_LOOK],
     defaults: { max_pressure: "10 bar" },
     ports: () => [port("1", "work"), port("2", "work")],
     paths: () => both("1", "2"),
@@ -1488,7 +1525,7 @@ const DEFS: TypeDef[] = [
              p("hysteresis", "Isteresi", "pressure", { group: "sim", simDefault: "0.5 bar" })],
     options: [{ name: "switch_kind", label: "Tipo", default: "mechanical", choices: [
       ["mechanical", "Meccanico (a molla)"], ["electronic", "Elettronico"],
-      ["vacuum", "Vacuostato (interviene sul vuoto)"]] }],
+      ["vacuum", "Vacuostato (interviene sul vuoto)"]] }, AIR_LOOK],
     defaults: { setpoint: "4 bar", max_pressure: "10 bar" },
     presets: [
       { label: "Pressostato", options: { switch_kind: "mechanical" } },
@@ -1686,6 +1723,8 @@ export function buildComponent(raw: ComponentData): Component {
     throw new ParameterError(`${id}: questo componente non ha l'ammortizzo`);
   }
   buildElectric(def, raw, comp);
+  // con la valvola d'ingresso il gruppo FRL è uno solo: scarico della condensa manuale, riduttore con scarico
+  if (comp.frl_inlet === "yes") Object.assign(comp, { frl_style: "detailed", filter_drain: "manual", frl_relief: "yes" });
   comp.ports = def.ports(comp);
   if (def.type !== "custom_symbol" && raw.symbol != null) {
     // «si comporta come»: un componente del catalogo disegnato con un simbolo dell'editor dei simboli.
@@ -1747,7 +1786,8 @@ export function profileForce(profile: [number, number][], x: number): number {
 const CHOICE_OPTIONS = ["contact", "operation", "timer_mode", "switch_actuation", "sensor_kind", "lamp_color",
   "override", "magnet", "gripper_kind", "coupling", "coupling_state", "check_spring", "rotary_kind", "motor_kind",
   "filter_kind", "frl_style", "filter_drain", "frl_relief", "lub_drain", "switch_kind", "indicator_kind", "blowoff",
-  "gauge_fitted", "single_kind", "spring_return", "rodless_kind", "look", "cushion_fixed", "stroke_adjust", "grip"] as const;
+  "gauge_fitted", "single_kind", "spring_return", "rodless_kind", "look", "cushion_fixed", "stroke_adjust", "grip",
+  "relief", "frl_inlet"] as const;
 /** Riferimento del finecorsa letto dal file (vedi {@link parseCam}). */
 function camOf(id: string, raw: unknown): Cam {
   const cam = parseCam(String(raw));

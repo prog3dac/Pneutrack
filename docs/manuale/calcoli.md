@@ -259,6 +259,8 @@ apre fino a quando l'arrivo è morbido e senza ritorni.
 | `air_filter`, `lubricator`, `air_dryer` | orifizio 1 → 2 (con C e b del componente) |
 | `pressure_regulator`, `frl_unit`, `filter_regulator` | orifizio 1 → 2 che si chiude quando la pressione a valle raggiunge `setpoint`: portata × min(1, max(0, (p_set − p₂)/0,1 bar)), solo da 1 a 2 |
 | `frl_unit` con `frl_relief` = `yes` | come il riduttore, più uno sfogo dalla porta 2 all'atmosfera (senza attacco) che apre quando la pressione a valle supera la taratura di 0,1 bar, del tutto a 0,2 bar, con la stessa conduttanza del gruppo; senza l'opzione (anche negli schemi salvati prima della 0.41.0) non c'è sfogo |
+| `pressure_regulator`, `filter_regulator` con `relief` = `yes` | come `frl_unit` con lo scarico: sfogo dalla porta 2 all'atmosfera, da 0,1 a 0,2 bar sopra la taratura, con la stessa conduttanza del riduttore (nei riduttori veri lo sfogo è spesso più piccolo: i tempi di scarico calcolati sono quindi ottimistici). Senza l'opzione, come negli schemi salvati prima della 0.70.0, non c'è sfogo |
+| `frl_unit` con `frl_inlet` = `yes` | 3/2 manuale in ingresso, all'avvio aperta: aperta lascia agire l'orifizio 1 → 2 del gruppo; chiusa lo chiude e apre 2 → atmosfera con la stessa conduttanza (l'aria torna indietro attraverso il gruppo ed esce dallo scarico della valvola). Il riduttore è sempre con scarico |
 | `pressure_gauge` | nessun effetto: legge la pressione del nodo |
 | `silencer`, `exhaust` | senza dati: nodo all'atmosfera (scarico libero); con `flow`, `diameter` o `conductance`: orifizio verso l'atmosfera (§3a) |
 | `throttle_silencer`, `throttle_exhaust` | orifizio dalla porta 1 all'atmosfera, C = C_max · `opening`, C_max = `conductance` oppure 0,128 · d² dal `diameter` [mm] (§3a) |
@@ -290,7 +292,7 @@ che renderebbero instabile il calcolo.
 | `double_pilot_check` | 1 → 2 e 3 → 4 liberi; i ritorni 2 → 1 e 4 → 3 aperti dalla pressione dell'altra linea, come sopra |
 | `shuttle_valve` (OR) | l'uscita 2 è collegata all'ingresso a pressione maggiore; con gli ingressi entro 0,02 bar l'uno dall'altro la sfera passa gradualmente da una sede all'altra (restano aperti entrambi in parte) |
 | `and_valve` (AND) | l'uscita 2 è collegata all'ingresso a pressione minore, con lo stesso passaggio graduale di 0,02 bar |
-| `quick_exhaust_valve` | 1 → 2 libero; 2 → 3 (conduttanza `exhaust_conductance`) quando p₂ supera p₁ di più di 0,1 bar, del tutto a 0,2 bar |
+| `quick_exhaust_valve` | 1 → 2 libero; 2 → 3 (conduttanza `exhaust_conductance`) quando p₂ supera p₁ di più di 0,1 bar, del tutto a 0,2 bar. Con `look` = `file` il silenziatore è incorporato: 2 → atmosfera con la stessa regola, senza porta 3 |
 
 ### Regolazione di portata e pressione
 
@@ -302,7 +304,7 @@ che renderebbero instabile il calcolo.
 | `roller_flow_control` | libero a rullo rilasciato; con il rullo premuto (dal cilindro di `cam_14`) C × `pressed_opening` |
 | `soft_start_valve` | riempie a valle con C × `fill_opening`; apre del tutto quando p_rel,2 raggiunge `switch_ratio` · p_rel,1 (apertura progressiva da 0,05 bar sotto a 0,05 bar sopra la soglia); da 2 a 1 scarica libera |
 | `relieving_regulator`, `proportional_regulator` | come il riduttore, più lo scarico 2 → 3 che apre quando la pressione a valle supera la taratura di 0,1 bar, del tutto a 0,2 bar |
-| `piloted_regulator` | riduttore con taratura `ratio` × pressione relativa del pilotaggio 12 |
+| `piloted_regulator` | riduttore con taratura `ratio` × pressione relativa del pilotaggio 12; con `relief` = `yes` lo sfogo all'atmosfera segue la stessa taratura (da 0,1 a 0,2 bar sopra) |
 | `pressure_intensifier` | solo 1 → 2, con la pressione a monte equivalente p_atm + `ratio` · p_rel,1; il nodo 1 cede `ratio` volte la massa che passa |
 | `relief_valve` | scarico 1 → 3 che apre quando p_rel,1 supera `setpoint`, del tutto 0,2 bar più su |
 | `sequence_valve` | 3/2 normalmente chiusa (1 → 2) pilotata da 12, che commuta quando il pilotaggio supera `setpoint` |

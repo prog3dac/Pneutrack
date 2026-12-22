@@ -87,6 +87,10 @@ function variants(): ComponentData[] {
   return out;
 }
 
+/** Nel file TRATTAMENTO ARIA questi attacchi stanno sul bordo del simbolo, senza il tratto di linea. */
+const ON_EDGE = (c: ComponentData, port: string) =>
+  c.look === "file" && (c.type === "pressure_indicator" || (c.type === "relieving_regulator" && port === "3"));
+
 const EPS = 0.01;
 const near = (a: P, x: number, y: number) => Math.hypot(a[0] - x, a[1] - y) < EPS;
 
@@ -101,6 +105,7 @@ describe("porte allineate al tratto del simbolo", () => {
       const segs = segments(g.svg);
       for (const [name, p] of Object.entries(g.ports)) {
         checked++;
+        if (ON_EDGE(comp, name)) continue;
         const ok = segs.some(([a, b]) => {
           const o = near(a, p.x, p.y) ? b : near(b, p.x, p.y) ? a : null;
           if (!o || near(o, p.x, p.y)) return false;

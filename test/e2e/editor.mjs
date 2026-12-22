@@ -1243,6 +1243,67 @@ await settled();
   assert.deepEqual([(await c1()).type, (await c1()).grip], ["gripper", "internal"]);
 }
 
+// 11d. simboli del file TRATTAMENTO ARIA: grafica scelta nei dati, riduttore con scarico, gruppo FRL con la valvola d'ingresso
+await page.evaluate(() => window.pneutrack.loadDoc({
+  name: "Trattamento aria salvato",
+  components: [
+    { id: "P", type: "pressure_source", params: { pressure: "8 bar" } },
+    { id: "FI1", type: "air_filter" },
+    { id: "R1", type: "pressure_regulator", params: { setpoint: "4 bar" } },
+    { id: "FRL1", type: "frl_unit", params: { setpoint: "6 bar" } },
+    { id: "SR1", type: "quick_exhaust_valve" }, { id: "SL1", type: "silencer" },
+  ],
+  connections: [{ from: "P.1", to: "FRL1.1" }, { from: "SR1.3", to: "SL1.1" }],
+  layout: { P: { x: -300, y: 100, rot: 0 }, FI1: { x: -200, y: -150, rot: 0 }, R1: { x: 0, y: -150, rot: 0 },
+    FRL1: { x: 0, y: 0, rot: 0 }, SR1: { x: 250, y: 0, rot: 0 }, SL1: { x: 250, y: 150, rot: 0 } },
+}));
+await settled();
+{
+  const doc = () => page.evaluate(() => window.pneutrack.doc);
+  const get = async (id) => (await doc()).components.find((c) => c.id === id);
+  const width = async (id) => (await portCenter(`${id}.2`)).x - (await portCenter(`${id}.1`)).x;
+  const before = await width("FI1");
+  await openProps("FI1");
+  await page.selectOption(`${D} select[name="look"]`, "file");
+  await okProps();
+  assert.equal((await get("FI1")).look, "file");
+  assert.ok(await width("FI1") > before, "attacchi del file più larghi");
+  await openProps("FI1");
+  await page.selectOption(`${D} select[name="filter_kind"]`, "carbon");
+  assert.equal(await page.locator(`${D} select[name="look"]`).count(), 0, "variante che il file non disegna");
+  await okProps();
+  await openProps("R1");
+  await page.selectOption(`${D} select[name="relief"]`, "yes");
+  await okProps();
+  assert.equal((await get("R1")).relief, "yes");
+  await openProps("SR1");
+  await page.selectOption(`${D} select[name="look"]`, "file");
+  await okProps();
+  assert.ok(!(await doc()).connections.some((c) => c.from === "SR1.3"), "la linea della porta 3 si toglie");
+  await openProps("FRL1");
+  await page.selectOption(`${D} select[name="frl_inlet"]`, "yes");
+  assert.equal(await page.locator(`${D} select[name="frl_relief"]`).count(), 0);
+  await okProps();
+  await settled();
+  if (shots) await page.screenshot({ path: `${shots}/trattamento-aria.png` });
+  // il gruppo così configurato, con un serbatoio a valle: in simulazione un clic chiude la valvola e scarica
+  const frl = await get("FRL1");
+  await page.evaluate((g) => window.pneutrack.loadDoc({
+    name: "Gruppo FRL",
+    components: [{ id: "P", type: "pressure_source", params: { pressure: "8 bar" } }, g,
+      { id: "SB1", type: "air_reservoir", look: "file", params: { volume: "0.1 l" } }, { id: "T1", type: "plug" }],
+    connections: [{ from: "P.1", to: "FRL1.1" }, { from: "FRL1.2", to: "SB1.1" }, { from: "SB1.2", to: "T1.1" }],
+    layout: { P: { x: -300, y: 100, rot: 0 }, FRL1: { x: 0, y: 0, rot: 0 }, SB1: { x: 300, y: 0, rot: 0 }, T1: { x: 450, y: 0, rot: 0 } },
+  }), frl);
+  await settled();
+  await page.evaluate(() => window.pneutrack.startSim());
+  await page.waitForSelector('[data-component="FRL1"] .active[data-side="14"]');
+  await page.mouse.click(...(await at('[data-component="FRL1"] [data-side="14"]')));
+  await page.waitForSelector('[data-component="FRL1"] [data-side="14"]:not(.active)');
+  if (shots) await page.screenshot({ path: `${shots}/frl-chiuso.png` });
+  await page.evaluate(() => window.pneutrack.stopSim());
+}
+
 // 12. più fogli: schede, rimandi tra fogli, copia/incolla, annulla/ripeti, simulazione ed export
 await page.evaluate(() => window.pneutrack.loadDoc({
   name: "Due fogli",

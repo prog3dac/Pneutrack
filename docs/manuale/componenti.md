@@ -60,6 +60,10 @@ Serbatoio d'aria (polmone): accumula aria e smorza i picchi di consumo. Le porte
 
 **Porte**: `1` utilizzo, `2` utilizzo (può restare libera).
 
+| Opzione | Descrizione | Scelte | Predefinita |
+|---|---|---|---|
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
 | `volume` | Volume | volume (m3, l, cm3) | catalogo, obbligatorio | `1 l` | obbligatorio |
@@ -78,6 +82,7 @@ Filtro dell'aria compressa: trattiene impurità e condensa. Il tipo cambia il si
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `filter_kind` | Tipo | `manual` Con scarico manuale della condensa; `auto` Con scarico automatico della condensa; `coalescing` A coalescenza (disoleatore, microfiltro); `carbon` A carboni attivi; `separator` Separatore di condensa; `centrifugal` Separatore centrifugo (ciclone); `indicator` Con indicatore di intasamento; `double` Doppio (prefiltro e filtro fine) | `manual` |
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -99,6 +104,7 @@ Lubrificatore: nebulizza olio nell'aria.
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `lub_drain` | Scarico | `no` Senza scarico; `yes` Con scarico manuale | `no` |
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -111,15 +117,17 @@ Lubrificatore: nebulizza olio nell'aria.
 
 ### Gruppo FRL · `frl_unit`
 
-Gruppo filtro, riduttore con manometro e lubrificatore: l'uscita 2 non supera la pressione regolata. Con il riduttore con scarico, se la pressione a valle supera la taratura l'eccesso esce in atmosfera.
+Gruppo filtro, riduttore con manometro e lubrificatore: l'uscita 2 non supera la pressione regolata. Con il riduttore con scarico, se la pressione a valle supera la taratura l'eccesso esce in atmosfera. Con la valvola d'ingresso, una 3/2 manuale con arresto apre l'aria al gruppo; chiusa, la toglie e scarica l'impianto. In simulazione parte aperta; un clic sul comando la chiude.
 
 **Porte**: `1` alimentazione, `2` utilizzo.
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
+| `frl_inlet` | Valvola d'ingresso | `no` Senza; `yes` 3/2 manuale con arresto | `no` |
 | `frl_style` | Simbolo | `detailed` Dettagliato (filtro, riduttore, manometro, lubrificatore); `simplified` Semplificato | `detailed` |
 | `filter_drain` | Scarico condensa | `manual` Manuale; `auto` Automatico | `manual` |
 | `frl_relief` | Riduttore | `no` Senza scarico; `yes` Con scarico (sfogo in atmosfera) | `no` |
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -131,19 +139,20 @@ Gruppo filtro, riduttore con manometro e lubrificatore: l'uscita 2 non supera la
 | `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | 1.5 dm3/(s·bar) |
 | `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.35 |
 
-**Voci della palette**: Gruppo FRL, scarico condensa manuale; Gruppo FRL, scarico condensa automatico; Gruppo FRL, simbolo semplificato.
+**Voci della palette**: Gruppo FRL con valvola d'ingresso; Gruppo FRL, scarico condensa manuale; Gruppo FRL, scarico condensa automatico; Gruppo FRL, simbolo semplificato.
 
 <a id="pressure-regulator"></a>
 
 ### Riduttore di pressione · `pressure_regulator`
 
-Riduttore di pressione: l'uscita 2 non supera la pressione regolata.
+Riduttore di pressione: l'uscita 2 non supera la pressione regolata. Con lo scarico, se la pressione a valle supera la taratura l'eccesso esce in atmosfera dal corpo.
 
 **Porte**: `1` alimentazione, `2` utilizzo.
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `gauge_fitted` | Manometro | `no` Senza manometro; `yes` Con manometro | `no` |
+| `relief` | Scarico della sovrapressione | `no` Senza scarico; `yes` Con scarico (sfogo in atmosfera) | `no` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -161,13 +170,14 @@ Riduttore di pressione: l'uscita 2 non supera la pressione regolata.
 
 ### Filtro riduttore · `filter_regulator`
 
-Filtro e riduttore di pressione in un solo corpo, con scarico della condensa: l'uscita 2 non supera la pressione regolata.
+Filtro e riduttore di pressione in un solo corpo, con scarico della condensa: l'uscita 2 non supera la pressione regolata. Con lo scarico, se la pressione a valle supera la taratura l'eccesso esce in atmosfera dal corpo.
 
 **Porte**: `1` alimentazione, `2` utilizzo.
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `gauge_fitted` | Manometro | `no` Senza manometro; `yes` Con manometro | `no` |
+| `relief` | Scarico della sovrapressione | `no` Senza scarico; `yes` Con scarico (sfogo in atmosfera) | `no` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -188,6 +198,10 @@ Filtro e riduttore di pressione in un solo corpo, con scarico della condensa: l'
 Essiccatore: toglie l'umidità dall'aria compressa. In simulazione è un passaggio con la sua conduttanza.
 
 **Porte**: `1` alimentazione, `2` utilizzo.
+
+| Opzione | Descrizione | Scelte | Predefinita |
+|---|---|---|---|
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -215,6 +229,10 @@ Manometro: mostra la pressione della linea (in simulazione, il valore istantaneo
 Silenziatore sullo scarico in atmosfera (ISO 1219-1 2033V1). Senza portata nominale né conduttanza è uno scarico libero; con uno dei due dati in simulazione è un passaggio ISO 6358 verso l'atmosfera, con la portata nominale presa come nei cataloghi dei silenziatori: a 6 bar con scarico libero (C = Qn / 7,013 bar).
 
 **Porte**: `1` scarico.
+
+| Opzione | Descrizione | Scelte | Predefinita |
+|---|---|---|---|
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -336,6 +354,7 @@ Innesto rapido tra la presa (1) e la spina (2). Staccato, il lato con la valvola
 |---|---|---|---|
 | `coupling` | Valvole di non ritorno | `plain` Nessuna; `check_one` Una, nella presa; `check_both` Due, nella presa e nella spina | `check_one` |
 | `coupling_state` | Stato | `coupled` Innestato; `uncoupled` Staccato | `coupled` |
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -454,6 +473,7 @@ Valvola di non ritorno: l'aria passa solo da 1 a 2. Con la molla apre solo quand
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `check_spring` | Molla | `no` Senza molla; `yes` Con molla | `no` |
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -473,6 +493,10 @@ Non ritorno pilotata: passa da 1 a 2; da 2 a 1 solo con il pilotaggio 21 in pres
 
 **Porte**: `1` alimentazione, `2` utilizzo, `21` pilotaggio.
 
+| Opzione | Descrizione | Scelte | Predefinita |
+|---|---|---|---|
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
@@ -488,6 +512,10 @@ Non ritorno pilotata: passa da 1 a 2; da 2 a 1 solo con il pilotaggio 21 in pres
 Due non ritorno pilotate in un corpo, da montare sulle due linee di un cilindro: l'aria passa libera da 1 a 2 e da 3 a 4; il ritorno da 2 a 1 si apre solo con 3 in pressione, quello da 4 a 3 solo con 1 in pressione. Senza comando il cilindro resta bloccato dove si trova.
 
 **Porte**: `1` alimentazione, `2` utilizzo, `3` alimentazione, `4` utilizzo.
+
+| Opzione | Descrizione | Scelte | Predefinita |
+|---|---|---|---|
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -505,6 +533,10 @@ Funzione O: l'uscita 2 riceve l'aria dall'ingresso (1 o 3) a pressione maggiore.
 
 **Porte**: `1` alimentazione, `3` alimentazione, `2` utilizzo.
 
+| Opzione | Descrizione | Scelte | Predefinita |
+|---|---|---|---|
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
@@ -520,6 +552,10 @@ Funzione E: l'uscita 2 è in pressione solo se lo sono entrambi gli ingressi 1 e
 
 **Porte**: `1` alimentazione, `3` alimentazione, `2` utilizzo.
 
+| Opzione | Descrizione | Scelte | Predefinita |
+|---|---|---|---|
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
@@ -531,9 +567,13 @@ Funzione E: l'uscita 2 è in pressione solo se lo sono entrambi gli ingressi 1 e
 
 ### Valvola di scarico rapido · `quick_exhaust_valve`
 
-Scarico rapido: l'aria va da 1 a 2; quando 1 si scarica, 2 sfoga subito dallo scarico 3.
+Scarico rapido: l'aria va da 1 a 2; quando 1 si scarica, 2 sfoga subito dallo scarico 3. Con il simbolo del file TRATTAMENTO ARIA il silenziatore è incorporato: scarica in atmosfera e la porta 3 non c'è.
 
 **Porte**: `1` alimentazione, `2` utilizzo, `3` scarico (può restare libera).
+
+| Opzione | Descrizione | Scelte | Predefinita |
+|---|---|---|---|
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -583,6 +623,10 @@ Ugello calibrato non regolabile: riduce la portata nei due versi. Se la condutta
 Strozzatore con non ritorno: da 1 a 2 strozzato, da 2 a 1 libero.
 
 **Porte**: `1` utilizzo, `2` utilizzo.
+
+| Opzione | Descrizione | Scelte | Predefinita |
+|---|---|---|---|
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -634,6 +678,10 @@ Riduttore con scarico (a tre vie): l'uscita 2 non supera la pressione regolata e
 
 **Porte**: `1` alimentazione, `2` utilizzo, `3` scarico (può restare libera).
 
+| Opzione | Descrizione | Scelte | Predefinita |
+|---|---|---|---|
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
 | `setpoint` | Pressione regolata | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, obbligatorio | `4 bar` | obbligatorio |
@@ -648,9 +696,13 @@ Riduttore con scarico (a tre vie): l'uscita 2 non supera la pressione regolata e
 
 ### Riduttore pilotato a distanza · `piloted_regulator`
 
-Riduttore di pressione con la taratura data da un pilotaggio: l'uscita 2 segue la pressione del pilotaggio 12 (moltiplicata per il rapporto), che può arrivare da un riduttore lontano.
+Riduttore di pressione con la taratura data da un pilotaggio: l'uscita 2 segue la pressione del pilotaggio 12 (moltiplicata per il rapporto), che può arrivare da un riduttore lontano. Con lo scarico, se la pressione a valle supera quella richiesta dal pilotaggio l'eccesso esce in atmosfera dal corpo.
 
 **Porte**: `1` alimentazione, `2` utilizzo, `12` pilotaggio.
+
+| Opzione | Descrizione | Scelte | Predefinita |
+|---|---|---|---|
+| `relief` | Scarico della sovrapressione | `no` Senza scarico; `yes` Con scarico (sfogo in atmosfera) | `no` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -701,6 +753,10 @@ Moltiplicatore (booster): porta l'uscita 2 a una pressione più alta di quella i
 Valvola di sicurezza: scarica da 1 a 3 quando la pressione supera la taratura.
 
 **Porte**: `1` alimentazione, `3` scarico (può restare libera).
+
+| Opzione | Descrizione | Scelte | Predefinita |
+|---|---|---|---|
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -1144,6 +1200,7 @@ Indicatore che segnala la presenza di pressione sulla porta 1: ottico (si colora
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `indicator_kind` | Tipo | `optical` Ottico; `digital` Digitale (display); `acoustic` Acustico | `optical` |
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -1159,6 +1216,10 @@ Indicatore che segnala la presenza di pressione sulla porta 1: ottico (si colora
 Flussometro in linea tra 1 e 2: in simulazione mostra la portata che lo attraversa.
 
 **Porte**: `1` utilizzo, `2` utilizzo.
+
+| Opzione | Descrizione | Scelte | Predefinita |
+|---|---|---|---|
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -1322,6 +1383,7 @@ Pressostato: si collega alla linea pneumatica con la porta 1 e aziona i contatti
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `switch_kind` | Tipo | `mechanical` Meccanico (a molla); `electronic` Elettronico; `vacuum` Vacuostato (interviene sul vuoto) | `mechanical` |
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
