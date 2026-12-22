@@ -57,6 +57,7 @@ import { saveAsStatus } from "./saveAs";
 import { FIELD_HELP, optionHelp, paramHelp } from "./help";
 import { drawnBox, geometry, placedBox, rotate, thumbnail, type Dir, type SymbolState } from "./symbols";
 import { openValveDialog } from "./valveDialog";
+import { optionShown } from "./airArt";
 import { openCylinderDialog } from "./cylinderDialog";
 import { camCylinder, renameCam } from "../model/cams";
 import { applyLinkChanges, linkedCylinder, linkSummary, linkTargets } from "../model/cylinderLinks";
@@ -500,7 +501,8 @@ function symbolState(comp: ComponentData): SymbolState | undefined {
   }
   const spec = s.net.valves.find((v) => v.id === comp.id);
   if (spec) {
-    return { position: s.valvePosition(comp.id), active14: s.sideActive(spec, "14"), active12: s.sideActive(spec, "12") };
+    return { position: s.valvePosition(comp.id), active14: s.sideActive(spec, "14"), active12: s.sideActive(spec, "12"),
+             ...(hasIntegratedGauge(comp) ? { gauge: s.gauge(`${comp.id}.2`) / gaugeScale(comp) } : {}) };
   }
   if (isCylinder(comp.type)) {
     const c = s.cylinder(comp.id);
@@ -2566,6 +2568,7 @@ function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: Com
   // valvole e attuatori del configuratore: le opzioni si scelgono lì
   const configured = valve || CONFIGURABLE_CYLINDERS.has(comp.type);
   for (const opt of configured ? [] : meta?.options ?? []) {
+    if (!optionShown(comp, opt.name)) continue;
     const sel = document.createElement("select");
     sel.name = opt.name;
     const choices = [...opt.choices];
@@ -2585,6 +2588,10 @@ function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: Com
         if (!isMechanical(sel.value as Actuation) && !isMechanical(c[`aux_${side}`] as Actuation | undefined)) delete c[`cam_${side}`];
       }
       if (c.type === "directional_valve") sanitizeValve(c, opt.name);
+      // il gruppo FRL con la valvola d'ingresso ha un solo disegno: le altre scelte lo seguono
+      if (opt.name === "frl_inlet" && sel.value === "yes") {
+        Object.assign(c, { frl_style: "detailed", filter_drain: "manual", frl_relief: "yes", look: "file" });
+      }
       pruneConnections(comp.id);
     }));
     panel.append(field(opt.label, sel, optionHelp(comp.type, opt)));

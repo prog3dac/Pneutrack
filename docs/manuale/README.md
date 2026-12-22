@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.69.0**.
+Aggiornato alla versione **0.70.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -142,6 +142,13 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    versioni precedenti, che gli schemi salvati tengono finché non si riapre il configuratore. Con la grafica del
    file gli attacchi sono in altri punti: dopo *Applica* vanno controllati i tubi. L'accoppiamento magnetico del
    carrello non è nel file e resta col disegno di prima; la presa dall'interno c'è solo nel file.
+   **Grafica degli altri componenti.** Trattamento dell'aria, non ritorno, regolazione, strumenti e innesti hanno i
+   simboli del file `TRATTAMENTO ARIA`. Uno schema salvato prima della 0.70 tiene i simboli di allora: quello nuovo
+   si sceglie nei dati del componente, alla voce *Grafica*. Gli attacchi si spostano: poi vanno controllate le linee.
+   Nei riduttori il simbolo nuovo arriva scegliendo *Scarico della sovrapressione*, perché il disegno del file ha lo
+   scarico. Le varianti che il file non disegna tengono il simbolo di prima e la voce *Grafica* non compare.
+   Lo scarico rapido con il simbolo nuovo ha il silenziatore incorporato, senza la porta 3. Il *gruppo FRL con
+   valvola d'ingresso* ha una 3/2 manuale con arresto: in simulazione un clic la chiude e scarica l'impianto.
    **Sensori e finecorsa.** Nella finestra del cilindro (*Configura cilindro…*) la scheda *Sensori e
    finecorsa* elenca in una tabella gli elementi dello schema che il cilindro aziona: finecorsa elettrici,
    sensori di prossimità, valvole con comando meccanico (rullo, tastatore, leva unidirezionale, lato per

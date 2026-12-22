@@ -292,7 +292,7 @@ describe("sfera dei non ritorno tangente ai due bracci della sede", () => {
   const dist = (px: number, py: number, x1: number, y1: number, x2: number, y2: number) =>
     Math.abs((x2 - x1) * (y1 - py) - (x1 - px) * (y2 - y1)) / Math.hypot(x2 - x1, y2 - y1);
   const cases: [string, ComponentData][] = [
-    ["non ritorno (X10690)", { id: "NR1", type: "check_valve" }],
+    // senza molla: disegno del file TRATTAMENTO ARIA, in test/air-art.test.ts
     ["non ritorno con molla (X10700)", { id: "NR1", type: "check_valve", check_spring: "yes" }],
     ["non ritorno pilotata (X10720)", { id: "NRP1", type: "pilot_check_valve" }],
     ["doppia non ritorno pilotata (X10730)", { id: "NRD1", type: "double_pilot_check" }],

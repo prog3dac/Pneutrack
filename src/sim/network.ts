@@ -338,6 +338,11 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
     const orifice = (x: string, y: string, extra: Partial<Orifice> = {}): Orifice => ({
       a: node(c, x), b: node(c, y), C: conductanceOf(c), bcrit: simParam(c, "critical_ratio").si, ...extra,
     });
+    /** riduttore con scarico: l'eccesso a valle oltre la taratura [Pa rel.] sfoga in atmosfera dal corpo (senza attacco) */
+    const bodyRelief = (set: (P: ArrayLike<number>) => number): Orifice => {
+      const o2 = node(c, "2");
+      return orifice("2", "2", { b: atmosphere(), oneWay: true, gate: (P) => ramp(gauge(P, o2) - set(P) - 0.1 * BAR, 0.1 * BAR) });
+    };
     switch (c.type) {
       case "pressure_source":
       case "compressor": {
@@ -392,22 +397,28 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
         extraVolumes.push([node(c, "1"), c.params.volume!.si]);
         break;
       case "frl_unit": {
-        const st = { set: c.params.setpoint!.si }, o2 = node(c, "2");
+        const st = { set: c.params.setpoint!.si };
         const o = orifice("1", "2", { limit: P_ATM + st.set });
         orifices.push(o);
-        // riduttore con scarico: l'eccesso a valle oltre la taratura sfoga in atmosfera dal corpo (senza attacco)
-        if (c.frl_relief === "yes") {
-          orifices.push({ ...orifice("2", "2"), b: atmosphere(), oneWay: true,
-                          gate: (P) => ramp(gauge(P, o2) - st.set - 0.1 * BAR, 0.1 * BAR) });
+        if (c.frl_relief === "yes") orifices.push(bodyRelief(() => st.set));
+        if (c.frl_inlet === "yes") {
+          // 3/2 d'ingresso con arresto: aperta alimenta il gruppo, chiusa scarica l'impianto; parte aperta
+          const valve = valves.length;
+          Object.assign(o, { valve, positions: ["14"] });
+          orifices.push(orifice("2", "2", { b: atmosphere(), oneWay: true, valve, positions: ["12"] }));
+          valves.push({ id: c.id, fn: "3/2", act14: "lever_detent", act12: "spring", pilotThreshold: DEFAULT_PILOT_THRESHOLD,
+                        initial: "14", startCommands: ["14"] });
         }
         tuneSetpoint(c, o, "Pressione regolata", (v) => { st.set = v; });
         break;
       }
       case "pressure_regulator":
       case "filter_regulator": {
-        const o = orifice("1", "2", { limit: P_ATM + c.params.setpoint!.si });
+        const st = { set: c.params.setpoint!.si };
+        const o = orifice("1", "2", { limit: P_ATM + st.set });
         orifices.push(o);
-        tuneSetpoint(c, o, "Pressione regolata");
+        if (c.relief === "yes") orifices.push(bodyRelief(() => st.set));
+        tuneSetpoint(c, o, "Pressione regolata", (v) => { st.set = v; });
         break;
       }
       case "relieving_regulator":
@@ -423,7 +434,9 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
       }
       case "piloted_regulator": {
         const x = node(c, "12"), ratio = simParam(c, "ratio").si;
-        orifices.push(orifice("1", "2", { limitFn: (P) => P_ATM + Math.max(0, ratio * gauge(P, x)) }));
+        const set = (P: ArrayLike<number>) => Math.max(0, ratio * gauge(P, x));
+        orifices.push(orifice("1", "2", { limitFn: (P) => P_ATM + set(P) }));
+        if (c.relief === "yes") orifices.push(bodyRelief(set));
         break;
       }
       case "pressure_intensifier":
@@ -587,7 +600,9 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
       case "quick_exhaust_valve": {
         const i1 = node(c, "1"), o2 = node(c, "2");
         orifices.push(orifice("1", "2", { oneWay: true }));
-        orifices.push(orifice("2", "3", { C: simParam(c, "exhaust_conductance").si, oneWay: true,
+        // con il silenziatore incorporato (disegno del file) lo scarico non ha un attacco
+        orifices.push(orifice("2", c.look === "file" ? "2" : "3", { C: simParam(c, "exhaust_conductance").si, oneWay: true,
+                                          ...(c.look === "file" ? { b: atmosphere() } : {}),
                                           gate: (P) => ramp(P[o2]! - P[i1]! - 0.1 * BAR, 0.1 * BAR) }));
         break;
       }

@@ -50,6 +50,8 @@ const BOM_CHOICES: Record<string, string> = {
   "cushion_fixed.none": "", "cushion_fixed.both": "ammortizzi non regolabili", "cushion_fixed.cap": "ammortizzo posteriore non regolabile",
   "cushion_fixed.rod": "ammortizzo anteriore non regolabile", "stroke_adjust.no": "", "stroke_adjust.yes": "corsa regolabile",
   "grip.external": "", "grip.internal": "presa dall'interno", "look.classic": "", "look.file": "",
+  "relief.no": "", "relief.yes": "con scarico della sovrapressione",
+  "frl_inlet.no": "", "frl_inlet.yes": "valvola 3/2 d'ingresso",
   "gauge_fitted.no": "", "gauge_fitted.yes": "con manometro",
 };
 

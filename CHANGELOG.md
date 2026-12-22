@@ -3,6 +3,15 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.70.0 · 2026-12-22
+
+- **Simboli del file `TRATTAMENTO ARIA` per i componenti senza configuratore:** filtri, lubrificatore, essiccatore, serbatoio, riduttori, gruppo FRL, non ritorno, OR, AND, scarico rapido, regolatori di flusso, limitatrice, silenziatore, strumenti, indicatori, pressostato e innesti staccati. I disegni sono quelli del file, solo spostati; il filtro riduttore ha in più la cornice continua (ISO 1219-1 X12150).
+- **Gli schemi salvati si aprono uguali:** un componente già disegnato tiene il suo simbolo; quello nuovo si sceglie nei dati, alla voce *Grafica*. Gli attacchi si spostano: poi vanno controllate le linee. Manometri, termometro, non ritorno senza molla e strozzatore hanno gli attacchi dov'erano e prendono subito il disegno nuovo.
+- **Scarico della sovrapressione** per riduttore di pressione, filtro riduttore e riduttore pilotato: se la pressione a valle supera la taratura, l'eccesso esce in atmosfera. I componenti nuovi ce l'hanno; quelli già salvati restano senza, finché non lo si sceglie nei dati.
+- **Gruppo FRL con valvola d'ingresso:** una 3/2 manuale con arresto prima del filtro. In simulazione parte aperta; un clic la chiude e scarica l'impianto. Il gruppo senza valvola resta.
+- **Scarico rapido con silenziatore incorporato** nel simbolo nuovo: scarica in atmosfera e non ha la porta 3.
+- Le varianti che il file non disegna (per esempio filtro a carboni attivi, riduttore con manometro, innesti innestati) tengono il simbolo di prima.
+
 ## 0.69.0 · 2026-12-22
 
 - **Configuratore dei cilindri come quello delle valvole, con la grafica del file `CILINDRI`.** Lato posteriore, famiglia e funzionamento al centro, lato anteriore, anteprima che segue ogni scelta. Ora configura anche **pinze, attuatori rotanti e motori**.
