@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.67.0**.
+Aggiornato alla versione **0.67.1**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -314,6 +314,14 @@ comportamento in simulazione.
   pilotaggio) e il lato da cui esce la linea. Il numero compare accanto alla porta, nell'editor e sullo
   schema. **Controlli** dà errore se due porte hanno lo stesso numero, se il numero non è previsto o se la
   porta non sta su un nodo di 1M, e avvisa se una porta non tocca il disegno.
+  **Lato della porta.** La linea dello schema esce dalla porta per un passo nel verso scelto, poi piega. Il lato
+  giusto è quello che **prosegue il tratto** del disegno verso l'esterno: per un tratto verticale che scende dalla
+  casella, «verso il basso»; per una porta sul bordo di una forma, il lato fuori dalla forma. **Controlli** avvisa
+  se una porta esce dentro una forma chiusa (rettangolo, poligono, cerchio), se esce lungo un tratto del simbolo
+  (la linea ci correrebbe sopra) o se chiude una linea ed esce di traverso. Una porta a metà di una linea, rivolta
+  di lato, va bene (è una derivazione). Il lato è sempre uno dei quattro: dopo *Ruota 45°* la porta scatta al lato
+  successivo, quindi due rotazioni da 45° la girano di 180°; l'avviso lo segnala. Per girare un componente
+  con le porte si usa *Ruota 90°*. Sono avvisi: il componente si salva lo stesso.
 - **Simbolo o componente.** Al salvataggio si sceglie:
   - **Salva come simbolo**: un disegno da riusare nell'editor, come base o pezzo di altri disegni. Si salva anche
     senza porte. Non va nella palette dello schema. Con la cartella di lavoro è il file `Simboli/<nome>.sbltrack`.
