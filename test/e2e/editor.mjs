@@ -1193,6 +1193,56 @@ await settled();
   assert.deepEqual([(await comp("B1")).cam, (await comp("B1")).params.position], ["C1+", "80 mm"]);
 }
 
+// 11c. configuratore dei cilindri: gli schemi salvati tengono il simbolo finché non si applica, misure nei dati, pinza
+await page.evaluate(() => window.pneutrack.loadDoc({
+  name: "Cilindri salvati",
+  components: [{ id: "C1", type: "double_acting_cylinder", params: { bore: "32 mm", rod: "12 mm", stroke: "100 mm" } }],
+  connections: [], layout: { C1: { x: 300, y: 0, rot: 0 } },
+}));
+await settled();
+{
+  const CD = ".vc-dialog", c1 = () => page.evaluate(() => window.pneutrack.doc.components[0]);
+  const portX = async () => (await portCenter("C1.B")).x - (await portCenter("C1.A")).x;
+  const before = await portX();
+  await openProps("C1");
+  await page.fill(`${D} input[name="param-stroke"]`, "80");
+  await page.keyboard.press("Tab");
+  await page.click(`${D} button:has-text("Configura cilindro…")`);
+  await page.waitForSelector(CD);
+  assert.equal(await page.locator(`${CD} input[name*="bore"], ${CD} input[name*="stroke"]`).count(), 0, "nessuna misura nella finestra");
+  assert.match(await page.textContent(`${CD} .vc-msgs`), /gli attacchi si spostano/);
+  await page.selectOption(`${CD} select[name="cc-cap"]`, "fixed");
+  await page.selectOption(`${CD} select[name="cc-rod"]`, "adjustable");
+  await page.check(`${CD} input[name="cc-adjust"]`);
+  assert.ok(await page.locator(`${CD} input[name="cc-spring-front"]`).isDisabled());
+  if (shots) await page.screenshot({ path: `${shots}/configura-cilindro.png` });
+  await page.click(`${CD} .vc-footer .primary`);
+  await page.waitForSelector(CD, { state: "detached" });
+  await page.fill(`${D} input[name="param-stroke_reduction"]`, "10");
+  await page.keyboard.press("Tab");
+  await page.click(`${D} [data-block-act="add-profile"]`);
+  await page.click(`${D} [data-block-act="add-profile"]`);
+  await page.fill(`${D} input[name="profile-f-1"]`, "50");
+  await page.keyboard.press("Tab");
+  if (shots) await page.screenshot({ path: `${shots}/dati-cilindro.png` });
+  await okProps();
+  const c = await c1();
+  assert.deepEqual([c.look, c.cushioning, c.cushion_fixed, c.stroke_adjust, c.params.stroke, c.params.stroke_reduction],
+    ["file", "both", "cap", "yes", "80 mm", "10 mm"]);
+  assert.equal(c.load_profile, "0 mm: 0 N; 70 mm: 50 N");
+  assert.ok(await portX() < before, "attacchi del file più vicini");
+  await openProps("C1");
+  await page.click(`${D} button:has-text("Configura cilindro…")`);
+  await page.click(`${CD} [data-family="gripper"]`);
+  await page.selectOption(`${CD} select[name="cc-grip"]`, "internal");
+  if (shots) await page.screenshot({ path: `${shots}/configura-pinza.png` });
+  await page.click(`${CD} .vc-footer .primary`);
+  await page.waitForSelector(CD, { state: "detached" });
+  await okProps();
+  await settled();
+  assert.deepEqual([(await c1()).type, (await c1()).grip], ["gripper", "internal"]);
+}
+
 // 12. più fogli: schede, rimandi tra fogli, copia/incolla, annulla/ripeti, simulazione ed export
 await page.evaluate(() => window.pneutrack.loadDoc({
   name: "Due fogli",

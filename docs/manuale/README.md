@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.68.0**.
+Aggiornato alla versione **0.69.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -131,6 +131,17 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    divisi in *dati di catalogo* e *parametri di simulazione*. Un campo vuoto usa il valore predefinito
    indicato in [componenti.md](componenti.md). Il valore si scrive con l'unità (`6 bar`, `32 mm`,
    `400 Nl/min`); un'unità sbagliata (per esempio un alesaggio in bar) segna il campo in rosso.
+   **Configuratore di cilindri e attuatori.** *Configura cilindro…* (*Configura attuatore…* per pinze, rotanti e
+   motori) sceglie la variante: al centro la famiglia (con stelo, senza stelo, pinza, rotante, motore), il
+   funzionamento, la presa della pinza e il pistone magnetico; a sinistra il lato posteriore (ammortizzo,
+   avanzamento a molla, stelo passante, corsa regolabile), a destra il lato anteriore (ammortizzo, ritorno a
+   molla). Una scelta non possibile è spenta e il suggerimento dice perché. **Le misure non sono nella finestra**:
+   alesaggio, corsa, riduzione della corsa, carico e profilo di forza (*Aggiungi punto*) stanno nei dati del
+   componente. Cambiando famiglia, un dato obbligatorio che manca parte dal valore della palette. Sotto
+   l'anteprima si sceglie la grafica: quella del file `CILINDRI`, che hanno i componenti nuovi, o quella delle
+   versioni precedenti, che gli schemi salvati tengono finché non si riapre il configuratore. Con la grafica del
+   file gli attacchi sono in altri punti: dopo *Applica* vanno controllati i tubi. L'accoppiamento magnetico del
+   carrello non è nel file e resta col disegno di prima; la presa dall'interno c'è solo nel file.
    **Sensori e finecorsa.** Nella finestra del cilindro (*Configura cilindro…*) la scheda *Sensori e
    finecorsa* elenca in una tabella gli elementi dello schema che il cilindro aziona: finecorsa elettrici,
    sensori di prossimità, valvole con comando meccanico (rullo, tastatore, leva unidirezionale, lato per
@@ -471,6 +482,8 @@ sposta verso la porta, la linea può finire sul corpo (è solo il disegno: la si
 - Il **carico** `load` è positivo quando si oppone all'uscita dello stelo.
 - L'**angolo di montaggio** `mounting_angle` è 0° in orizzontale, +90° con lo stelo che esce verso l'alto
   (il peso si oppone all'uscita), −90° verso il basso.
+- Con la corsa regolabile (`stroke_adjust`) la corsa di lavoro è `stroke` − `stroke_reduction` e x = 0 è lo stelo
+  fermo sulla vite del fondello: quote, camme e profilo di forza si contano da lì.
 - Il fine corsa in uscita di un cilindro si scrive `C1+`, quello in rientro `C1-` (per esempio nei rulli
   `cam_14` e nei finecorsa elettrici). Una quota intermedia, misurata dal fondello, si scrive `C1@80 mm`
   (un numero senza unità vale mm); per una leva unidirezionale il verso va prima della chiocciola:
@@ -529,6 +542,7 @@ del tipo (elencato in [componenti.md](componenti.md)).
 | `static_friction` | attrito di primo distacco, se il catalogo lo dà (di solito 1,5–2 volte quello dinamico) |
 | `mounting_angle` | angolo dell'asse del cilindro rispetto all'orizzontale |
 | `cushion_length` | lunghezza dell'ammortizzo pneumatico (scheda tecnica; se manca ≈ 0,6 × alesaggio) |
+| `stroke_reduction` | corsa regolabile: di quanto la vite sul fondello accorcia la corsa (campo di regolazione della scheda) |
 | `cushion_opening_rod`, `cushion_opening_cap` | aperture delle due viti dell'ammortizzo, in uscita (testata) e in rientro (fondello): si trovano provando in simulazione, come in macchina. Negli schemi delle versioni precedenti la vite unica `cushion_opening` vale per tutte e due |
 
 L'attrito che cresce con la pressione nelle camere e l'attrito viscoso non si inseriscono: il programma li

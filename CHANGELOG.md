@@ -3,6 +3,16 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.69.0 · 2026-12-22
+
+- **Configuratore dei cilindri come quello delle valvole, con la grafica del file `CILINDRI`.** Lato posteriore, famiglia e funzionamento al centro, lato anteriore, anteprima che segue ogni scelta. Ora configura anche **pinze, attuatori rotanti e motori**.
+- **Alesaggio, corsa, carico e tutte le altre misure stanno nei dati del componente**, compreso il profilo di forza. Tipo, molla, ammortizzi e pistone magnetico si scelgono nel configuratore.
+- **Ammortizzo non regolabile** per ogni fine corsa: in simulazione frena come una vite aperta al 30 %, senza regolazione.
+- **Corsa regolabile** dal fondello per i cilindri a doppio effetto: la riduzione accorcia la corsa di lavoro e aumenta il volume morto della camera A.
+- **Pinza con presa dall'interno:** afferra aprendo le griffe.
+- **Gli schemi salvati si aprono uguali:** un cilindro già disegnato prende il simbolo nuovo solo riaprendo il configuratore, dove si può anche tenere quello di prima. Con il simbolo nuovo gli attacchi si spostano: la finestra avvisa di controllare i tubi.
+- Correzione: la forza teorica in uscita del cilindro a doppio stelo toglie l'area del secondo stelo (la simulazione lo faceva già).
+
 ## 0.68.0 · 2026-12-22
 
 - **Configuratore delle valvole come FluidSIM, con la grafica del file `VALVOLE`.** Comandi ai lati (ritorno a molla, pilotato, molla pneumatica con alimentazione esterna, mantenimento in posizione, menu a icone manuale, meccanico, pneumatico/elettrico), corpo al centro con le caselle a icone, sotto segnale dominante, portata, comando manuale ausiliario e anteprima che segue ogni scelta.

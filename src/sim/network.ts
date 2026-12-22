@@ -9,7 +9,7 @@
  */
 import type { CircuitDoc } from "../model/circuit";
 import { nets } from "../model/circuit";
-import { conductanceOf, cushionLength, hasPilotPort, isElectricType, isManualDetent, restPosition, simParam, type Actuation, type Cam, type Component, type ValveFunction } from "../model/components";
+import { conductanceOf, cushionEnd, cushionLength, FIXED_CUSHION_OPENING, strokeReduction, workingStroke, hasPilotPort, isElectricType, isManualDetent, restPosition, simParam, type Actuation, type Cam, type Component, type ValveFunction } from "../model/components";
 import { boxPaths, STANDARD_BOXES, type BoxPosition } from "../model/valveBody";
 import { TUBE_CRITICAL_RATIO, tubeConductance, tubeVolume } from "../model/tubes";
 import { analyze, build, pneumaticPorts } from "../model/validation";
@@ -657,19 +657,23 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
         // ogni ammortizzo ha la sua vite: in uscita frena la camera stelo (B), in rientro la camera fondello (A)
         const cushionScale = (d / CUSHION_REF_BORE) ** 2;
         const screw = (end: "cap" | "rod") => `cushion_opening_${end}`;
+        const reduction = strokeReduction(c), stroke = workingStroke(c);
+        const A1 = c.type === "double_rod_cylinder" ? full - (Math.PI * rod2 * rod2) / 4 : through ? annulus : full;
         const chamber = (portName: "A" | "B", end: "cap" | "rod") => {
-          const cu = c.cushioning ?? "none";
-          if (cu !== end && cu !== "both") return node(c, portName);
+          const kind = cushionEnd(c, end);
+          // la corsa ridotta dal fondello accorcia il tratto ammortizzato in rientro: il pistone si ferma prima
+          const len = kind === "none" ? 0 : cushionLength(c) - (end === "cap" ? reduction : 0);
+          if (len <= 1e-6) return node(c, portName);
           const n = nodeCount++;
-          const len = cushionLength(c);
-          const opening = Math.min(1, Math.max(CUSHION_MIN_OPENING, simParam(c, screw(end)).si));
+          const opening = kind === "fixed" ? FIXED_CUSHION_OPENING
+            : Math.min(1, Math.max(CUSHION_MIN_OPENING, simParam(c, screw(end)).si));
           const full = CUSHION_MAX_C * cushionScale;
           const o: Orifice = {
             a: n, b: node(c, portName), C: CUSHION_FREE_C * cushionScale, bcrit: 0.4,
             cushion: { cylinder: cylinders.length, end, length: len, taper: cushionTaper(len), C: opening * full },
           };
           orifices.push(o);
-          tune(c, screw(end), end === "rod" ? "Apertura vite ammortizzo in uscita (testata)" : "Apertura vite ammortizzo in rientro (fondello)",
+          if (kind === "adjustable") tune(c, screw(end), end === "rod" ? "Apertura vite ammortizzo in uscita (testata)" : "Apertura vite ammortizzo in rientro (fondello)",
                "opening", simParam(c, screw(end)).si, (v) => { o.cushion!.C = Math.max(CUSHION_MIN_OPENING, v) * full; });
           return n;
         };
@@ -678,10 +682,11 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
           capNode: pull ? atmosphere() : chamber("A", "cap"),
           rodNode: pull ? node(c, "A") : single ? atmosphere() : chamber("B", "rod"),
           // doppio stelo: la camera A ha l'area meno il secondo stelo (che può essere diverso)
-          A1: c.type === "double_rod_cylinder" ? full - (Math.PI * rod2 * rod2) / 4 : through ? annulus : full,
+          A1,
           A2: annulus,
-          stroke: c.params.stroke!.si,
-          Vcap0: DEAD_VOLUME,
+          stroke,
+          // con la corsa ridotta il volume tra fondello e pistone fermo resta nella camera A
+          Vcap0: DEAD_VOLUME + A1 * reduction,
           Vrod0: DEAD_VOLUME,
           mass: simParam(c, "mass").si,
           load: simParam(c, "load").si,
@@ -691,7 +696,7 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
           frictionViscous: VISCOUS_PER_PERIMETER * Math.PI * d,
           frictionPressure: SEAL_PRESSURE_FRICTION,
           spring: pull ? -springForce : springForce,
-          x0: pull && springForce > 0 ? c.params.stroke!.si : 0,
+          x0: pull && springForce > 0 ? stroke : 0,
           loadProfile: c.loadProfile,
           lock: c.type === "locking_cylinder"
             ? { node: node(c, "L"), threshold: simParam(c, "unlock_pressure").si, at: "any" }

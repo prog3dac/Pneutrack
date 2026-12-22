@@ -37,7 +37,7 @@ export function paletteItems(catalog: TypeDef[]): PaletteItem[] {
   return catalog.filter((t) => !t.hidden).flatMap((t) => (t.presets ?? [{ label: t.label }]).map((preset, i) => ({
     type: t, preset: t.presets ? i : -1, label: preset.label,
     data: { id: "", type: t.type, params: { ...t.defaults, ...preset.params },
-            ...Object.fromEntries((t.options ?? []).map((o) => [o.name, preset.options?.[o.name] ?? o.default])) },
+            ...Object.fromEntries((t.options ?? []).map((o) => [o.name, preset.options?.[o.name] ?? o.initial ?? o.default])) },
   })));
 }
 

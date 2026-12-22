@@ -488,6 +488,12 @@ cambia gli schemi già fatti.
 
 ## Cilindri: varianti e profilo di forza
 
+- `look` (cilindri, pinze, rotanti, motori): `classic` (se manca: simbolo delle versioni precedenti) o `file`
+  (simbolo del file CILINDRI, scritto nei componenti nuovi). Cambia il disegno e il punto degli attacchi.
+- `cushion_fixed`: fine corsa con ammortizzo non regolabile, `none` (se manca), `both`, `cap`, `rod`; vale solo per
+  i lati presenti in `cushioning`.
+- `double_acting_cylinder`: `stroke_adjust` `yes` o `no` (se manca) e parametro `stroke_reduction`.
+- `gripper`: `grip` `external` (se manca) o `internal`.
 - `single_acting_cylinder`: `single_kind` `push` (predefinito, l'aria in A fa uscire lo stelo) o `pull` (A è
   sulla camera stelo, la molla tiene lo stelo fuori); `spring_return` `yes` (predefinito) o `no`.
 - `rodless_cylinder`: `rodless_kind` `slide` (predefinito, carrello trascinato attraverso la fessura) o

@@ -62,13 +62,17 @@ export type OptionName =
   | "override" | "magnet" | "gripper_kind" | "coupling" | "coupling_state"
   | "check_spring" | "rotary_kind" | "motor_kind" | "filter_kind" | "frl_style" | "filter_drain" | "frl_relief" | "lub_drain"
   | "switch_kind"
-  | "indicator_kind" | "blowoff" | "gauge_fitted" | "single_kind" | "spring_return" | "rodless_kind";
+  | "indicator_kind" | "blowoff" | "gauge_fitted" | "single_kind" | "spring_return" | "rodless_kind"
+  | "look" | "cushion_fixed" | "stroke_adjust" | "grip";
 
 export interface OptionSpec {
   name: OptionName;
   label: string;
   choices: [string, string][];
+  /** valore di un componente che non scrive l'opzione (schemi delle versioni precedenti) */
   default: string;
+  /** valore scritto nei componenti nuovi, se diverso da `default` */
+  initial?: string;
 }
 
 /** Componente come scritto nel file dello schema. */
@@ -122,6 +126,14 @@ export interface ComponentData {
   detent_at?: string;
   /** ammortizzo pneumatico regolabile: "none", "both", "cap" (fondello), "rod" (testata) */
   cushioning?: string;
+  /** fine corsa con l'ammortizzo non regolabile, tra quelli di `cushioning`: "none", "both", "cap", "rod" */
+  cushion_fixed?: string;
+  /** corsa regolabile dal fondello ("yes"): la corsa si accorcia di `stroke_reduction` */
+  stroke_adjust?: string;
+  /** pinza: "external" (afferra dall'esterno, chiudendo) o "internal" (dall'interno, aprendo) */
+  grip?: string;
+  /** disegno: "classic" (fino alla 0.68, anche se manca) o "file" (simboli del file CILINDRI) */
+  look?: string;
   /** comando manuale ausiliario dei solenoidi: "none", "push" (a impulso), "detent" (con arresto) */
   override?: string;
   /** pistone magnetico (per i sensori magnetici): "no" o "yes" */
@@ -204,6 +216,10 @@ export interface Component {
   cam_14?: Cam;
   cam_12?: Cam;
   cushioning?: Cushioning;
+  cushion_fixed?: Cushioning;
+  stroke_adjust?: "no" | "yes";
+  grip?: "external" | "internal";
+  look?: "classic" | "file";
   override?: "none" | "push" | "detent";
   magnet?: "no" | "yes";
   single_kind?: "push" | "pull";
@@ -455,6 +471,8 @@ const cylinderParams: ParamSpec[] = [
   p("mounting_angle", "Angolo di montaggio", "angle", { group: "sim", simDefault: "0 deg", signed: true }),
 ];
 
+/** Vite sul fondello che accorcia la corsa (`stroke_adjust`). */
+const STROKE_REDUCTION = p("stroke_reduction", "Riduzione della corsa dal fondello", "length", { simDefault: "0 mm" });
 /** Ammortizzo pneumatico regolabile (cilindri a doppio effetto). */
 const cushionParams: ParamSpec[] = [
   p("cushion_length", "Lunghezza ammortizzo", "length", { simDefault: "≈ 0,6 × alesaggio" }),
@@ -499,14 +517,38 @@ export function upgradeComponent(raw: ComponentData): boolean {
  * l'ammortizzo; la posizione del sensore solo negli schemi delle versioni precedenti (ora la quota sta nel
  * riferimento al cilindro, «C1@80 mm», e si imposta nella scheda Sensori e finecorsa del cilindro).
  */
-export function paramApplies(c: { type?: string; cushioning?: string; params?: Record<string, string> }, name: string): boolean {
+export function paramApplies(c: { type?: string; cushioning?: string; cushion_fixed?: string; stroke_adjust?: string; params?: Record<string, string> }, name: string): boolean {
   if (c.type === "proximity_sensor" && name === "position") return !!c.params?.position;
   const cu = c.cushioning ?? "none";
   if (name === "cushion_length") return cu !== "none";
-  if (name === "cushion_opening_rod") return cu === "rod" || cu === "both";
-  if (name === "cushion_opening_cap") return cu === "cap" || cu === "both";
+  if (name === "cushion_opening_rod") return cushionEnd(c, "rod") === "adjustable";
+  if (name === "cushion_opening_cap") return cushionEnd(c, "cap") === "adjustable";
+  if (name === "stroke_reduction") return c.stroke_adjust === "yes";
   return true;
 }
+/** Ammortizzo di un fine corsa: fondello ("cap", in rientro) o testata ("rod", in uscita). */
+export type CushionEnd = "none" | "fixed" | "adjustable";
+export function cushionEnd(c: { cushioning?: string; cushion_fixed?: string }, end: "cap" | "rod"): CushionEnd {
+  const on = (v?: string) => v === end || v === "both";
+  return !on(c.cushioning) ? "none" : on(c.cushion_fixed) ? "fixed" : "adjustable";
+}
+/** Apertura equivalente del passaggio di un ammortizzo non regolabile: quella predefinita delle viti. */
+export const FIXED_CUSHION_OPENING = 0.3;
+const cushionFixedOption: OptionSpec = {
+  name: "cushion_fixed", label: "Ammortizzo non regolabile", default: "none",
+  choices: [["none", "No"], ["both", "Ai due fine corsa"], ["cap", "Solo in rientro (fondello)"], ["rod", "Solo in uscita (testata)"]],
+};
+const strokeAdjustOption: OptionSpec = {
+  name: "stroke_adjust", label: "Corsa regolabile", default: "no", choices: [["no", "No"], ["yes", "Sì, dal fondello"]],
+};
+/**
+ * Disegno dell'attuatore. Gli schemi salvati prima della 0.69 non hanno l'opzione e tengono il disegno di allora,
+ * con gli attacchi dove arrivano i tubi; i componenti nuovi prendono i simboli del file CILINDRI.
+ */
+const lookOption: OptionSpec = {
+  name: "look", label: "Grafica", default: "classic", initial: "file",
+  choices: [["classic", "Simbolo delle versioni precedenti"], ["file", "Simbolo del file CILINDRI"]],
+};
 const cushionOption: OptionSpec = {
   name: "cushioning", label: "Ammortizzo", default: "none", choices: CUSHIONING_CHOICES,
 };
@@ -1089,7 +1131,7 @@ const DEFS: TypeDef[] = [
       "trazione A è sulla camera stelo, l'aria lo fa rientrare e la molla lo spinge fuori (a riposo è fuori). " +
       "Senza molla torna indietro solo per il carico o la gravità.",
     params: [...cylinderParams, p("spring_force", "Forza molla", "force", { group: "sim", simDefault: "15 N" })],
-    options: [singleKindOption, springReturnOption, magnetOption],
+    options: [singleKindOption, springReturnOption, magnetOption, lookOption],
     defaults: { bore: "20 mm", rod: "8 mm", stroke: "50 mm", max_pressure: "10 bar" },
     presets: [
       { label: "Cilindro semplice effetto" },
@@ -1101,8 +1143,8 @@ const DEFS: TypeDef[] = [
   {
     type: "double_acting_cylinder", label: "Cilindro doppio effetto", category: ACTUATORS,
     doc: "Cilindro a doppio effetto. A: camera fondello (uscita), B: camera stelo (rientro).",
-    params: [...cylinderParams, ...cushionParams],
-    options: [cushionOption, magnetOption],
+    params: [...cylinderParams, STROKE_REDUCTION, ...cushionParams],
+    options: [cushionOption, cushionFixedOption, strokeAdjustOption, magnetOption, lookOption],
     defaults: { bore: "32 mm", stroke: "100 mm", rod: "12 mm", max_pressure: "10 bar" },
     presets: [
       { label: "Cilindro doppio effetto" },
@@ -1119,7 +1161,7 @@ const DEFS: TypeDef[] = [
       "stelo ha un diametro diverso, le aree (e le forze) nei due versi cambiano.",
     params: [...cylinderParams.map((x) => (x.name === "rod" ? { ...x, required: true } : x)),
              p("rod2", "Diametro del secondo stelo", "length", { simDefault: "uguale allo stelo" }), ...cushionParams],
-    options: [cushionOption, magnetOption],
+    options: [cushionOption, cushionFixedOption, magnetOption, lookOption],
     defaults: { bore: "32 mm", stroke: "100 mm", rod: "12 mm", max_pressure: "10 bar" },
     actuator: true,
     ports: () => [port("A", "work"), port("B", "work")],
@@ -1129,7 +1171,7 @@ const DEFS: TypeDef[] = [
     doc: "Cilindro a doppio effetto senza stelo: il pistone trascina un carrello che corre lungo la canna. Stessa " +
       "area e stessa forza nei due versi. A: camera che spinge il carrello verso destra, B: verso sinistra.",
     params: [...cylinderParams.filter((x) => x.name !== "rod"), ...cushionParams],
-    options: [cushionOption, magnetOption, { name: "rodless_kind", label: "Accoppiamento del carrello", default: "slide",
+    options: [cushionOption, cushionFixedOption, magnetOption, lookOption, { name: "rodless_kind", label: "Accoppiamento del carrello", default: "slide",
       choices: [["slide", "Meccanico (carrello attraverso la fessura)"], ["magnetic", "Magnetico (canna chiusa)"]] }],
     defaults: { bore: "25 mm", stroke: "200 mm", max_pressure: "8 bar" },
     presets: [
@@ -1141,8 +1183,9 @@ const DEFS: TypeDef[] = [
   },
   {
     type: "gripper", label: "Pinza pneumatica", category: ACTUATORS,
-    doc: "Pinza a griffe parallele. A chiude le griffe, B le apre; nella pinza a semplice effetto c'è solo A e " +
-      "una molla la riapre. La corsa è quella di una griffa; nei finecorsa e nei sensori «+» vuol dire chiusa.",
+    doc: "Pinza a griffe parallele. A afferra il pezzo, B lo rilascia; nella pinza a semplice effetto c'è solo A e " +
+      "una molla la riporta indietro. Con la presa dall'esterno afferrare vuol dire chiudere le griffe, con quella " +
+      "dall'interno aprirle. La corsa è quella di una griffa; nei finecorsa e nei sensori «+» vuol dire in presa.",
     params: [p("bore", "Alesaggio del pistone", "length", { required: true }),
              p("stroke", "Corsa di una griffa", "length", { required: true }), MAX_P, MIN_P,
              p("mass", "Massa mobile", "mass", { group: "sim", simDefault: "0.1 kg" }),
@@ -1151,8 +1194,10 @@ const DEFS: TypeDef[] = [
              p("spring_force", "Forza molla", "force", { group: "sim", simDefault: "10 N" })],
     options: [
       { name: "gripper_kind", label: "Tipo", default: "double", choices: [
-        ["double", "Doppio effetto"], ["single", "Semplice effetto (si apre a molla)"]] },
-      magnetOption,
+        ["double", "Doppio effetto"], ["single", "Semplice effetto (ritorno a molla)"]] },
+      { name: "grip", label: "Presa", default: "external", choices: [
+        ["external", "Dall'esterno: afferra chiudendo le griffe"], ["internal", "Dall'interno: afferra aprendo le griffe"]] },
+      magnetOption, lookOption,
     ],
     defaults: { bore: "16 mm", stroke: "5 mm", max_pressure: "8 bar" },
     presets: [
@@ -1239,7 +1284,7 @@ const DEFS: TypeDef[] = [
              p("friction", "Attrito", "force", { group: "sim", simDefault: "5 N" }),
              p("spring_force", "Forza molla (semplice effetto)", "force", { group: "sim", simDefault: "30 N" })],
     options: [{ name: "rotary_kind", label: "Tipo", default: "double", choices: [
-      ["double", "Doppio effetto"], ["single", "Semplice effetto (richiamo a molla)"]] }],
+      ["double", "Doppio effetto"], ["single", "Semplice effetto (richiamo a molla)"]] }, lookOption],
     defaults: { angle: "90 deg", max_pressure: "10 bar" },
     presets: [
       { label: "Attuatore rotante a doppio effetto", options: { rotary_kind: "double" } },
@@ -1254,7 +1299,7 @@ const DEFS: TypeDef[] = [
       "lavora solo con l'aria che entra da 1.",
     params: [MAX_P, FLOW, conductance("1 dm3/(s·bar)"), critical("0.4")],
     options: [{ name: "motor_kind", label: "Senso di rotazione", default: "reversible", choices: [
-      ["reversible", "Due sensi (reversibile)"], ["one_way", "Un senso"]] }],
+      ["reversible", "Due sensi (reversibile)"], ["one_way", "Un senso"]] }, lookOption],
     defaults: { max_pressure: "8 bar" },
     presets: [
       { label: "Motore pneumatico reversibile", options: { motor_kind: "reversible" } },
@@ -1620,11 +1665,14 @@ export function buildComponent(raw: ComponentData): Component {
   if (isCylinder(def.type) && comp.params.rod && comp.params.rod.si >= comp.params.bore!.si) {
     throw new ParameterError(`${id}: lo stelo (${comp.params.rod}) deve essere minore dell'alesaggio (${comp.params.bore})`);
   }
+  if (raw.stroke_adjust === "yes" && comp.params.stroke_reduction && comp.params.stroke_reduction.si >= comp.params.stroke!.si) {
+    throw new ParameterError(`${id}: la riduzione (${comp.params.stroke_reduction}) deve essere minore della corsa (${comp.params.stroke})`);
+  }
   if (raw.load_profile != null && raw.load_profile !== "") {
     if (!def.params.some((s) => s.name === "load") || !comp.params.stroke) {
       throw new ParameterError(`${id}: questo componente non ha il profilo di forza`);
     }
-    comp.loadProfile = parseLoadProfile(String(raw.load_profile), comp.params.stroke.si, id);
+    comp.loadProfile = parseLoadProfile(String(raw.load_profile), workingStroke({ ...comp, stroke_adjust: raw.stroke_adjust === "yes" ? "yes" : "no" }), id);
   }
   if (def.options?.some((o) => o.name === "cushioning")) {
     const cu = raw.cushioning ?? "none";
@@ -1699,7 +1747,7 @@ export function profileForce(profile: [number, number][], x: number): number {
 const CHOICE_OPTIONS = ["contact", "operation", "timer_mode", "switch_actuation", "sensor_kind", "lamp_color",
   "override", "magnet", "gripper_kind", "coupling", "coupling_state", "check_spring", "rotary_kind", "motor_kind",
   "filter_kind", "frl_style", "filter_drain", "frl_relief", "lub_drain", "switch_kind", "indicator_kind", "blowoff",
-  "gauge_fitted", "single_kind", "spring_return", "rodless_kind"] as const;
+  "gauge_fitted", "single_kind", "spring_return", "rodless_kind", "look", "cushion_fixed", "stroke_adjust", "grip"] as const;
 /** Riferimento del finecorsa letto dal file (vedi {@link parseCam}). */
 function camOf(id: string, raw: unknown): Cam {
   const cam = parseCam(String(raw));
@@ -1746,6 +1794,17 @@ function buildElectric(def: TypeDef, raw: ComponentData, comp: Component): void 
 
 /** Il componente è elettrico (fa parte del circuito di comando). */
 export const isElectricType = (type: string): boolean => TYPES.get(type)?.domain === "electric";
+
+/**
+ * Corsa di lavoro [m]: quella nominale, meno la riduzione se è regolabile. La regolazione è sul fondello: il
+ * pistone si ferma prima in rientro, e le quote lungo la corsa partono da lì (0 = stelo rientrato).
+ */
+export function workingStroke(c: Pick<Component, "params" | "stroke_adjust">): number {
+  return c.params.stroke!.si - strokeReduction(c);
+}
+/** Riduzione della corsa dal fondello [m], 0 se la corsa non è regolabile. */
+export const strokeReduction = (c: Pick<Component, "params" | "stroke_adjust">): number =>
+  c.stroke_adjust === "yes" ? c.params.stroke_reduction?.si ?? 0 : 0;
 
 /** Lunghezza dell'ammortizzo [m]: quella indicata o una stima dall'alesaggio (circa 0,6 × alesaggio, 10–40 mm). */
 export function cushionLength(c: Component): number {
@@ -1806,10 +1865,13 @@ export function cylinderInfo(c: Component, pressure: Quantity) {
   if (pressure.dimension !== "pressure") throw new UnitError("serve una pressione");
   const d = c.params.bore!.si, r = c.params.rod?.si ?? 0;
   const a = (Math.PI * d * d) / 4, an = (Math.PI * (d * d - r * r)) / 4;
+  // stelo passante: anche in uscita l'aria spinge sull'area meno lo stelo (il secondo, se diverso)
+  const r2 = c.type === "double_rod_cylinder" ? c.params.rod2?.si ?? r : 0;
+  const out = a - (Math.PI * r2 * r2) / 4;
   return {
     pistonArea: `${(a / 1e-4).toFixed(2)} cm2`,
     annularArea: `${(an / 1e-4).toFixed(2)} cm2`,
-    forceExtend: `${(pressure.si * a).toFixed(0)} N`,
+    forceExtend: `${(pressure.si * out).toFixed(0)} N`,
     forceRetract: `${(pressure.si * an).toFixed(0)} N`,
     atPressure: String(pressure),
   };

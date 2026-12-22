@@ -1,20 +1,22 @@
 /**
- * Finestra del configuratore dei cilindri: tipo (semplice effetto in spinta o in trazione, doppio effetto,
- * stelo passante, senza stelo), molla, accoppiamento del carrello, ammortizzo, pistone magnetico, misure,
- * carico e profilo di forza lungo la corsa, con l'anteprima del simbolo, le forze teoriche e il grafico del
- * profilo. Non tocca lo schema: restituisce il cilindro configurato a `onApply`.
+ * Finestra del configuratore di cilindri e attuatori, organizzata come quella delle valvole: ai lati il fondello e
+ * la testata (ammortizzo, molla, stelo passante, corsa regolabile), al centro la famiglia, il funzionamento e il
+ * pistone magnetico, sotto l'anteprima del simbolo, disegnato con i pezzi del file CILINDRI (cylinderArt). Le misure
+ * e i carichi stanno nei dati del componente. Una seconda scheda collega sensori e finecorsa. La finestra non tocca
+ * lo schema: restituisce il componente configurato a `onApply`.
  */
-import { buildComponent, cylinderInfo, CUSHIONING_CHOICES, profileForce, TYPES, type ComponentData, type Cushioning } from "../model/components";
+import { buildComponent, TYPES, workingStroke, type ComponentData, type CushionEnd } from "../model/components";
 import {
-  applyCylinderConfig, CYLINDER_KINDS, cylinderConfigOf, isSingleKind, type CylinderConfig, type CylinderKind,
+  applyCylinderConfig, CYLINDER_FAMILIES, cylinderConfigOf, FAMILY_KINDS, familyOf, hasCushions, isSingleKind,
+  type CylinderConfig, type CylinderKind,
 } from "../model/cylinderConfig";
-import { STANDARD_BORES, STANDARD_RODS, STANDARD_STROKES } from "../model/cylinders";
 import {
   fixedZone, linkChanges, linkedCylinder, rowAt, rowOf, rowPosition, rowProblem,
   type LinkChange, type LinkRow, type LinkTarget,
 } from "../model/cylinderLinks";
-import { fmtG, Quantity } from "../model/units";
-import { geometry } from "./symbols";
+import { fmtG } from "../model/units";
+import { onlyFileArt, withoutFileArt } from "./cylinderArt";
+import { drawnBox, geometry } from "./symbols";
 
 export interface CylinderDialogOptions {
   comp: ComponentData;
@@ -41,15 +43,26 @@ function row(label: string, control: HTMLElement): HTMLLabelElement {
   l.append(el("span", {}, label), control);
   return l;
 }
-function datalist(id: string, values: number[], unit: string): HTMLDataListElement {
-  const d = el("datalist", { id });
-  for (const v of values) d.append(el("option", { value: `${v} ${unit}` }));
-  return d;
+function select(name: string, choices: readonly (readonly [string, string])[], value: string): HTMLSelectElement {
+  const s = el("select", { name });
+  for (const [v, t] of choices) s.append(el("option", { value: v }, t));
+  s.value = value;
+  return s;
+}
+const CUSHIONS: [CushionEnd, string][] = [["none", "Nessuno"], ["fixed", "Non regolabile"], ["adjustable", "Regolabile"]];
+
+/** Anteprima di un attuatore, centrata sul disegno. */
+function previewSvg(data: ComponentData, minW: number, minH: number, label = ""): string {
+  const g = geometry(data), [x0, y0, x1, y1] = drawnBox(g), pad = 8;
+  const w = Math.max(minW, x1 - x0 + 2 * pad), h = Math.max(minH, y1 - y0 + 2 * pad);
+  return `<svg class="symbol" viewBox="${(x0 + x1 - w) / 2} ${(y0 + y1 - h) / 2} ${w} ${h}" ` +
+    `${label ? `role="img" aria-label="${label}"` : `aria-hidden="true"`}>${g.svg}</svg>`;
 }
 
 /** Apre la finestra. Restituisce la funzione che la chiude. */
 export function openCylinderDialog(opts: CylinderDialogOptions): () => void {
   const cfg: CylinderConfig = cylinderConfigOf(opts.comp);
+  let seen = false;
   const overlay = el("div", { class: "overlay vc-overlay" });
   const dialog = el("div", { class: "dialog wide vc-dialog", role: "dialog", "aria-modal": "true", "aria-labelledby": "cc-title" });
   overlay.append(dialog);
@@ -60,21 +73,31 @@ export function openCylinderDialog(opts: CylinderDialogOptions): () => void {
   document.addEventListener("keydown", onKey, true);
   overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) close(); });
 
+  const isCyl = opts.comp.type.endsWith("_cylinder");
+  // senza corsa (rotanti, motori) non ci sono sensori né finecorsa da collegare
+  const linkable = isCyl || opts.comp.type === "gripper";
   const header = el("header");
   const closeBtn = el("button", { class: "icon", "aria-label": "Chiudi" }, "✕");
   closeBtn.addEventListener("click", close);
-  header.append(el("h2", { id: "cc-title" }, `Configura cilindro ${opts.comp.id}`), closeBtn);
-  const body = el("div", { class: "vc-body" });
+  header.append(el("h2", { id: "cc-title" }, `Configura ${isCyl ? "cilindro" : "attuatore"} ${opts.comp.id}`), closeBtn);
+  const body = el("div", { class: "vd-body cc-body" });
   const links = el("div", { class: "cc-links" });
   const footer = el("div", { class: "vc-footer" });
   const tabs = el("div", { class: "cc-tabs", role: "tablist" });
-  const tabCyl = el("button", { type: "button", role: "tab", class: "cc-tab", "data-tab": "cylinder" }, "Cilindro");
+  const tabCyl = el("button", { type: "button", role: "tab", class: "cc-tab", "data-tab": "cylinder" }, isCyl ? "Cilindro" : "Attuatore");
   const tabLinks = el("button", { type: "button", role: "tab", class: "cc-tab", "data-tab": "links" }, "Sensori e finecorsa");
   tabs.append(tabCyl, tabLinks);
   dialog.append(header, tabs, body, links, footer);
+  tabs.hidden = !linkable;
   let tab: "cylinder" | "links" = opts.linksOnly ? "links" : opts.tab ?? "cylinder";
   function showTab(t: "cylinder" | "links") {
     tab = t;
+    if (t === "cylinder" && !seen) {
+      // chi riapre il configuratore passa alla grafica del file; chi collega solo i sensori tiene il disegno che ha
+      seen = true;
+      if (!opts.comp.symbol) cfg.look = "file";
+      render();
+    }
     body.hidden = t !== "cylinder";
     links.hidden = t !== "links";
     tabCyl.classList.toggle("on", t === "cylinder");
@@ -86,172 +109,118 @@ export function openCylinderDialog(opts: CylinderDialogOptions): () => void {
   if (opts.linksOnly) tabCyl.title = "Il cilindro è su un altro foglio: qui si modificano solo sensori e finecorsa";
   tabCyl.addEventListener("click", () => showTab("cylinder"));
   tabLinks.addEventListener("click", () => showTab("links"));
-  const left = el("fieldset", { class: "vc-side" });
-  const mid = el("div", { class: "vc-mid" });
-  const right = el("fieldset", { class: "vc-side" });
-  body.append(left, mid, right);
-  body.append(datalist("cc-bores", STANDARD_BORES, "mm"), datalist("cc-rods", STANDARD_RODS, "mm"),
-    datalist("cc-strokes", STANDARD_STROKES, "mm"));
+  const left = el("fieldset", { class: "vd-side vd-side-14" });
+  const mid = el("fieldset", { class: "vd-side vd-mid cc-mid" });
+  const right = el("fieldset", { class: "vd-side vd-side-12" });
+  const bottom = el("div", { class: "vd-bottom" });
+  const info = el("div", { class: "vd-info" });
+  const msgs = el("ul", { class: "vc-msgs" });
+  const box = el("div", { class: "vd-previewbox" });
+  const preview = el("div", { class: "vc-preview vd-preview" });
+  const look = select("cc-look", [["file", "Simbolo del file CILINDRI"], ["classic", "Simbolo delle versioni precedenti"]], cfg.look);
+  look.setAttribute("aria-label", "Grafica");
+  look.addEventListener("change", () => { cfg.look = look.value as CylinderConfig["look"]; refresh(); });
+  info.append(msgs, el("p", { class: "help" }, "Alesaggio, corsa, carico e le altre misure si scrivono nei dati del componente."));
+  box.append(preview, look);
+  bottom.append(info, box);
+  body.append(left, mid, right, bottom);
 
   const cancel = el("button", {}, "Annulla");
   cancel.addEventListener("click", close);
   const apply = el("button", { class: "primary" }, "Applica");
   footer.append(el("span", { class: "vc-spacer" }), cancel, apply);
 
-  const desc = el("input", { name: "cc-label", placeholder: "facoltativa" }) as HTMLInputElement;
-  desc.value = cfg.label;
-  desc.addEventListener("input", () => { cfg.label = desc.value; refresh(); });
-  const preview = el("div", { class: "vc-preview" });
-  const chart = el("div", { class: "cc-chart" });
-  const msgs = el("ul", { class: "vc-msgs" });
-  mid.append(row("Descrizione", desc), preview, chart, msgs);
-
-  function renderLeft() {
-    left.replaceChildren(el("legend", {}, "Tipo di cilindro"));
-    for (const [k, label] of CYLINDER_KINDS) {
-      const r = el("input", { type: "radio", name: "cc-kind", value: k }) as HTMLInputElement;
-      r.checked = cfg.kind === k;
-      r.addEventListener("change", () => { cfg.kind = k as CylinderKind; render(); });
-      const l = el("label", { class: "cc-radio" });
-      l.append(r, ` ${label}`);
-      left.append(l);
-      if (k === "single_pull" && isSingleKind(cfg.kind)) {
-        const s = el("input", { type: "checkbox", name: "cc-spring" }) as HTMLInputElement;
-        s.checked = cfg.spring;
-        s.addEventListener("change", () => { cfg.spring = s.checked; render(); });
-        const sl = el("label", { class: "cc-radio cc-sub" });
-        sl.append(s, " Ritorno a molla");
-        left.append(sl);
-      }
-      if (k === "rodless" && cfg.kind === "rodless") {
-        for (const [v, t] of [["slide", "Carrello meccanico"], ["magnetic", "Accoppiamento magnetico"]] as const) {
-          const c = el("input", { type: "radio", name: "cc-coupling", value: v }) as HTMLInputElement;
-          c.checked = cfg.coupling === v;
-          c.addEventListener("change", () => { cfg.coupling = v; render(); });
-          const cl = el("label", { class: "cc-radio cc-sub" });
-          cl.append(c, ` ${t}`);
-          left.append(cl);
-        }
-      }
-    }
+  function check(name: string, label: string, checked: boolean, off: string, set: (v: boolean) => void): HTMLLabelElement {
+    const i = el("input", { type: "checkbox", name }) as HTMLInputElement;
+    i.checked = checked && !off;
+    i.disabled = !!off;
+    i.addEventListener("change", () => { set(i.checked); render(); });
+    const l = el("label", { class: `vd-check${off ? " off" : ""}` });
+    if (off) l.title = off;
+    l.append(i, ` ${label}`);
+    return l;
+  }
+  function cushion(name: string, key: "cap" | "rod"): HTMLLabelElement {
+    const on = hasCushions(cfg.kind);
+    const s = select(name, CUSHIONS, on ? cfg[key] : "none");
+    s.disabled = !on;
+    s.addEventListener("change", () => { cfg[key] = s.value as CushionEnd; render(); });
+    const l = row("Ammortizzo", s);
+    if (!on) l.title = "Gli ammortizzi ci sono solo nei cilindri a doppio effetto";
+    return l;
   }
 
-  function param(name: string, label: string, list = "", placeholder = "") {
-    const i = el("input", { name: `cc-${name}`, spellcheck: "false" }) as HTMLInputElement;
-    if (list) i.setAttribute("list", list);
-    i.placeholder = placeholder;
-    i.value = cfg.params[name] ?? "";
-    i.addEventListener("input", () => { cfg.params[name] = i.value; refresh(); if (name === "stroke") renderLinks(); });
-    return row(label, i);
+  function renderSides() {
+    const rod = familyOf(cfg.kind) === "rod", single = isSingleKind(cfg.kind);
+    const onlyDouble = rod && !single ? "" : "Solo per i cilindri con stelo a doppio effetto";
+    left.replaceChildren(el("legend", {}, "Lato posteriore (fondello)"), cushion("cc-cap", "cap"),
+      check("cc-spring-rear", "Avanzamento a molla", cfg.spring, cfg.kind === "single_pull" ? "" : "Solo per il semplice effetto in trazione", (v) => { cfg.spring = v; }),
+      check("cc-through", "Stelo passante", cfg.kind === "double_rod", onlyDouble, (v) => { cfg.kind = v ? "double_rod" : "double"; }),
+      check("cc-adjust", "Corsa regolabile", cfg.strokeAdjust,
+        onlyDouble || (cfg.kind === "double_rod" ? "Lo stelo passante occupa lo stesso lato della regolazione" : ""), (v) => { cfg.strokeAdjust = v; }));
+    right.replaceChildren(el("legend", {}, "Lato anteriore (testata)"), cushion("cc-rod", "rod"),
+      check("cc-spring-front", "Ritorno a molla", cfg.spring, cfg.kind === "single_push" ? "" : "Solo per il semplice effetto in spinta", (v) => { cfg.spring = v; }));
   }
 
-  function renderRight() {
-    right.replaceChildren(el("legend", {}, "Proprietà e misure"));
-    const def = TYPES.get(applyCylinderConfig(opts.comp, cfg).type)!;
-    const has = (n: string) => def.params.some((p) => p.name === n);
-    if (!isSingleKind(cfg.kind)) {
-      const cu = el("select", { name: "cc-cushioning" }) as HTMLSelectElement;
-      for (const [v, t] of CUSHIONING_CHOICES) cu.append(el("option", { value: v }, t));
-      cu.value = cfg.cushioning;
-      cu.addEventListener("change", () => { cfg.cushioning = cu.value as Cushioning; render(); });
-      right.append(row("Ammortizzo", cu));
+  function renderMid() {
+    const fam = familyOf(cfg.kind);
+    const grid = el("div", { class: "cc-families" });
+    for (const f of CYLINDER_FAMILIES) {
+      const b = el("button", { type: "button", "data-family": f.id, "aria-pressed": String(f.id === fam) });
+      b.innerHTML = previewSvg(applyCylinderConfig({ id: "X", type: "" },
+        { ...cfg, kind: f.first, cap: "none", rod: "none", strokeAdjust: false, coupling: "slide", grip: "external", magnet: false, look: "file" }), 150, 90);
+      b.append(el("span", {}, f.label));
+      b.addEventListener("click", () => {
+        if (familyOf(cfg.kind) !== f.id) cfg.kind = f.first;
+        render();
+        mid.querySelector<HTMLElement>(`[data-family="${f.id}"]`)?.focus();
+      });
+      grid.append(b);
     }
-    const mg = el("input", { type: "checkbox", name: "cc-magnet" }) as HTMLInputElement;
-    mg.checked = cfg.magnet;
-    mg.addEventListener("change", () => { cfg.magnet = mg.checked; refresh(); });
-    const ml = el("label", { class: "cc-radio" });
-    ml.append(mg, " Pistone magnetico (sensori)");
-    right.append(ml);
-    right.append(param("bore", "Alesaggio *", "cc-bores", "es. 32 mm"));
-    if (has("rod")) right.append(param("rod", cfg.kind === "double_rod" ? "Diametro stelo *" : "Diametro stelo", "cc-rods", "es. 12 mm"));
-    if (has("rod2")) right.append(param("rod2", "Secondo stelo", "cc-rods", "uguale allo stelo"));
-    right.append(param("stroke", "Corsa *", "cc-strokes", "es. 100 mm"));
-    if (!isSingleKind(cfg.kind) && cfg.cushioning !== "none") right.append(param("cushion_length", "Lunghezza ammortizzo", "", "≈ 0,6 × alesaggio"));
-    right.append(param("mass", "Massa mobile", "", "predefinita"));
-    if (isSingleKind(cfg.kind) && cfg.spring) right.append(param("spring_force", "Forza molla", "", "predefinita 15 N"));
-    right.append(param("mounting_angle", "Angolo di montaggio", "", "0 deg: orizzontale"));
-    const load = param("load", "Carico costante", "", "0 N");
-    if (cfg.profile.length) {
-      load.querySelector("input")!.disabled = true;
-      load.title = "Con il profilo di forza il carico costante non conta";
+    mid.replaceChildren(el("legend", {}, "Famiglia e funzionamento"), grid);
+    const kinds = FAMILY_KINDS[fam];
+    const act = select("cc-kind", kinds, cfg.kind === "double_rod" ? "double" : cfg.kind);
+    act.disabled = kinds.length < 2;
+    act.addEventListener("change", () => { cfg.kind = act.value as CylinderKind; render(); });
+    mid.append(row("Funzionamento", act));
+    if (fam === "rodless") {
+      const c = select("cc-coupling", [["slide", "Carrello meccanico"], ["magnetic", "Accoppiamento magnetico"]], cfg.coupling);
+      c.addEventListener("change", () => { cfg.coupling = c.value as CylinderConfig["coupling"]; render(); });
+      mid.append(row("Accoppiamento del carrello", c));
     }
-    right.append(load);
-    right.append(el("div", { class: "vc-caption" }, "Profilo di forza lungo la corsa (posizione dal fondello, forza contro l'uscita)"));
-    cfg.profile.forEach((r, i) => {
-      const line = el("div", { class: "cc-prow" });
-      const x = el("input", { "aria-label": `Posizione ${i + 1}`, placeholder: "mm" }) as HTMLInputElement;
-      const f = el("input", { "aria-label": `Forza ${i + 1}`, placeholder: "N" }) as HTMLInputElement;
-      x.value = r[0]; f.value = r[1];
-      x.addEventListener("input", () => { r[0] = x.value; refresh(); });
-      f.addEventListener("input", () => { r[1] = f.value; refresh(); });
-      const rm = el("button", { class: "icon", "aria-label": `Togli il punto ${i + 1}` }, "×");
-      rm.addEventListener("click", () => { cfg.profile.splice(i, 1); render(); });
-      line.append(x, f, rm);
-      right.append(line);
-    });
-    const add = el("button", { type: "button" }, "Aggiungi punto");
-    add.addEventListener("click", () => {
-      const stroke = cfg.params.stroke ?? "";
-      cfg.profile.push(cfg.profile.length ? [stroke.replace(/\s*mm$/, ""), cfg.profile[cfg.profile.length - 1]![1]] : ["0", "0"]);
-      render();
-    });
-    right.append(add);
+    if (fam === "gripper") {
+      const g = select("cc-grip", [["external", "Dall'esterno (chiude le griffe)"], ["internal", "Dall'interno (apre le griffe)"]], cfg.grip);
+      g.addEventListener("change", () => { cfg.grip = g.value as CylinderConfig["grip"]; render(); });
+      mid.append(row("Presa", g));
+    }
+    const magnet = TYPES.get(result().type)!.options?.some((o) => o.name === "magnet");
+    mid.append(check("cc-magnet", "Pistone magnetico (per i sensori)", cfg.magnet, magnet ? "" : "Solo per cilindri e pinze", (v) => { cfg.magnet = v; }));
   }
 
-  let result: ComponentData | null = null;
+  /** il componente con le scelte fatte finora */
+  const result = (): ComponentData => applyCylinderConfig(opts.comp, cfg);
+
   function refresh() {
+    const data = result();
     const notes: [string, string][] = [];
-    const data = applyCylinderConfig(opts.comp, cfg);
-    result = null;
-    let built: ReturnType<typeof buildComponent> | null = null;
-    try {
-      built = buildComponent({ ...data, id: data.id || "C" });
-      result = data;
-    } catch (e) {
-      notes.push(["error", (e as Error).message.replace(/^[^:]+: /, "")]);
+    const none = withoutFileArt(data), only = onlyFileArt(data);
+    look.disabled = none || only;
+    look.value = none ? "classic" : only ? "file" : cfg.look;
+    if (none) notes.push(["", "Il file CILINDRI non ha questo disegno: resta il simbolo delle versioni precedenti."]);
+    if (opts.comp.symbol) notes.push(["", "Il componente ha un disegno personalizzato: nello schema resta quello."]);
+    else if (look.value === "file" && opts.comp.look !== "file") {
+      notes.push(["warn", "Con il simbolo del file gli attacchi si spostano: dopo Applica controlla i tubi collegati."]);
     }
-    apply.disabled = !result;
-    const g = geometry(data);
-    preview.innerHTML = `<svg class="symbol" viewBox="${-g.w / 2 - 20} ${-g.h / 2 - 16} ${g.w + 40} ${g.h + 32}"
-      role="img" aria-label="Anteprima del simbolo">${g.svg}</svg>`;
-    if (built) {
-      const info = cylinderInfo(built, Quantity.parse("6 bar"));
-      if (info) {
-        const pull = data.single_kind === "pull";
-        notes.push(["", cfg.kind === "single_push" ? `A 6 bar spinge con ${info.forceExtend}, meno la molla.`
-          : pull ? `A 6 bar tira con ${info.forceRetract}, meno la molla.`
-          : `A 6 bar: ${info.forceExtend} in uscita, ${info.forceRetract} in rientro.`]);
-      }
-      if (isSingleKind(cfg.kind) && !cfg.spring) notes.push(["warn", "Senza molla torna indietro solo se lo spinge il carico o la gravità."]);
-      if (cfg.kind === "single_pull" && cfg.spring) notes.push(["", "A riposo lo stelo è fuori: la molla lo spinge, l'aria in A lo fa rientrare."]);
+    if (isSingleKind(cfg.kind) && !cfg.spring) notes.push(["warn", "Senza molla torna indietro solo se lo spinge il carico o la gravità."]);
+    if (cfg.kind === "single_pull" && cfg.spring) notes.push(["", "A riposo lo stelo è fuori: la molla lo spinge, l'aria in A lo fa rientrare."]);
+    if (data.stroke_adjust === "yes") notes.push(["", "La riduzione della corsa si scrive nei dati del componente."]);
+    // le misure si correggono nei dati: un errore si segnala ma non blocca la scelta
+    try { buildComponent({ ...data, id: data.id || "C" }); } catch (e) {
+      notes.push(["error", `Da correggere nei dati del componente: ${(e as Error).message.replace(/^[^:]+: /, "")}`]);
     }
+    preview.innerHTML = previewSvg(data, 260, 110, "Anteprima del simbolo");
     msgs.replaceChildren(...notes.map(([cls, t]) => el("li", cls ? { class: cls } : {}, t)));
-    drawProfile(built?.loadProfile, built?.params.stroke?.si);
   }
-
-  function drawProfile(profile: [number, number][] | undefined, stroke: number | undefined) {
-    if (!profile || !stroke) { chart.replaceChildren(); return; }
-    const W = 320, H = 110, L = 44, B = 20;
-    const fs = profile.map(([, f]) => f);
-    const fmax = Math.max(1, ...fs), fmin = Math.min(0, ...fs);
-    const X = (x: number) => L + ((W - L - 8) * x) / stroke;
-    const Y = (f: number) => 8 + ((H - B - 8) * (fmax - f)) / (fmax - fmin || 1);
-    let d = "";
-    for (let i = 0; i <= 40; i++) {
-      const x = (stroke * i) / 40;
-      d += `${i ? "L" : "M"}${X(x).toFixed(1)},${Y(profileForce(profile, x)).toFixed(1)}`;
-    }
-    chart.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Profilo di forza">
-      <line x1="${L}" y1="${Y(0)}" x2="${W - 8}" y2="${Y(0)}" class="cc-axis"/>
-      <line x1="${L}" y1="8" x2="${L}" y2="${H - B}" class="cc-axis"/>
-      <path d="${d}" class="cc-line"/>
-      ${profile.map(([x, f]) => `<circle cx="${X(x)}" cy="${Y(f)}" r="3" class="cc-dot"/>`).join("")}
-      <text x="${L - 4}" y="${Y(fmax) + 4}" text-anchor="end">${Math.round(fmax)} N</text>
-      <text x="${L - 4}" y="${Y(0) + 4}" text-anchor="end">0</text>
-      <text x="${L}" y="${H - 4}">0</text>
-      <text x="${W - 8}" y="${H - 4}" text-anchor="end">${Math.round(stroke * 1000)} mm</text></svg>`;
-  }
-
 
   // --- scheda Sensori e finecorsa ---------------------------------------------------------
   const cylId = opts.comp.id;
@@ -263,14 +232,9 @@ export function openCylinderDialog(opts: CylinderDialogOptions): () => void {
     rows.push({ ...rowOf({ ...targetOf.get(opts.addKey)!, cam: undefined, position: undefined }) });
   }
 
-  /** corsa del cilindro come scritta nella scheda Cilindro [m] */
+  /** corsa di lavoro del cilindro [m] */
   function strokeNow(): number | undefined {
-    const v = (cfg.params.stroke ?? "").trim();
-    if (!v) return undefined;
-    try {
-      const q = /^[\d.,]+$/.test(v) ? Quantity.of(parseFloat(v.replace(",", ".")), "mm") : Quantity.parse(v);
-      return q.dimension === "length" && q.si > 0 ? q.si : undefined;
-    } catch { return undefined; }
+    try { return workingStroke(buildComponent({ ...result(), id: cylId || "C" })) || undefined; } catch { return undefined; }
   }
 
   function linksCount() {
@@ -281,7 +245,7 @@ export function openCylinderDialog(opts: CylinderDialogOptions): () => void {
   /** Corsa con i punti in cui intervengono gli elementi. */
   function strip(stroke: number | undefined): HTMLElement {
     const box = el("div", { class: "cc-strip" });
-    if (!stroke) { box.append(el("p", { class: "help" }, "Indica la corsa nella scheda Cilindro per vedere le quote.")); return box; }
+    if (!stroke) { box.append(el("p", { class: "help" }, "Indica la corsa nei dati del componente per vedere le quote.")); return box; }
     const W = 760, L = 80, R = 80, X = (x: number) => L + ((W - L - R) * Math.min(x, stroke * 1.15)) / stroke;
     const marks = new Map<number, { names: string[]; bad: boolean; end: boolean }>();
     for (const r of rows) {
@@ -426,12 +390,10 @@ export function openCylinderDialog(opts: CylinderDialogOptions): () => void {
       "quota intermedia preme il rullo per ±2 mm. Il sensore rileva il pistone entro il suo campo."));
   }
 
-  function render() { renderLeft(); renderRight(); refresh(); renderLinks(); }
+  function render() { renderSides(); renderMid(); refresh(); if (linkable) renderLinks(); }
 
   apply.addEventListener("click", () => {
-    refresh();
-    if (!result) return;
-    const out = result;
+    const out = result();
     // le righe con la quota illeggibile restano come erano
     const changes = linkChanges(cylId, targets, before, rows.filter((r) => r.mode !== "at" || rowAt(r) !== null));
     close();
@@ -441,7 +403,7 @@ export function openCylinderDialog(opts: CylinderDialogOptions): () => void {
   document.body.append(overlay);
   render();
   showTab(tab);
-  if (tab === "cylinder") desc.focus(); else links.querySelector<HTMLElement>("select, input")?.focus();
+  if (tab === "cylinder") mid.querySelector<HTMLElement>("[aria-pressed=true]")?.focus(); else links.querySelector<HTMLElement>("select, input")?.focus();
   return close;
 }
 

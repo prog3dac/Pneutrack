@@ -40,6 +40,7 @@ import { CircuitError, nets, parseRef, refCmp, refStr, type CircuitDoc } from ".
 import {
   buildComponent, hasPilotPort, hasVentResistance, internalPaths, isActuator, isCylinder, isElectric, isElectricType, ParameterError,
   sourcePressures, type Component, type PortSpec,
+  strokeReduction, workingStroke,
 } from "./components";
 import { fmtMm, formatCam, type Cam } from "./cams";
 import { parseLeak, parseTube, type Tube } from "./tubes";
@@ -469,6 +470,6 @@ function electricIssues(built: Built, connected: Set<string>): Issue[] {
 /** Errore se la quota del finecorsa è oltre la corsa del cilindro. */
 function camBeyondStroke(id: string, cam: Cam, cyl: Component): Issue | null {
   const stroke = cyl.params.stroke;
-  if (cam.at === undefined || !stroke || cam.at <= stroke.si * (1 + 1e-9)) return null;
-  return issue("error", "INVALID_CAM", `${id}: la quota ${fmtMm(cam.at)} è oltre la corsa di ${cyl.id} (${stroke})`, id);
+  if (cam.at === undefined || !stroke || cam.at <= workingStroke(cyl) * (1 + 1e-9)) return null;
+  return issue("error", "INVALID_CAM", `${id}: la quota ${fmtMm(cam.at)} è oltre la corsa di ${cyl.id} (${strokeReduction(cyl) ? fmtMm(workingStroke(cyl)) : stroke})`, id);
 }
