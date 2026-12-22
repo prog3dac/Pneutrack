@@ -11,7 +11,9 @@ La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 - **Valvole a una posizione** (funzione `n/1`): passaggi fissi, senza comandi.
 - **Mantenimento in posizione:** il meccanismo con le tacche dal lato opposto alla leva; funziona come la leva con arresto.
 - Solo grafica: stadio pilota davanti a un comando non elettrico, molla meccanica sopra un altro comando, protezione del comando manuale.
-- Gli schemi salvati si aprono uguali.
+- **Simbolo della valvola nello schema e nella palette con la grafica del file `VALVOLE`** (file del 22/12): comandi, molle, mantenimento, stadio pilota, protezione e segnale dominante (riquadro al posto della «D»). Una leva uguale sui due lati si disegna una volta sola. Le bocche restano dove sono; con 3 e 5 vie il contenuto delle caselle si disegna sulle bocche di sempre.
+- Valvole con alimentazione esterna: la porta 12 o 14 si sposta sotto la linea tratteggiata del disegno (3M dalla valvola); le linee collegate restano, con un gradino.
+- Gli schemi salvati si aprono con le stesse linee e gli stessi dati.
 
 ## 0.67.1 · 2026-12-18
 

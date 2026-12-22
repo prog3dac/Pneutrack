@@ -1,3 +1,4 @@
+import { VALVE_ART } from "../src/ui/valveArt";
 import { describe, expect, it } from "vitest";
 import { ACTUATIONS, buildComponent, type ComponentData } from "../src/model/components";
 import { CELLS, parseBox, WAYS } from "../src/model/valveBody";
@@ -55,13 +56,21 @@ describe("comandi disegnati come i simboli di base del file «valvole»", () => 
     const notches = (fn: string, act: string) => {
       const svg = geometry(valve({ function: fn, actuation_14: act, actuation_12: act })).svg;
       const side = svg.slice(svg.indexOf('data-side="14"'), svg.indexOf('data-side="12"'));
-      return (side.match(/,1\.5 L/g) ?? []).length; // fondo della tacca, 0,15M sotto la linea alta
+      // tacca: la «V» del file, una spezzata di 5 punti profonda 0,65M
+      return [...side.matchAll(/<polyline points="([^"]+)"/g)].filter(([, pts]) => {
+        const p = pts!.trim().split(/\s+/).map((q) => q.split(",").map(Number));
+        return p.length === 5 && Math.abs(p[2]![1]! - p[0]![1]!) > 4 && p[0]![1] === p[4]![1];
+      }).length;
     };
-    for (const act of ["lever_detent", "key", "rotary_knob", "pushpull_detent"]) {
-      expect(notches("5/2", act), act).toBe(2);
-      expect(notches("5/3", act), act).toBe(3);
-    }
+    // la leva ha nel file le varianti con 2 e 3 tacche
+    expect(notches("5/2", "lever_detent")).toBe(2);
+    expect(notches("5/3", "lever_detent")).toBe(3);
     expect(notches("5/2", "lever")).toBe(0);
+    // gli altri comandi con arresto usano la variante del file con le tacche più vicine
+    const most = (key: string) => Math.max(...VALVE_ART.controls.get(key)!.variants.map((v) => v.notches));
+    for (const [act, key] of [["key", "key"], ["rotary_knob", "rotary"], ["pushpull_detent", "pushpull"]] as const) {
+      expect(notches("5/3", act), act).toBe(Math.min(3, most(key)));
+    }
   });
 
   it("pilotaggio: porta in fondo alla linea, 5M dal corpo valvola e sul reticolo", () => {

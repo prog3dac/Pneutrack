@@ -290,111 +290,165 @@ function variant(art: ValveArt, key: string, notches: number): ControlVariant | 
 const shift = (p: ArtPiece, dx: number, dy: number): Item[] => p.items.map((it) => mapItem(it, (x, y) => [x + dx, y + dy]));
 /** ingombro verso l'esterno; gli scarti sotto 0,05M (punte dei triangoli) tornano sulla griglia di 0,25M */
 const width = (p: ArtPiece) => { const w = Math.max(0, -p.x0), g = snap(w, 0.25); return Math.abs(w - g) < 0.05 ? g : w; };
+/**
+ * Pezzi che sul lato 12 il file ripete spostati, non specchiati (esempi del file): la molla, che così ha lo stesso
+ * verso dei denti, e il mantenimento in posizione, con il tratto sopra le tacche nello stesso punto.
+ */
+const TRANSLATED = new Set(["spring", "detent_2", "detent_3"]);
+/**
+ * Comandi manuali che muovono la valvola nei due versi con un solo organo (leva, pedale a bilanciere, selettore,
+ * chiave, pulsante a tirare e spingere): quando i due lati hanno lo stesso, si disegna una volta sola, sul lato 14,
+ * come negli esempi del file. Il lato 12 tiene solo la riga in alto (molla di centraggio).
+ */
+const TWO_WAY = new Set<Actuation>(["lever", "lever_detent", "pedal_double", "rotary", "rotary_knob", "key", "pushpull", "pushpull_detent"]);
+export const drawnOnce = (c: ComponentData): boolean =>
+  !!c.actuation_14 && c.actuation_14 === c.actuation_12 && TWO_WAY.has(c.actuation_14 as Actuation) && !c.detent_at;
 
 /**
- * Simbolo della valvola composto con i pezzi del file. Coordinate in M: le caselle stanno tra x = 0 e
- * n × larghezza, y da 0 (in alto) all'altezza della casella.
+ * Disegno di un lato, nelle coordinate del lato 14: attacco alla casella in x = 0, verso l'esterno x < 0, y come
+ * nella casella (0 in alto). Il lato 12 è lo specchio. Le parti sono separate perché nello schema si azionano a
+ * parte: `main` è il comando (con stadio pilota, protezione, segnale dominante, mantenimento), `upper` la molla
+ * nella riga in alto, `aux` il secondo comando, `override` il comando manuale ausiliario.
  */
-export function valveArtSvg(c: ComponentData, art: ValveArt = VALVE_ART): ValveArtResult {
+export interface SideArt { main: Item[]; upper: Item[]; aux: Item[]; override: Item[]; reach: number; once: boolean }
+export interface ValveComposition {
+  ways: Ways; n: number; W: number; H: number;
+  /** contenuto di ogni casella, nelle coordinate della casella (null se il file non la disegna) */
+  cells: (Item[] | null)[];
+  ports: PortArt[];
+  sides: Partial<Record<"14" | "12", SideArt>>;
+  notes: string[];
+}
+
+export function composeValve(c: ComponentData, art: ValveArt = VALVE_ART): ValveComposition {
   const notes: string[] = [];
   const ways = waysOf(c.function);
   const wa = art.ways.get(ways);
   const boxes = valveBoxes(c);
   const n = boxes.length;
   const W = wa?.w ?? (ways === 5 ? 6 : 4), H = wa?.h ?? 4;
-  const items: Item[] = [];
-  // caselle
-  boxes.forEach((box, i) => {
-    const x = i * W;
+  const cells = boxes.map((box) => {
     const cell = wa?.cells.find((k) => sameBox(k.box, box));
-    items.push({ t: "rect", id: 0, x, y: 0, w: W, h: H, rx: 0, fill: "none", dash: false });
-    if (cell) items.push(...cell.items.map((it) => mapItem(it, (px, py) => [px + x, py])));
-    else {
-      notes.push(`La casella «${formatBox(box)}» non è nel file VALVOLE: è indicata solo con il testo.`);
-      items.push({ t: "text", id: 0, x: x + W / 2, y: H / 2 + 0.4, s: formatBox(box), size: 0.8, al: "middle" });
-    }
+    if (!cell) notes.push(`La casella «${formatBox(box)}» non è nel file VALVOLE.`);
+    return cell ? cell.items : null;
   });
-  // bocche sulla casella di riposo
-  const rest = boxIndex(restPosition(c), n) * W;
-  for (const p of wa?.ports ?? []) {
-    const y0 = p.top ? 0 : H, y1 = p.top ? -p.len : H + p.len;
-    items.push({ t: "line", id: 0, pts: [[rest + p.x, y0], [rest + p.x, y1]], dash: false });
-    items.push({ t: "text", id: 0, x: rest + p.tx, y: p.ty, s: p.name, size: 1.25 });
-  }
-  // comandi dei due lati
+  const sides: ValveComposition["sides"] = {};
   const main = H - 1, upper = 1;
+  const once = drawnOnce(c);
   for (const side of n > 1 ? (["14", "12"] as const) : []) {
-    const local: Item[] = [];
     const act = (c[`actuation_${side}`] ?? (side === "14" ? "solenoid" : "spring")) as Actuation;
     if ((act as string) === "none") continue; // lato ancora senza comando (anteprima della finestra)
-    const place = (key: string, notches: number, dx: number, axis: number, what: string): number => {
+    const part: SideArt = { main: [], upper: [], aux: [], override: [], reach: 0, once: once && side === "12" };
+    const place = (into: Item[], key: string, notches: number, dx: number, axis: number, what: string): number => {
       const v = variant(art, key, notches);
       if (!v) {
         notes.push(`${what}: nel file VALVOLE non c'è il disegno, al suo posto c'è un segnaposto.`);
-        local.push({ t: "rect", id: 0, x: dx - 3, y: axis - 1, w: 3, h: 2, rx: 0, fill: "none", dash: true },
+        into.push({ t: "rect", id: 0, x: dx - 3, y: axis - 1, w: 3, h: 2, rx: 0, fill: "none", dash: true },
           { t: "text", id: 0, x: dx - 1.5, y: axis + 0.45, s: "?", size: 1.25, al: "middle" });
         return 3;
       }
       if (notches && v.notches !== notches) notes.push(`${what}: nel file c'è il disegno con ${v.notches} tacche, non con ${notches}.`);
-      local.push(...shift(v.art, dx, axis));
+      // sul lato 12 alcuni pezzi sono ripetuti spostati: specchiati qui, lo specchio del lato li rimette dritti
+      const p = side === "12" && TRANSLATED.has(key)
+        ? piece(v.art.items.map((it) => mapItem(it, (x, y) => [v.art.x0 + v.art.x1 - x, y]))) : v.art;
+      into.push(...shift(p, dx, axis));
       return width(v.art);
     };
     let x = 0;
     // segnale dominante: un riquadro alto sul lato che vince, basso sull'altro (esempi del file)
     if (c.dominant === "14" || c.dominant === "12") {
       const big = c.dominant === side;
-      local.push({ t: "rect", id: 0, x: -1, y: big ? H - 3 : H - 1.5, w: 1, h: big ? 3 : 1.5, rx: 0, fill: "none", dash: false });
+      part.main.push({ t: "rect", id: 0, x: -1, y: big ? H - 3 : H - 1.5, w: 1, h: big ? 3 : 1.5, rx: 0, fill: "none", dash: false });
       x = 1;
     }
     const label = `Lato ${side}, ${act}`;
-    // mantenimento in posizione: su questo lato il riquadro con una tacca per posizione, e nient'altro
-    if (c.detent_at === side) {
-      place(n === 3 ? "detent_3" : "detent_2", n, -x, main, `${label}, mantenimento in posizione`);
-      const R = n * W;
-      items.push(...local.map((it) => (side === "14" ? it : mapItem(it, (px, py) => [R - px, py]))));
-      continue;
-    }
-    // con il mantenimento dall'altra parte la leva non ha le tacche
-    const plainOpp = c.detent_at === (side === "14" ? "12" : "14");
     const map0 = ACTUATION_ART[act];
-    const map: [string, "n" | 0] | undefined = map0 && plainOpp ? [map0[0], 0] : map0;
-    let mainW = 0;
-    // stadio pilota («Pilotato»): il riquadro con il triangolo attaccato alla casella, il comando più in fuori;
-    // con il pilotaggio pneumatico il riquadro basta da solo
-    const piloted = isReturn(act) || act === "solenoid_pilot" || act === "solenoid_pilot_ext" ? undefined
-      : pilotedOf(c[`piloted_${side}` as keyof ComponentData] as string | undefined);
-    if (piloted) mainW = place(piloted === "ext" ? "pilot_box_ext" : "pilot_box", 0, -x, main, `${label}, stadio pilota`);
-    if (act === "spring_air_return") {
-      // la molla meccanica con un altro comando sta sopra, nella riga in alto (esempi del file)
-      mainW = place("air_return", 0, -x, main, label);
-    } else if (piloted && act === "pilot") {
-      // solo il riquadro pilota
-    } else if (map) {
-      mainW += place(map[0], map[1] === "n" ? n : 0, -x - mainW, main, label);
-    } else {
-      mainW += place(`?${act}`, 0, -x - mainW, main, `${label} (comando senza disegno nel file)`);
-    }
-    const guard = c[`guard_${side}` as keyof ComponentData] as string | undefined;
-    if (guard === "cover" || guard === "lock") place(guard === "lock" ? "guard_lock" : "guard", 0, -x - mainW - 1, main, `${label}, protezione`);
-    // riga in alto: molla di centraggio (tre posizioni senza arresto), secondo comando, comando ausiliario
-    let top = x;
     const detent = map0?.[1] === "n";
-    // molla meccanica insieme a un altro comando: sopra, centrata sul lato alto della casella (esempi del file)
-    const extra = c[`spring_${side}` as keyof ComponentData] === "yes" && extraSpringFits(act, n);
-    if (act === "spring_air_return" || extra) top += place("spring", 0, -top, 0, label);
-    else if (n === 3 && !detent && !isReturn(act)) top += place("spring", 0, -top, 0, `${label}, molla di centraggio`);
-    const aux = c[`aux_${side}`] as Actuation | undefined;
-    if (aux && ACTUATION_ART[aux]) top += place(ACTUATION_ART[aux]![0], 0, -top, upper, `Lato ${side}, secondo comando`);
-    if (isElectric(act) && (c.override === "push" || c.override === "detent")) {
-      const inner = act === "solenoid_pilot" || act === "solenoid_pilot_ext" || piloted ? x + 3 : x;
-      place(c.override === "detent" ? "override_detent" : "override_push", 0, -Math.max(top, inner), upper, "Comando manuale ausiliario");
+    if (c.detent_at === side) {
+      // mantenimento in posizione: su questo lato il riquadro con una tacca per posizione
+      place(part.main, n === 3 ? "detent_3" : "detent_2", n, -x, main, `${label}, mantenimento in posizione`);
+    } else if (!part.once) {
+      // con il mantenimento dall'altra parte la leva non ha le tacche
+      const plainOpp = c.detent_at === (side === "14" ? "12" : "14");
+      const map: [string, "n" | 0] | undefined = map0 && plainOpp ? [map0[0], 0] : map0;
+      let mainW = 0;
+      // stadio pilota («Pilotato»): il riquadro con il triangolo attaccato alla casella, il comando più in fuori;
+      // con il pilotaggio pneumatico il riquadro basta da solo
+      const piloted = isReturn(act) || act === "solenoid_pilot" || act === "solenoid_pilot_ext" ? undefined
+        : pilotedOf(c[`piloted_${side}` as keyof ComponentData] as string | undefined);
+      if (piloted) mainW = place(part.main, piloted === "ext" ? "pilot_box_ext" : "pilot_box", 0, -x, main, `${label}, stadio pilota`);
+      if (act === "spring_air_return") {
+        mainW = place(part.main, "air_return", 0, -x, main, label);
+      } else if (piloted && act === "pilot") {
+        // solo il riquadro pilota
+      } else if (map) {
+        mainW += place(part.main, map[0], map[1] === "n" ? n : 0, -x - mainW, main, label);
+      } else {
+        mainW += place(part.main, `?${act}`, 0, -x - mainW, main, `${label} (comando senza disegno nel file)`);
+      }
+      const guard = c[`guard_${side}` as keyof ComponentData] as string | undefined;
+      if (guard === "cover" || guard === "lock") place(part.main, guard === "lock" ? "guard_lock" : "guard", 0, -x - mainW - 1, main, `${label}, protezione`);
     }
-    const R = n * W;
-    items.push(...local.map((it) => (side === "14" ? it : mapItem(it, (px, py) => [R - px, py]))));
+    // riga in alto: molla di centraggio (tre posizioni senza arresto), molla con un altro comando, secondo comando,
+    // comando ausiliario
+    let top = x;
+    const extra = c[`spring_${side}` as keyof ComponentData] === "yes" && extraSpringFits(act, n);
+    if (act === "spring_air_return" || extra) top += place(part.upper, "spring", 0, -top, 0, label);
+    else if (n === 3 && !detent && !isReturn(act)) top += place(part.upper, "spring", 0, -top, 0, `${label}, molla di centraggio`);
+    const aux = c[`aux_${side}`] as Actuation | undefined;
+    if (aux && ACTUATION_ART[aux]) top += place(part.aux, ACTUATION_ART[aux]![0], 0, -top, upper, `Lato ${side}, secondo comando`);
+    if (isElectric(act) && (c.override === "push" || c.override === "detent")) {
+      const piloted = pilotedOf(c[`piloted_${side}` as keyof ComponentData] as string | undefined);
+      const inner = act === "solenoid_pilot" || act === "solenoid_pilot_ext" || piloted ? x + 3 : x;
+      place(part.override, c.override === "detent" ? "override_detent" : "override_push", 0, -Math.max(top, inner), upper, "Comando manuale ausiliario");
+    }
+    const all = [...part.main, ...part.upper, ...part.aux, ...part.override];
+    part.reach = all.length ? Math.max(0, -boxOf(all)[0]) : 0;
+    sides[side] = part;
+  }
+  return { ways, n, W, H, cells, ports: wa?.ports ?? [], sides, notes: [...new Set(notes)] };
+}
+
+/** Lato 12: specchio attorno al bordo destro delle caselle (x = R). */
+export const mirrorSide = (items: Item[], R: number): Item[] => items.map((it) => mapItem(it, (px, py) => [R - px, py]));
+
+/**
+ * Simbolo della valvola composto con i pezzi del file. Coordinate in M: le caselle stanno tra x = 0 e
+ * n × larghezza, y da 0 (in alto) all'altezza della casella.
+ */
+/** Il file ha il disegno di questo comando. */
+export function actuationHasArt(a: string, art: ValveArt = VALVE_ART): boolean {
+  const m = ACTUATION_ART[a as Actuation];
+  return !!m && !!art.controls.get(m[0])?.variants.length;
+}
+
+export function valveArtSvg(c: ComponentData, art: ValveArt = VALVE_ART): ValveArtResult {
+  const k = composeValve(c, art);
+  const { W, H, n } = k;
+  const items: Item[] = [];
+  k.cells.forEach((cell, i) => {
+    const x = i * W;
+    items.push({ t: "rect", id: 0, x, y: 0, w: W, h: H, rx: 0, fill: "none", dash: false });
+    if (cell) items.push(...cell.map((it) => mapItem(it, (px, py) => [px + x, py])));
+    else items.push({ t: "text", id: 0, x: x + W / 2, y: H / 2 + 0.4, s: formatBox(valveBoxes(c)[i]!), size: 0.8, al: "middle" });
+  });
+  // bocche sulla casella di riposo
+  const rest = boxIndex(restPosition(c), n) * W;
+  for (const p of k.ports) {
+    const y0 = p.top ? 0 : H, y1 = p.top ? -p.len : H + p.len;
+    items.push({ t: "line", id: 0, pts: [[rest + p.x, y0], [rest + p.x, y1]], dash: false });
+    items.push({ t: "text", id: 0, x: rest + p.tx, y: p.ty, s: p.name, size: 1.25 });
+  }
+  const R = n * W;
+  for (const side of ["14", "12"] as const) {
+    const s = k.sides[side];
+    if (!s) continue;
+    const all = [...s.main, ...s.upper, ...s.aux, ...s.override];
+    items.push(...(side === "14" ? all : mirrorSide(all, R)));
   }
   const [bx0, by0, bx1, by1] = boxOf(items);
   const svg = items.map((it) => shapeSvg(it, 0.1, "currentColor")).join("");
-  return { svg, x0: bx0, y0: by0, w: bx1 - bx0, h: by1 - by0, notes: [...new Set(notes)] };
+  return { svg, x0: bx0, y0: by0, w: bx1 - bx0, h: by1 - by0, notes: k.notes.map((t) => (t.endsWith("non è nel file VALVOLE.") ? t.replace(/\.$/, ": è indicata solo con il testo.") : t)) };
 }
 
 // --- icone per i menu della finestra ------------------------------------------------------------------------

@@ -4,6 +4,7 @@ import { applyValveConfig, valveConfigOf } from "../src/model/valveConfig";
 import { CELLS, sameBox, WAYS } from "../src/model/valveBody";
 import { readCell, VALVE_ART, valveArtSvg } from "../src/ui/valveArt";
 import type { Item } from "../src/symbol-editor/model";
+import { geometry } from "../src/ui/symbols";
 
 const valve = (o: Partial<ComponentData>): ComponentData => ({ id: "V1", type: "directional_valve", ...o } as ComponentData);
 
@@ -35,8 +36,8 @@ describe("grafica delle valvole dal file VALVOLE", () => {
         expect(v.art.x0).toBeLessThan(0);
       }
     }
-    // leva: senza tacche e con 2 e 3 tacche (arresto in 2 o 3 posizioni)
-    expect(VALVE_ART.controls.get("lever")!.variants.map((v) => v.notches).sort()).toEqual([0, 1, 3]);
+    // leva: senza tacche e con 1, 2 e 3 tacche (arresto in 2 o 3 posizioni)
+    expect(VALVE_ART.controls.get("lever")!.variants.map((v) => v.notches).sort()).toEqual([0, 1, 2, 3]);
   });
 
   it("legge il contenuto di una casella dal disegno", () => {
@@ -167,10 +168,10 @@ describe("molla meccanica insieme a un altro comando", () => {
     const sar = valveArtSvg({ ...base, actuation_12: "spring_air_return" } as never);
     const ext = valveArtSvg({ ...base, actuation_12: "air_return_ext", spring_12: "yes" } as never);
     const extNo = valveArtSvg({ ...base, actuation_12: "air_return_ext" } as never);
-    // stessa molla (specchiata sul lato 12, a 2,5M dalla casella larga 8M), sul lato alto y = 0
-    expect(sar.svg).toContain("10.5,0 ");
-    expect(ext.svg).toContain("10.5,0 ");
-    expect(extNo.svg).not.toContain("10.5,0 ");
+    // stessa molla (spostata sul lato 12, a 2,5M dalla casella larga 8M), sul lato alto y = 0
+    expect(sar.svg).toMatch(/10\.5,0[ "]/);
+    expect(ext.svg).toMatch(/10\.5,0[ "]/);
+    expect(extNo.svg).not.toMatch(/10\.5,0[ "]/);
     // la linea dell'alimentazione esterna resta
     expect(ext.svg.match(/stroke-dasharray/g)?.length).toBe(extNo.svg.match(/stroke-dasharray/g)?.length);
   });
@@ -290,5 +291,49 @@ describe("valvola a una posizione", () => {
     s.advance(0.5);
     expect(s.valvePosition("V1")).toBe("0");
     expect(s.cylinder("C1")!.fraction).toBeGreaterThan(0.9);
+  });
+});
+
+describe("esempi del file del 22/12 e simbolo nello schema", () => {
+  const v = (o: Record<string, string>) => ({ id: "V", type: "directional_valve", ...o }) as never;
+  it("leva uguale sui due lati: disegnata una volta sola, sul lato 14; la molla di centraggio resta sui due lati", async () => {
+    const { composeValve } = await import("../src/ui/valveArt");
+    const k = composeValve(v({ function: "4/3", actuation_14: "lever", actuation_12: "lever" }));
+    expect(k.sides["14"]!.main.length).toBeGreaterThan(0);
+    expect(k.sides["12"]!.once).toBe(true);
+    expect(k.sides["12"]!.main).toEqual([]);
+    expect(k.sides["12"]!.upper.length).toBe(1);
+    // un pulsante per lato resta su tutti e due
+    const p = composeValve(v({ function: "4/3", actuation_14: "manual", actuation_12: "manual" }));
+    expect(p.sides["12"]!.main.length).toBeGreaterThan(0);
+  });
+  it("sul lato 12 molla e mantenimento sono spostati, non specchiati", async () => {
+    const { composeValve, VALVE_ART } = await import("../src/ui/valveArt");
+    const k = composeValve(v({ function: "4/2", actuation_14: "lever_detent", actuation_12: "lever_detent", detent_at: "12" }));
+    // tratto sopra le tacche: nel file a 1M dal bordo interno del riquadro (x = −1 su −3…0); specchiato dal lato
+    // finisce a 1M dal bordo esterno, cioè in x = −2 nelle coordinate del lato
+    // tratto: verticale, sopra la linea alta del riquadro (1M sopra l'asse del comando)
+    const tick = (items: { t: string; pts?: number[][] }[], axis: number) => items.find((i) => i.t === "line" && i.pts!.length === 2 &&
+      i.pts![0]![0] === i.pts![1]![0] && Math.max(i.pts![0]![1]!, i.pts![1]![1]!) < axis - 1);
+    const file = VALVE_ART.controls.get("detent_2")!.variants[0]!.art.items;
+    expect((tick(file as never, 0) as { pts: number[][] }).pts[0]![0]).toBe(-1);
+    expect((tick(k.sides["12"]!.main as never, k.H - 1) as { pts: number[][] }).pts[0]![0]).toBe(-2);
+  });
+  it("lo schema disegna la valvola con i pezzi del file e tiene le bocche", () => {
+    const g = geometry(v({ function: "4/3", actuation_14: "lever", actuation_12: "lever" }));
+    // la leva (pomello Ø1M) c'è una volta sola; il lato 12 resta azionabile
+    expect(g.svg.match(/<circle[^>]*r="5"/g)?.length).toBe(1);
+    expect(g.svg).toMatch(/data-side="12"[^>]*><rect class="act-hit"/);
+    // bocche come prima
+    expect(g.ports["4"]).toEqual({ x: -10, y: -30, dir: [0, -1] });
+    // segnale dominante: riquadro, non più la «D»
+    const d = geometry(v({ function: "5/2", actuation_14: "pilot", actuation_12: "pilot", dominant: "14" }));
+    expect(d.svg).not.toContain("dominant-label");
+    expect(d.svg).toContain(`width="10" height="30"`);
+  });
+  it("alimentazione esterna: la porta sta sotto la linea tratteggiata del disegno, 1M sotto la casella", () => {
+    const g = geometry(v({ function: "5/2", actuation_14: "solenoid_pilot_ext", actuation_12: "spring" }));
+    expect(g.ports["14"]).toEqual({ x: -60 - 30, y: 30, dir: [0, 1] });
+    expect(g.svg).toContain(`points="-30,20 -30,30"`);
   });
 });

@@ -285,8 +285,9 @@ describe("simbolo e distinta", () => {
   it("disegna il secondo comando, il segno del dominante e le caselle a U", () => {
     const g = geometry(valve({ function: "5/2", actuation_14: "solenoid", actuation_12: "solenoid", aux_14: "lever_detent",
       dominant: "14" }));
-    expect(g.svg).toMatch(/<g data-override="1"[^>]*data-side="14"/);
-    expect(g.svg).toContain("dominant-label");
+    expect(g.svg).toMatch(/data-side="14" data-override="1"/);
+    // segnale dominante come negli esempi del file VALVOLE: riquadro alto 3M sul lato che vince
+    expect(g.svg).toContain(`width="10" height="30"`);
     const u = geometry(valve({ function: "4/2", boxes: "1>3 x2 x4 | 1>2 4>3", actuation_14: "solenoid", actuation_12: "spring" }));
     expect(u.svg).toContain("<path");
   });
