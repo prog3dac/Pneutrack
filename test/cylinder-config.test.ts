@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CircuitDoc } from "../src/model/circuit";
-import { buildComponent, parseLoadProfile, profileForce, type ComponentData } from "../src/model/components";
-import { applyCylinderConfig, cylinderConfigOf, profileRows, profileText } from "../src/model/cylinderConfig";
+import { describeComponent } from "../src/model/bom";
+import { buildComponent, parseLoadProfile, profileForce, workingStroke, type ComponentData } from "../src/model/components";
+import { applyCylinderConfig, CYLINDER_FAMILIES, cylinderConfigOf, FAMILY_KINDS, profileRows, profileText } from "../src/model/cylinderConfig";
 import { compileSim } from "../src/sim/network";
 import { Simulator } from "../src/sim/simulator";
 import { geometry } from "../src/ui/symbols";
@@ -21,6 +22,15 @@ const withValve = (cyl: ComponentData) => doc(
     cyl,
   ],
   [["P.1", "V1.1"], ["V1.2", `${cyl.id}.A`]],
+);
+/** alimentazione, 5/2 a pulsante e l'attuatore a doppio effetto dato */
+const withValve52 = (c: ComponentData) => doc(
+  [
+    { id: "P", type: "pressure_source", params: { pressure: "6 bar" } },
+    { id: "V1", type: "directional_valve", function: "5/2", actuation_14: "manual", actuation_12: "spring" },
+    c,
+  ],
+  [["P.1", "V1.1"], ["V1.4", `${c.id}.A`], ["V1.2", `${c.id}.B`]],
 );
 const single = (extra: Partial<ComponentData>): ComponentData => ({
   id: "C1", type: "single_acting_cylinder", params: { bore: "20 mm", rod: "8 mm", stroke: "50 mm" }, ...extra,
@@ -129,5 +139,62 @@ describe("configuratore dei cilindri", () => {
   it("scrive e rilegge il profilo, con le unità principali", () => {
     expect(profileText([["0", "0"], ["50", "200 N"], ["", ""]])).toBe("0 mm: 0 N; 50 mm: 200 N");
     expect(profileRows("0 mm: 0 N; 50 mm: 200 N")).toEqual([["0 mm", "0 N"], ["50 mm", "200 N"]]);
+  });
+
+  it("ogni variante si applica, si rilegge uguale e si simula", () => {
+    const from: ComponentData = { id: "C1", type: "double_acting_cylinder", code: "X-1",
+      params: { bore: "32 mm", rod: "12 mm", stroke: "100 mm" } };
+    for (const { id } of CYLINDER_FAMILIES) for (const [kind] of FAMILY_KINDS[id]) {
+      const out = applyCylinderConfig(from, { ...cylinderConfigOf(from), kind, look: "file" });
+      expect(cylinderConfigOf(out).kind, kind).toBe(kind);
+      expect(out.look).toBe("file");
+      expect(out.code).toBe("X-1");
+      expect(() => buildComponent(out), kind).not.toThrow();
+      const r = compileSim(doc([{ id: "P", type: "pressure_source", params: { pressure: "6 bar" } }, out],
+        Object.keys(geometry(out).ports).map((p): [string, string] => ["P.1", `C1.${p}`])));
+      expect(r.ok, kind).toBe(true);
+    }
+  });
+
+  it("scrive le opzioni nuove solo quando servono e tiene gli ammortizzi dei due lati", () => {
+    const c: ComponentData = { id: "C1", type: "double_acting_cylinder", params: { bore: "32 mm", rod: "12 mm", stroke: "100 mm" } };
+    const cfg = cylinderConfigOf(c);
+    const plain = applyCylinderConfig(c, cfg);
+    for (const k of ["look", "cushion_fixed", "stroke_adjust", "grip"] as const) expect(plain[k]).toBeUndefined();
+    const mixed = applyCylinderConfig(c, { ...cfg, cap: "fixed", rod: "adjustable", strokeAdjust: true });
+    expect(mixed).toMatchObject({ cushioning: "both", cushion_fixed: "cap", stroke_adjust: "yes" });
+    expect(cylinderConfigOf(mixed)).toMatchObject({ cap: "fixed", rod: "adjustable", strokeAdjust: true });
+    expect(describeComponent(mixed)).toMatch(/ammortizzo posteriore non regolabile/);
+    expect(describeComponent(mixed)).toMatch(/corsa regolabile/);
+    expect(describeComponent(plain)).toBe("Cilindro doppio effetto");
+  });
+
+  it("corsa regolabile: corsa di lavoro più corta, camera A più grande, quota oltre la corsa segnalata", () => {
+    const c: ComponentData = { id: "C1", type: "double_acting_cylinder", stroke_adjust: "yes",
+      params: { bore: "32 mm", rod: "12 mm", stroke: "100 mm", stroke_reduction: "30 mm" } };
+    expect(workingStroke(buildComponent(c))).toBeCloseTo(0.07);
+    const run = (x: ComponentData) => {
+      const s = sim(withValve52(x)); s.setCommand("V1", "14", true); s.advance(5); return s.cylinder("C1")!;
+    };
+    expect(run(c).x).toBeCloseTo(0.07, 4);
+    expect(run({ ...c, stroke_adjust: "no" }).x).toBeCloseTo(0.1, 4);
+    expect(() => buildComponent({ ...c, params: { ...c.params, stroke_reduction: "100 mm" } })).toThrow();
+  });
+
+  it("ammortizzo non regolabile: frena come la vite al 30 % e non si regola", () => {
+    const c = (extra: Partial<ComponentData>, params = {}): ComponentData => ({ id: "C1", type: "double_acting_cylinder",
+      cushioning: "both", ...extra, params: { bore: "32 mm", rod: "12 mm", stroke: "100 mm", mass: "2 kg", ...params } });
+    const run = (x: ComponentData) => { const s = sim(withValve52(x)); s.setCommand("V1", "14", true); s.advance(0.25); return s; };
+    const fixed = run(c({ cushion_fixed: "both" }, { cushion_opening_rod: "5 %" })), at30 = run(c({}));
+    expect(fixed.cylinder("C1")!.x).toBeCloseTo(at30.cylinder("C1")!.x, 9);
+    expect(fixed.tunable("C1", "cushion_opening_rod")).toBeFalsy();
+    expect(at30.tunable("C1", "cushion_opening_rod")).toBeTruthy();
+  });
+
+  it("pinza con presa dall'interno: stessa corsa, disegno del file", () => {
+    const g = (grip?: "internal"): ComponentData => ({ id: "C1", type: "gripper", ...(grip ? { grip } : {}), params: { bore: "20 mm", stroke: "10 mm" } });
+    const run = (x: ComponentData) => { const s = sim(withValve52(x)); s.setCommand("V1", "14", true); s.advance(2); return s.cylinder("C1")!.x; };
+    expect(run(g("internal"))).toBeCloseTo(run(g()), 9);
+    expect(geometry(g("internal")).svg).not.toBe(geometry(g()).svg);
   });
 });

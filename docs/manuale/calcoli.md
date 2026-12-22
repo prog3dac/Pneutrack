@@ -130,6 +130,9 @@ Il componente **Perdita** (`leak`) della 0.45.0 si legge come `throttle_silencer
   **V₀ = 5 cm³** di volume morto per camera.
 - Semplice effetto in spinta: la camera B è all'atmosfera. In trazione (`single_kind: pull`) la porta A
   è la camera stelo, la camera fondello sfiata e lo stelo parte fuori (x = s).
+- **Corsa regolabile** (`stroke_adjust`): la vite sul fondello ferma il rientro r = `stroke_reduction` prima.
+  La corsa di lavoro è s = `stroke` − r, x parte dalla vite e il volume che resta dietro il pistone si somma
+  al volume morto della camera A: V_A = V₀ + A₁ (r + x). L'ammortizzo del fondello si accorcia di r.
 - Pinza, soffietto, cilindro a membrana e muscolo pneumatico sono modellati come cilindri con la loro
   corsa e area (soffietto, membrana e muscolo come semplice effetto con la molla `spring_force`).
 
@@ -176,6 +179,8 @@ cilindro da un orifizio speciale:
   Le viti sono due: `cushion_opening_rod` per l'ammortizzo in uscita (testata, frena la camera B) e
   `cushion_opening_cap` per quello in rientro (fondello, frena la camera A). L'apertura minima è 1 %
   (anche a vite chiusa resta un piccolo trafilamento).
+- **Ammortizzo non regolabile** (`cushion_fixed`): stesso modello con l'apertura equivalente fissa al 30 %. I
+  cataloghi non danno questo dato: è una scelta del modello, uguale al valore predefinito delle viti.
 - **Scala con l'alesaggio.** I passaggi della testata e la vite crescono con l'area del pistone: così a pari
   apertura la velocità di avvicinamento nell'ammortizzo, v ≈ Q_vite / A, è simile per tutti gli alesaggi.
 - **Spillo conico.** Il passaggio libero non si chiude di colpo: nel primo tratto dell'ammortizzo,
@@ -309,7 +314,7 @@ che renderebbero instabile il calcolo.
 |---|---|
 | `single_acting_cylinder`, `double_acting_cylinder`, `double_rod_cylinder`, `rodless_cylinder` | §4 |
 | `locking_cylinder`, `end_lock_cylinder` | §4, con il bloccaggio (§4.2) |
-| `gripper`, `bellows_cylinder`, `diaphragm_cylinder`, `pneumatic_muscle` | §4.1 (cilindri con la loro corsa e area); la pinza non sente il peso |
+| `gripper`, `bellows_cylinder`, `diaphragm_cylinder`, `pneumatic_muscle` | §4.1 (cilindri con la loro corsa e area); la pinza non sente il peso. Con la presa dall'interno (`grip: internal`) il calcolo è lo stesso: A è la camera che afferra e x = s è la presa |
 | `air_motor` | orifizio 1 – 2 (solo 1 → 2 se `motor_kind` è `one_way`): ne simula il consumo, non la rotazione |
 | `rotary_actuator` | pignone e cremagliera con raggio primitivo r = 10 mm: la rotazione θ (`angle`) è la corsa r·θ di un pistone di area A = `displacement` / (r·θ), uguale nelle due camere (A e B; a semplice effetto B sfiata e la molla `spring_force` lo riporta). `mass`, `load` e `friction` sono riportati al raggio primitivo (massa equivalente J / r², carico M / r). Coppia teorica M = p · `displacement` / θ. In simulazione mostra l'angolo raggiunto |
 

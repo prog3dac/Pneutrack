@@ -1778,7 +1778,7 @@ function loadProfileField(comp: ComponentData): HTMLElement {
   });
   box.append(button("Aggiungi punto", () => {
     let end = comp.params?.stroke ?? "0 mm";
-    try { end = fmtMm(workingStroke(buildComponent(comp))); } catch { /* misure da correggere: si parte dalla corsa scritta */ }
+    try { end = fmtMm(workingStroke(buildComponent(comp)) * 1000); } catch { /* misure da correggere: si parte dalla corsa scritta */ }
     save([...rows, rows.length ? [end, rows[rows.length - 1]![1]] : ["0 mm", "0 N"]]);
   }, "Con almeno un punto il profilo sostituisce il carico costante", "add-profile"));
   return box;

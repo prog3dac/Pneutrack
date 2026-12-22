@@ -225,12 +225,14 @@ describe("regole quotate della ISO 1219-1 (M = 10)", () => {
     }
     expect(geometry({ id: "X", type: "frl_unit" }).svg).toContain("dashdot"); // 5.10: più componenti in un gruppo
   });
-  it("X10080, X10100: l'alimentazione della molla pneumatica è una linea continua", () => {
-    for (const a of ["air_return", "air_return_ext"]) {
+  it("X10080, X10100: molla pneumatica con alimentazione interna continua, esterna tratteggiata (file VALVOLE)", () => {
+    const side12 = (a: string) => {
       const svg = valve("5/2", "solenoid", a).svg;
-      const side12 = svg.slice(svg.indexOf('data-side="12"'));
-      expect(side12.slice(0, side12.indexOf("</g>"))).not.toContain("dash");
-    }
+      const s12 = svg.slice(svg.indexOf('data-side="12"'));
+      return s12.slice(0, s12.indexOf("</g>"));
+    };
+    expect(side12("air_return")).not.toContain("dash");
+    expect(side12("air_return_ext")).toContain("dash");
   });
 });
 

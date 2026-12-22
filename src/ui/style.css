@@ -695,8 +695,8 @@ button.icon { border: 0; font-size: 16px; padding: 4px 8px; }
 .cc-prow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; margin: 4px 0; }
 .cc-body { grid-template-areas: "l m r" "b b b"; }
 .cc-mid { align-content: start; }
-.cc-families { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; }
-.cc-families button { display: grid; justify-items: center; gap: 2px; padding: 4px; font-size: 12.5px; background: var(--sheet); }
+.cc-families { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 6px; }
+.cc-families button { display: grid; justify-items: center; gap: 2px; padding: 4px 2px; font-size: 12px; background: var(--sheet); }
 .cc-families button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .cc-families svg { width: 100%; height: 46px; }
 .load-profile { margin: 8px 0; }

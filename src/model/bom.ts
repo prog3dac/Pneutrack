@@ -45,6 +45,8 @@ const BOM_CHOICES: Record<string, string> = {
   "frl_relief.no": "", "frl_relief.yes": "riduttore con scarico",
   "lub_drain.no": "", "lub_drain.yes": "con scarico",
   "blowoff.no": "", "blowoff.yes": "con soffio di distacco",
+  "cushioning.none": "", "cushioning.both": "ammortizzi regolabili", "cushioning.cap": "ammortizzo posteriore regolabile",
+  "cushioning.rod": "ammortizzo anteriore regolabile",
   "cushion_fixed.none": "", "cushion_fixed.both": "ammortizzi non regolabili", "cushion_fixed.cap": "ammortizzo posteriore non regolabile",
   "cushion_fixed.rod": "ammortizzo anteriore non regolabile", "stroke_adjust.no": "", "stroke_adjust.yes": "corsa regolabile",
   "grip.external": "", "grip.internal": "presa dall'interno", "look.classic": "", "look.file": "",
@@ -82,7 +84,7 @@ export function describeComponent(c: ComponentData): string {
       const fixed = BOM_CHOICES[`${opt.name}.${v}`];
       if (fixed !== undefined) { if (fixed) parts.push(fixed); continue; }
       const choice = opt.choices.find(([k]) => k === v);
-      if (choice && !(opt.name === "cushioning" && v === "none")) parts.push(lowerFirst(short(choice[1])));
+      if (choice) parts.push(lowerFirst(short(choice[1])));
     }
   }
   return parts.length ? `${name} ${parts.join(", ")}` : name;
