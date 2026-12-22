@@ -9,7 +9,8 @@ import { camLabel } from "../model/cams";
 import { boxIndex, valveBoxes, waysOf, type BoxItem, type Ways } from "../model/valveBody";
 import { Quantity } from "../model/units";
 import type { Position } from "../sim/network";
-import { arcPts, arrowParts, bbox, dirVec, motionOffset, textLinesSvg, type Dash, type Item as SymbolItem } from "../symbol-editor/model";
+import { actuatorArt, usesFileArt } from "./cylinderArt";
+import { arcPts, arrowParts, bbox, bboxAll, dirVec, motionOffset, textLinesSvg, type Dash, type Item as SymbolItem } from "../symbol-editor/model";
 
 export type Dir = [number, number];
 export interface PortGeom { x: number; y: number; dir: Dir }
@@ -1426,7 +1427,24 @@ function customLook(comp: ComponentData, state?: SymbolState): Geometry {
   return { ...g, svg: g.svg + hits };
 }
 
+/** Attuatore disegnato con i simboli del file CILINDRI. */
+function fileActuatorGeometry(comp: ComponentData, state?: SymbolState): Geometry | null {
+  const art = actuatorArt(comp, state?.stroke, comp.type === "double_rod_cylinder" ? rod2Height(comp) / 6 : 1);
+  if (!art) return null;
+  const [x0, y0, x1, y1] = art.extent, now = bboxAll(art.items);
+  return {
+    w: n10(2 * Math.max(-x0, x1)), h: n10(2 * Math.max(-y0, y1)),
+    ports: Object.fromEntries(art.ports.map((p) => [p.name, { x: n10(p.x), y: n10(p.y), dir: p.dir }])),
+    svg: art.items.map(customShape).join(""),
+    box: [n10(now[0]), n10(now[1]), n10(now[2]), n10(now[3])],
+  };
+}
+
 function catalogGeometry(comp: ComponentData, state?: SymbolState): Geometry {
+  if (usesFileArt(comp)) {
+    const g = fileActuatorGeometry(comp, state);
+    if (g) return g;
+  }
   switch (comp.type) {
     case "directional_valve": return valveGeometry(comp, state);
     case "pressure_source": return sourceGeometry();

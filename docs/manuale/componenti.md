@@ -762,6 +762,7 @@ Cilindro a semplice effetto. In spinta l'aria in A fa uscire lo stelo e la molla
 | `single_kind` | Verso di lavoro | `push` In spinta: l'aria fa uscire lo stelo; `pull` In trazione: l'aria fa rientrare lo stelo | `push` |
 | `spring_return` | Ritorno a molla | `yes` Sì; `no` No (ritorna per il carico o la gravità) | `yes` |
 | `magnet` | Pistone magnetico | `no` No; `yes` Sì (per sensori magnetici) | `no` |
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file CILINDRI | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -790,7 +791,10 @@ Cilindro a doppio effetto. A: camera fondello (uscita), B: camera stelo (rientro
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `cushioning` | Ammortizzo | `none` Nessuno; `both` Regolabile ai due fine corsa; `cap` Regolabile solo in rientro (fondello); `rod` Regolabile solo in uscita (testata) | `none` |
+| `cushion_fixed` | Ammortizzo non regolabile | `none` No; `both` Ai due fine corsa; `cap` Solo in rientro (fondello); `rod` Solo in uscita (testata) | `none` |
+| `stroke_adjust` | Corsa regolabile | `no` No; `yes` Sì, dal fondello | `no` |
 | `magnet` | Pistone magnetico | `no` No; `yes` Sì (per sensori magnetici) | `no` |
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file CILINDRI | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -804,6 +808,7 @@ Cilindro a doppio effetto. A: camera fondello (uscita), B: camera stelo (rientro
 | `friction` | Attrito | forza (N, kN, daN) | simulazione, facoltativo |  | 5 N |
 | `static_friction` | Attrito statico (di primo distacco) | forza (N, kN, daN) | simulazione, facoltativo |  | uguale all'attrito |
 | `mounting_angle` | Angolo di montaggio (ammette valori negativi) | angolo (rad, deg) | simulazione, facoltativo |  | 0 deg |
+| `stroke_reduction` | Riduzione della corsa dal fondello | lunghezza (m, cm, mm, in) | catalogo, facoltativo |  | 0 mm |
 | `cushion_length` | Lunghezza ammortizzo | lunghezza (m, cm, mm, in) | catalogo, facoltativo |  | ≈ 0,6 × alesaggio |
 | `cushion_opening_rod` | Apertura vite ammortizzo in uscita (testata) | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 30 % |
 | `cushion_opening_cap` | Apertura vite ammortizzo in rientro (fondello) | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 30 % |
@@ -821,7 +826,9 @@ Cilindro a doppio effetto con stelo passante: stessa area e stessa forza nei due
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `cushioning` | Ammortizzo | `none` Nessuno; `both` Regolabile ai due fine corsa; `cap` Regolabile solo in rientro (fondello); `rod` Regolabile solo in uscita (testata) | `none` |
+| `cushion_fixed` | Ammortizzo non regolabile | `none` No; `both` Ai due fine corsa; `cap` Solo in rientro (fondello); `rod` Solo in uscita (testata) | `none` |
 | `magnet` | Pistone magnetico | `no` No; `yes` Sì (per sensori magnetici) | `no` |
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file CILINDRI | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -851,7 +858,9 @@ Cilindro a doppio effetto senza stelo: il pistone trascina un carrello che corre
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `cushioning` | Ammortizzo | `none` Nessuno; `both` Regolabile ai due fine corsa; `cap` Regolabile solo in rientro (fondello); `rod` Regolabile solo in uscita (testata) | `none` |
+| `cushion_fixed` | Ammortizzo non regolabile | `none` No; `both` Ai due fine corsa; `cap` Solo in rientro (fondello); `rod` Solo in uscita (testata) | `none` |
 | `magnet` | Pistone magnetico | `no` No; `yes` Sì (per sensori magnetici) | `no` |
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file CILINDRI | `classic` |
 | `rodless_kind` | Accoppiamento del carrello | `slide` Meccanico (carrello attraverso la fessura); `magnetic` Magnetico (canna chiusa) | `slide` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
@@ -875,14 +884,16 @@ Cilindro a doppio effetto senza stelo: il pistone trascina un carrello che corre
 
 ### Pinza pneumatica · `gripper`
 
-Pinza a griffe parallele. A chiude le griffe, B le apre; nella pinza a semplice effetto c'è solo A e una molla la riapre. La corsa è quella di una griffa; nei finecorsa e nei sensori «+» vuol dire chiusa.
+Pinza a griffe parallele. A afferra il pezzo, B lo rilascia; nella pinza a semplice effetto c'è solo A e una molla la riporta indietro. Con la presa dall'esterno afferrare vuol dire chiudere le griffe, con quella dall'interno aprirle. La corsa è quella di una griffa; nei finecorsa e nei sensori «+» vuol dire in presa.
 
 **Porte**: `A` utilizzo, `B` utilizzo.
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
-| `gripper_kind` | Tipo | `double` Doppio effetto; `single` Semplice effetto (si apre a molla) | `double` |
+| `gripper_kind` | Tipo | `double` Doppio effetto; `single` Semplice effetto (ritorno a molla) | `double` |
+| `grip` | Presa | `external` Dall'esterno: afferra chiudendo le griffe; `internal` Dall'interno: afferra aprendo le griffe | `external` |
 | `magnet` | Pistone magnetico | `no` No; `yes` Sì (per sensori magnetici) | `no` |
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file CILINDRI | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -1020,6 +1031,7 @@ Attuatore rotante ad angolo limitato (pignone e cremagliera), a doppio effetto o
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `rotary_kind` | Tipo | `double` Doppio effetto; `single` Semplice effetto (richiamo a molla) | `double` |
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file CILINDRI | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -1045,6 +1057,7 @@ Motore pneumatico: gira consumando aria tra le porte 1 e 2. Reversibile gira nei
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `motor_kind` | Senso di rotazione | `reversible` Due sensi (reversibile); `one_way` Un senso | `reversible` |
+| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file CILINDRI | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|

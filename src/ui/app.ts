@@ -22,7 +22,7 @@ import { touching, touchingPairs, type PlacedPort } from "../model/direct";
 import {
   CYLINDER_SERIES, seriesOf, STANDARD_BORES, STANDARD_RODS, STANDARD_STROKES, toMm,
 } from "../model/cylinders";
-import {
+import { workingStroke,
   ACTUATION_SHORT, buildComponent, cylinderInfo, isCylinder, isElectric, isLatching, isManual, isManualDetent, isMechanical, isMomentary, isElectricType, isOnePosition, typeList,
   type Actuation, type ComponentData, type ParamSpec, type TypeDef,
   paramApplies, upgradeComponent,
@@ -40,7 +40,7 @@ import { BAR, P_ATM } from "../solver/constants";
 import { APP_VERSION, parseChangelog } from "./changelog";
 import { MANUAL_PARTS, renderManual } from "./manual";
 import { bomToPdf, sheetSvg, svgsToPdf } from "./pdf";
-import { BOM_HEADERS, billOfMaterials, bomCells, bomCsv } from "../model/bom";
+import { BOM_HEADERS, billOfMaterials, bomCells, bomCsv, describeComponent } from "../model/bom";
 import { dxfBytes, sheetsToDxf } from "./dxf";
 import {
   centeredOrigin, drawingArea, FRAME, formatScale, parseSheetScale, scaleRatio, SCALE_PRESETS, SHEET_FORMATS, sheetRect,
@@ -60,7 +60,7 @@ import { openValveDialog } from "./valveDialog";
 import { openCylinderDialog } from "./cylinderDialog";
 import { camCylinder, renameCam } from "../model/cams";
 import { applyLinkChanges, linkedCylinder, linkSummary, linkTargets } from "../model/cylinderLinks";
-import { CONFIGURABLE_CYLINDERS } from "../model/cylinderConfig";
+import { CONFIGURABLE_CYLINDERS, profileRows, profileText } from "../model/cylinderConfig";
 import { sanitizeValve, valveTemplate } from "../model/valveConfig";
 import { labelSpot } from "./labels";
 import { contextMenuItems, placeMenu, type LineEnd, type MenuAct, type MenuEntry, type MenuTarget } from "./contextMenu";
@@ -1637,7 +1637,7 @@ function camLinkField(comp: ComponentData, key: string, label: string, hint: str
   const missing = !!cylId && (!cyl || !isCylinder(cyl.type));
   if (target && cylId && !missing) {
     let stroke: number | undefined;
-    try { stroke = cyl!.params?.stroke ? Quantity.parse(cyl!.params.stroke).si : undefined; } catch { stroke = undefined; }
+    try { stroke = cyl!.params?.stroke ? workingStroke(buildComponent(cyl!)) : undefined; } catch { stroke = undefined; }
     summary.textContent = linkSummary(target, stroke) + elsewhere(cylId);
     box.append(summary, button(`Modifica nel cilindro ${cylId}…`, () => configureCylinder(cylId, { tab: "links" }),
       "Apre la scheda Sensori e finecorsa del cilindro", "", "link"));
@@ -1726,24 +1726,61 @@ function configureValve(id: string) {
   });
 }
 
-/** Pulsante del configuratore dei cilindri, con il profilo di forza se c'è. */
+/** Riassunto e pulsante del configuratore di cilindri e attuatori. */
 function cylinderConfigButton(comp: ComponentData) {
   const box = document.createElement("div");
   box.className = "valve-config";
-  if (comp.load_profile) {
+  const cyl = comp.type.endsWith("_cylinder");
+  const help = (text: string) => {
     const p = document.createElement("p");
     p.className = "help";
-    p.textContent = `profilo di forza: ${comp.load_profile}`;
+    p.textContent = text;
     box.append(p);
+  };
+  help(describeComponent(comp));
+  if (cyl || comp.type === "gripper") {
+    const n = linkTargets(allComponents()).filter((t) => linkedCylinder(t) === comp.id).length;
+    help(n ? `aziona ${n} ${n === 1 ? "elemento" : "elementi"} (sensori e finecorsa)` : "non aziona sensori o finecorsa");
   }
-  const n = linkTargets(allComponents()).filter((t) => linkedCylinder(t) === comp.id).length;
-  const p = document.createElement("p");
-  p.className = "help";
-  p.textContent = n ? `aziona ${n} ${n === 1 ? "elemento" : "elementi"} (sensori e finecorsa)` : "non aziona sensori o finecorsa";
-  box.append(p);
-  box.append(button("Configura cilindro…", () => configureCylinder(comp.id),
-    "Tipo (semplice effetto in spinta o trazione, doppio effetto, stelo passante, senza stelo), molla, ammortizzo, misure e profilo di forza",
-    "", "wide"));
+  box.append(button(cyl ? "Configura cilindro…" : "Configura attuatore…", () => configureCylinder(comp.id),
+    "Famiglia, funzionamento, molla, ammortizzi, stelo passante, corsa regolabile, pistone magnetico e simbolo", "", "wide"));
+  return box;
+}
+
+/** Profilo di forza lungo la corsa, al posto del carico costante: una riga per punto. */
+function loadProfileField(comp: ComponentData): HTMLElement {
+  const box = document.createElement("div");
+  box.className = "load-profile";
+  const cap = document.createElement("div");
+  cap.className = "vc-caption";
+  cap.textContent = "Profilo di forza (posizione dallo stelo rientrato, forza contro l'uscita)";
+  box.append(cap);
+  const rows = profileRows(comp.load_profile);
+  const save = (next: [string, string][]) => mutate(() => {
+    const c = byId(comp.id)!, text = profileText(next);
+    if (text) c.load_profile = text; else delete c.load_profile;
+  });
+  rows.forEach((r, i) => {
+    const line = document.createElement("div");
+    line.className = "cc-prow";
+    const cell = (k: 0 | 1, label: string) => {
+      const inp = document.createElement("input");
+      inp.name = `profile-${k ? "f" : "x"}-${i}`;
+      inp.value = r[k];
+      inp.setAttribute("aria-label", `${label} ${i + 1}`);
+      inp.addEventListener("change", () => save(rows.map((q, j) => (j !== i ? q : k ? [q[0], inp.value] : [inp.value, q[1]]))));
+      return inp;
+    };
+    const rm = button("×", () => save(rows.filter((_, j) => j !== i)), "", "", "icon");
+    rm.setAttribute("aria-label", `Togli il punto ${i + 1}`);
+    line.append(cell(0, "Posizione"), cell(1, "Forza"), rm);
+    box.append(line);
+  });
+  box.append(button("Aggiungi punto", () => {
+    let end = comp.params?.stroke ?? "0 mm";
+    try { end = fmtMm(workingStroke(buildComponent(comp))); } catch { /* misure da correggere: si parte dalla corsa scritta */ }
+    save([...rows, rows.length ? [end, rows[rows.length - 1]![1]] : ["0 mm", "0 N"]]);
+  }, "Con almeno un punto il profilo sostituisce il carico costante", "add-profile"));
   return box;
 }
 
@@ -2526,7 +2563,9 @@ function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: Com
       }
     }
   }
-  for (const opt of valve ? [] : meta?.options ?? []) {
+  // valvole e attuatori del configuratore: le opzioni si scelgono lì
+  const configured = valve || CONFIGURABLE_CYLINDERS.has(comp.type);
+  for (const opt of configured ? [] : meta?.options ?? []) {
     const sel = document.createElement("select");
     sel.name = opt.name;
     const choices = [...opt.choices];
@@ -2571,6 +2610,13 @@ function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: Com
   for (const p of catalogParams) if (paramApplies(comp, p.name) && !(valve && p.name === "flow")) more.append(paramInput(comp, p));
   if (simParams.length) heading(more, "Parametri di simulazione");
   for (const p of simParams) if (paramApplies(comp, p.name) && !(valve && p.name === "flow")) more.append(paramInput(comp, p));
+  if (meta?.params.some((p) => p.name === "load") && meta.params.some((p) => p.name === "stroke")) {
+    if (comp.load_profile) {
+      const load = more.querySelector<HTMLInputElement>('input[name="param-load"]');
+      if (load) { load.disabled = true; load.title = "Con il profilo di forza il carico costante non conta"; }
+    }
+    more.append(loadProfileField(comp));
+  }
 
   const portsIn = Object.keys(geometry(comp).ports);
   if (portsIn.length) {
@@ -3122,7 +3168,7 @@ function addComponent(type: string, at: { x: number; y: number }, presetIndex = 
   if (!meta || sim) return;
   const preset = meta.presets?.[presetIndex];
   const comp: ComponentData = { id: nextId(type), type, params: { ...meta.defaults, ...preset?.params } };
-  for (const o of meta.options ?? []) comp[o.name] = preset?.options?.[o.name] ?? o.default;
+  for (const o of meta.options ?? []) comp[o.name] = preset?.options?.[o.name] ?? o.initial ?? o.default;
   let joined: [string, string][] = [];
   mutate(() => {
     doc.components.push(comp);

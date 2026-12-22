@@ -7,7 +7,7 @@
  * relè (fanno parte del relè) e bobine delle elettrovalvole (fanno parte della valvola).
  */
 import type { CircuitDoc } from "./circuit";
-import { ACTUATION_SHORT, TYPES, typeList, type Actuation, type ComponentData } from "./components";
+import { ACTUATION_SHORT, cushionEnd, TYPES, typeList, type Actuation, type ComponentData } from "./components";
 
 export const NOT_PARTS = new Set([
   "junction", "wire_junction", "exhaust", "pressure_source", "electric_supply", "relay_contact", "valve_solenoid",
@@ -45,10 +45,14 @@ const BOM_CHOICES: Record<string, string> = {
   "frl_relief.no": "", "frl_relief.yes": "riduttore con scarico",
   "lub_drain.no": "", "lub_drain.yes": "con scarico",
   "blowoff.no": "", "blowoff.yes": "con soffio di distacco",
+  "cushion_fixed.none": "", "cushion_fixed.both": "ammortizzi non regolabili", "cushion_fixed.cap": "ammortizzo posteriore non regolabile",
+  "cushion_fixed.rod": "ammortizzo anteriore non regolabile", "stroke_adjust.no": "", "stroke_adjust.yes": "corsa regolabile",
+  "grip.external": "", "grip.internal": "presa dall'interno", "look.classic": "", "look.file": "",
   "gauge_fitted.no": "", "gauge_fitted.yes": "con manometro",
 };
 
-function describe(c: ComponentData): string {
+/** Descrizione del componente con le opzioni che contano: distinta e riassunto nelle proprietà. */
+export function describeComponent(c: ComponentData): string {
   const def = TYPES.get(c.type)!;
   const name = PART_NAMES[c.type] ?? def.label;
   const parts: string[] = [];
@@ -69,7 +73,12 @@ function describe(c: ComponentData): string {
     return c.symbol?.name?.trim() || name;
   } else {
     for (const opt of def.options ?? []) {
-      const v = (c as unknown as Record<string, string | undefined>)[opt.name] ?? opt.default;
+      let v = (c as unknown as Record<string, string | undefined>)[opt.name] ?? opt.default;
+      // «regolabile» solo per i fine corsa che hanno la vite
+      if (opt.name === "cushioning") {
+        const cap = cushionEnd(c, "cap") === "adjustable", rod = cushionEnd(c, "rod") === "adjustable";
+        v = cap && rod ? "both" : cap ? "cap" : rod ? "rod" : "none";
+      }
       const fixed = BOM_CHOICES[`${opt.name}.${v}`];
       if (fixed !== undefined) { if (fixed) parts.push(fixed); continue; }
       const choice = opt.choices.find(([k]) => k === v);
@@ -91,7 +100,7 @@ export function billOfMaterials(doc: Pick<CircuitDoc, "components">): BomRow[] {
   const groups = new Map<string, Omit<BomRow, "pos" | "qty"> & { type: string }>();
   for (const c of doc.components) {
     if (!TYPES.has(c.type) || NOT_PARTS.has(c.type)) continue;
-    const row = { description: describe(c), data: catalogData(c), code: (c.code ?? "").trim() };
+    const row = { description: describeComponent(c), data: catalogData(c), code: (c.code ?? "").trim() };
     const key = [c.type, row.description, row.data, row.code].join("\u0000");
     const g = groups.get(key);
     if (g) g.ids.push(c.id); else groups.set(key, { ...row, ids: [c.id], type: c.type });

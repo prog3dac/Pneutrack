@@ -13,7 +13,7 @@
  */
 import { nets } from "../model/circuit";
 import { camPosition, camPressed } from "../model/cams";
-import { isCylinder, simParam, type Cam, type Component, type ContactKind } from "../model/components";
+import { isCylinder, simParam, workingStroke, type Cam, type Component, type ContactKind } from "../model/components";
 import { electricPorts, type Built } from "../model/validation";
 
 /** Cosa aziona un contatto. */
@@ -113,7 +113,7 @@ export function compileElectric(built: Built, portNode: Record<string, number>):
     Object.fromEntries(c.ports.filter((p) => p.kind === "electric").map((p) => [p.name, terminalNode[`${c.id}.${p.name}`]!]));
   const strokeOf = (id: string) => {
     const cyl = built.components.get(id);
-    return cyl && isCylinder(cyl.type) ? cyl.params.stroke!.si : undefined;
+    return cyl && isCylinder(cyl.type) ? workingStroke(cyl) : undefined;
   };
 
   const net: ElectricNetwork = {

@@ -692,14 +692,15 @@ button.icon { border: 0; font-size: 16px; padding: 4px 8px; }
 }
 
 /* configuratore dei cilindri */
-.cc-radio { display: flex; align-items: center; gap: 6px; min-height: 30px; font-size: 13px; }
-.cc-sub { padding-left: 22px; color: var(--muted); }
 .cc-prow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; margin: 4px 0; }
-.cc-chart svg { width: 100%; height: auto; display: block; margin-top: 8px; }
-.cc-chart text { font-size: 11px; fill: var(--muted); }
-.cc-axis { stroke: var(--border); stroke-width: 1; }
-.cc-line { fill: none; stroke: var(--accent); stroke-width: 2; }
-.cc-dot { fill: var(--accent); }
+.cc-body { grid-template-areas: "l m r" "b b b"; }
+.cc-mid { align-content: start; }
+.cc-families { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; }
+.cc-families button { display: grid; justify-items: center; gap: 2px; padding: 4px; font-size: 12.5px; background: var(--sheet); }
+.cc-families button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.cc-families svg { width: 100%; height: 46px; }
+.load-profile { margin: 8px 0; }
+@media (max-width: 860px) { .cc-body { grid-template-areas: "m" "l" "r" "b"; } }
 /* configuratore dei cilindri: schede e Sensori e finecorsa */
 .cc-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-top: 10px; }
 .cc-tab { border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; background: none; padding: 6px 12px;

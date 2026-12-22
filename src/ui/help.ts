@@ -88,6 +88,9 @@ const PARAMS: Record<string, string> = {
   cushion_length:
     "Lunghezza dell'ammortizzo: tratto finale di corsa in cui l'aria in uscita passa solo dalla vite " +
     "di regolazione e frena il pistone. Se vuoto vale circa 0,6 volte l'alesaggio.",
+  stroke_reduction:
+    "Di quanto la vite sul fondello accorcia la corsa. Il pistone si ferma prima in rientro: la corsa di lavoro è " +
+    "la corsa nominale meno questo valore, e le quote di sensori e finecorsa partono dallo stelo rientrato.",
   cushion_opening_rod:
     "Apertura della vite dell'ammortizzo in uscita (sulla testata: frena l'aria della camera stelo B " +
     "negli ultimi millimetri della corsa di uscita), da 0 % (chiusa: frenata massima, rischio di rimbalzo) " +
@@ -288,6 +291,17 @@ const OPTIONS: Record<string, string> = {
   magnet:
     "Pistone con l'anello magnetico, necessario per i sensori magnetici (reed) montati sulla canna. Cambia solo " +
     "il simbolo e il codice da ordinare, non la simulazione.",
+  look:
+    "Il disegno dell'attuatore: quello del file CILINDRI o quello delle versioni precedenti, che gli schemi già " +
+    "salvati tengono finché non si riapre il configuratore. Cambia solo il simbolo, non la simulazione.",
+  cushion_fixed:
+    "Fine corsa con l'ammortizzo senza vite di regolazione. In simulazione frena come una vite aperta al 30 % e " +
+    "non si può regolare.",
+  stroke_adjust:
+    "Una vite sul fondello limita il rientro dello stelo e accorcia la corsa. La riduzione si scrive tra le misure.",
+  grip:
+    "Dall'esterno la pinza afferra chiudendo le griffe, dall'interno aprendole (per esempio in un foro). In tutti e " +
+    "due i casi afferra con l'aria in A.",
   single_kind:
     "In spinta l'aria entra dal fondello (A) e fa uscire lo stelo, la molla lo riporta dentro. In trazione A è " +
     "sulla camera stelo: l'aria fa rientrare lo stelo e la molla lo spinge fuori, quindi a riposo è fuori.",
@@ -298,8 +312,8 @@ const OPTIONS: Record<string, string> = {
     "Meccanico: il pistone trascina il carrello attraverso la fessura della canna. Magnetico: la canna è chiusa " +
     "e il carrello segue il pistone per attrazione magnetica; nel simbolo i magneti affacciati.",
   gripper_kind:
-    "Doppio effetto: l'aria chiude da A e apre da B. Semplice effetto: l'aria chiude da A e una molla riapre " +
-    "le griffe quando A scarica.",
+    "Doppio effetto: l'aria afferra da A e rilascia da B. Semplice effetto: l'aria afferra da A e una molla " +
+    "rilascia il pezzo quando A scarica.",
   coupling:
     "Valvole di non ritorno nell'innesto. Senza: staccato, i due lati restano aperti in atmosfera. Con una " +
     "(nella presa, lato 1): staccato, la linea di alimentazione resta chiusa. Con due: restano chiusi entrambi.",
