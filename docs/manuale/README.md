@@ -462,13 +462,13 @@ mantenimento sono ripetuti spostati, non specchiati; il segnale dominante è un 
 vince e basso 1,5M sull'altro. Stadio pilota sui comandi non elettrici, molla in più e protezione sono solo
 grafica (vedi [calcoli.md](calcoli.md)).
 
-Lo stesso disegno è il **simbolo della valvola nello schema** e nella palette. Le bocche restano quelle di
-sempre: con 2 e 4 vie il contenuto delle caselle è quello del file; con 3 e 5 vie il file mette le bocche in
-altri punti (2 sopra 1; 4 sopra 5 e 2 sopra 3), quindi lo schema disegna il contenuto sulle sue bocche, nello
-stesso stile. I comandi che il file non ha (proporzionale, piezo, pilotaggio differenziale, tastatore
-regolabile) restano col disegno di Pneutrack. La porta dell'alimentazione esterna sta sotto la linea
-tratteggiata del disegno, 1M sotto la casella; la porta del pilotaggio con il solo stadio pilota sta sul
-riquadro, 3M dalla valvola.
+Lo stesso disegno è il **simbolo della valvola nello schema** e nella palette, con le **bocche dove le mette il
+file**: con 2 e 4 vie come prima; con 3 vie la 2 sopra la 1; con 5 vie la 4 sopra la 5 e la 2 sopra la 3
+(come in FluidSIM). Negli schemi salvati prima della 0.68 le linee restano collegate e si ridisegnano verso
+la nuova posizione (al più un gradino di 1M, che *Raddrizza le linee* toglie). I comandi che il file non ha
+(proporzionale, piezo, pilotaggio differenziale, tastatore regolabile) restano col disegno di Pneutrack. La
+porta dell'alimentazione esterna sta sotto la linea tratteggiata del disegno, 1M sotto la casella; la porta del
+pilotaggio con il solo stadio pilota sta sul riquadro, 3M dalla valvola.
 
 Le porte di pilotaggio 12 e 14 (anche con alimentazione esterna) stanno dove si trova il comando con la
 valvola a riposo, così nel disegno la linea arriva dritta sul comando, fuori dal corpo. In simulazione il
