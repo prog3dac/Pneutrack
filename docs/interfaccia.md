@@ -82,8 +82,12 @@ dei problemi.
   imposta alesaggio e stelo; i campi di alesaggio, stelo e corsa suggeriscono i valori
   normalizzati ma accettano qualunque valore. Vengono mostrate aree e forze teoriche. I comandi
   delle valvole seguono ISO 1219: solenoide diretto o con valvola pilota (alimentazione interna o
-  esterna), pilotaggio, pulsante, leva, leva con arresto, pedale, rullo, tastatore, rullo
-  unidirezionale e molla. Per una valvola con comando meccanico
+  esterna), pilotaggio, pulsante, comando a trazione, a spinta e trazione, a rotazione, impugnatura
+  amovibile, chiave, leva, leva con arresto (una tacca per posizione), pedale, rullo, tastatore, rullo
+  unidirezionale e molla, disegnati come i simboli di base del file «valvole» (ISO 1219-1, 8.5). Il
+  configuratore (*Configura valvola…*) propone per ogni casella le caselle di base dello stesso file: per
+  ogni numero di vie passaggi con la freccia, porte chiuse e porte collegate con il punto di giunzione
+  (2 vie 2 caselle, 3 vie 5, 4 vie 15, 5 vie 7). Per una valvola con comando meccanico
   si può scegliere il **finecorsa** (cilindro e posizione, per esempio C1+) che la aziona.
 - **Ammortizzo**: nei cilindri a doppio effetto si sceglie l'ammortizzo regolabile (ai due fine
   corsa o su uno solo), la sua lunghezza e l'apertura delle viti: una per l'ammortizzo in uscita

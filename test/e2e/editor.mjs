@@ -139,7 +139,12 @@ await page.click('[data-component="V1"] .halo', { force: true });
 assert.ok(await page.locator("#side").isHidden(), "colonna nascosta con un componente selezionato");
 await openProps("V1");
 assert.match(await page.textContent(`${D} h2`), /V1/);
-await page.selectOption(`${D} select[name="function"]`, "3/2");
+// la valvola si cambia solo dal configuratore: nei dati restano quelli che il configuratore non ha
+assert.equal(await page.locator(`${D} select[name="function"]`).count(), 0, "funzione solo nel configuratore");
+assert.equal(await page.locator(`${D} input[name="label"]`).count(), 0, "descrizione solo nel configuratore");
+await page.click(`${D} button:has-text("Configura valvola")`);
+await page.selectOption('.vd-dialog select[name="vc-ways"]', "3");
+await page.click(".vd-dialog .vc-footer .primary");
 await settled();
 assert.equal((await state()).doc.components[1].function, "3/2", "la modifica si vede subito");
 await okProps();

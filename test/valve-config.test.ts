@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CircuitDoc } from "../src/model/circuit";
 import { buildComponent, ParameterError, restPosition, type ComponentData } from "../src/model/components";
 import {
-  boxPaths, CELLS, formatBoxes, parseBox, parseBoxes, STANDARD_BOXES, valveBoxes, WAYS, type Ways,
+  boxPaths, CELLS, formatBoxes, parseBox, parseBoxes, sameBox, STANDARD_BOXES, valveBoxes, WAYS, type Ways,
 } from "../src/model/valveBody";
 import {
   applyValveConfig, defaultBoxes, sanitizeValve, standardFunctionFor, valveConfigOf, valveTemplate,
@@ -38,16 +38,49 @@ describe("corpo delle valvole: caselle uniche per simbolo e simulazione", () => 
       "5/3E": { "14": [["1", "4"], ["2", "3"]], "12": [["1", "2"], ["4", "5"]], "0": [["4", "5"], ["2", "3"]] },
       "5/3P": { "14": [["1", "4"], ["2", "3"]], "12": [["1", "2"], ["4", "5"]], "0": [["1", "4"], ["1", "2"]] },
     };
-    for (const [fn, paths] of Object.entries(before)) expect(boxPaths(STANDARD_BOXES[fn]!), fn).toEqual(paths);
+    // stessi passaggi, senza contare l'ordine e il verso (i centri ora sono disegnati con le giunzioni)
+    const key = (p: Partial<Record<string, [string, string][]>>) =>
+      Object.fromEntries(Object.entries(p).map(([k, v]) => [k, v!.map((q) => [...q].sort().join("-")).sort()]));
+    for (const [fn, paths] of Object.entries(before)) expect(key(boxPaths(STANDARD_BOXES[fn]!)), fn).toEqual(key(paths));
   });
 
   it("legge e riscrive le caselle personalizzate", () => {
     const text = "1>4 1>2 x3 | x1 x2 x3 x4 | 1>2 4>3";
     expect(formatBoxes(parseBoxes(text, 4))).toBe(text);
     expect(() => parseBoxes("1>5 | x1", 4)).toThrow(/porta 5 non esiste/);
-    expect(() => parseBoxes("1>2", 3)).toThrow(/2 o 3 caselle/);
+    expect(parseBoxes("1>2", 3)).toHaveLength(1); // una posizione
+    expect(() => parseBoxes("1>2 | x1 | x2 | x3", 3)).toThrow(/da 1 a 3 caselle/);
     expect(() => parseBoxes("1>1 | x1", 3)).toThrow(/a sé stessa/);
-    expect(() => parseBox("1-2")).toThrow(/non valido/);
+    expect(() => parseBox("1-")).toThrow(/non valido/);
+    expect(() => parseBox("1~2")).toThrow(/non valido/);
+    // porte collegate senza verso (linee e giunzioni)
+    expect(parseBox("2-3-4 x1")).toEqual([["c", "2", "3", "4"], ["x", "1"]]);
+    expect(formatBoxes(parseBoxes("1-2-4 x3 | 2-4 1-3", 4))).toBe("1-2-4 x3 | 2-4 1-3");
+    expect(() => parseBoxes("1-1 | x1", 3)).toThrow(/ripetuta/);
+    expect(() => parseBoxes("1-5 | x1", 4)).toThrow(/porta 5 non esiste/);
+  });
+
+  it("collegamenti senza verso: un passaggio verso la porta comune", () => {
+    expect(boxPaths([parseBox("2-3-4 x1"), parseBox("1-2-4 x3")])).toEqual({
+      "14": [["3", "2"], ["3", "4"]], "12": [["1", "2"], ["1", "4"]],
+    });
+    expect(boxPaths([parseBox("2-4 1-3-5"), parseBox("x1")])["14"]).toEqual([["2", "4"], ["1", "3"], ["1", "5"]]);
+    expect(sameBox(parseBox("4-3-2 x1"), parseBox("x1 2-3-4"))).toBe(true);
+    expect(sameBox(parseBox("2-3-4 x1"), parseBox("4>3 2>3 x1"))).toBe(false);
+  });
+
+  it("le caselle del configuratore sono quelle del file «valvole» dell'editor dei simboli", () => {
+    expect(WAYS.map((w) => CELLS[w].length)).toEqual([2, 5, 15, 7]);
+    // nessuna casella ripetuta nello stesso elenco
+    for (const w of WAYS) {
+      const list = CELLS[w];
+      list.forEach((c, i) => list.forEach((d, j) => { if (j > i) expect(sameBox(c.items, d.items), `${c.label} / ${d.label}`).toBe(false); }));
+    }
+    // le funzioni normalizzate si compongono con le caselle dell'elenco
+    for (const [fn, boxes] of Object.entries(STANDARD_BOXES)) {
+      const w = Number(fn[0]) as Ways;
+      for (const b of boxes) expect(CELLS[w].some((c) => sameBox(c.items, b)), `${fn}: ${formatBoxes([b])}`).toBe(true);
+    }
   });
 
   it("ogni casella dell'elenco usa solo le porte delle sue vie", () => {
@@ -73,14 +106,15 @@ describe("corpo delle valvole: caselle uniche per simbolo e simulazione", () => 
 });
 
 describe("posizione iniziale, segnale dominante e secondo comando", () => {
-  it("la casella di riposo dipende dal ritorno; nelle bistabili si sceglie", () => {
+  it("la casella di riposo dipende dal ritorno; la posizione iniziale si sceglie per ogni valvola", () => {
     expect(restPosition({ function: "3/2", actuation_14: "spring", actuation_12: "manual" })).toBe("14");
     expect(restPosition({ function: "3/2", actuation_14: "manual", actuation_12: "spring" })).toBe("12");
     expect(restPosition({ function: "5/3", actuation_14: "solenoid", actuation_12: "solenoid" })).toBe("0");
     expect(restPosition({ function: "5/2", actuation_14: "solenoid", actuation_12: "solenoid" })).toBe("12");
     expect(restPosition({ function: "5/2", actuation_14: "solenoid", actuation_12: "solenoid", initial: "14" })).toBe("14");
-    expect(() => buildComponent(valve({ function: "5/2", actuation_14: "solenoid", actuation_12: "spring", initial: "14" })))
-      .toThrow(/solo nelle valvole bistabili/);
+    expect(() => buildComponent(valve({ function: "5/2", actuation_14: "solenoid", actuation_12: "spring", initial: "14" }))).not.toThrow();
+    expect(() => buildComponent(valve({ function: "5/2", actuation_14: "solenoid", actuation_12: "spring", initial: "0" })))
+      .toThrow(/ammesse '14', '12'/);
   });
 
   it("il segnale dominante e il secondo comando si controllano", () => {
@@ -122,6 +156,25 @@ describe("posizione iniziale, segnale dominante e secondo comando", () => {
     c.setCommand("V1", "14", true);
     c.setCommand("V1", "12", true);
     expect(c.valvePosition("V1")).toBe("14");
+  });
+
+  it("posizione iniziale fuori riposo: la monostabile torna subito, la leva con arresto resta", () => {
+    const parts = (extra: Partial<ComponentData>) => doc(
+      [
+        { id: "P", type: "pressure_source", params: { pressure: "6 bar" } },
+        valve({ function: "5/3", ...extra }),
+        { id: "C1", type: "double_acting_cylinder", params: { bore: "32 mm", rod: "12 mm", stroke: "100 mm" } },
+      ],
+      [["P.1", "V1.1"], ["V1.4", "C1.A"], ["V1.2", "C1.B"]],
+    );
+    const mono = sim(parts({ function: "5/2", actuation_14: "manual", actuation_12: "spring", initial: "14" }));
+    mono.advance(0.01);
+    expect(mono.valvePosition("V1")).toBe("12");
+    const held = sim(parts({ actuation_14: "lever_detent", actuation_12: "lever_detent", initial: "14" }));
+    held.advance(0.5);
+    expect(held.valvePosition("V1")).toBe("14");
+    expect(held.command("V1", "14")).toBe(true);
+    expect(held.cylinder("C1")!.fraction).toBe(1);
   });
 
   it("il secondo comando manuale aziona il lato come il comando ausiliario", () => {
@@ -195,7 +248,7 @@ describe("configuratore", () => {
     const cfg = { ...valveConfigOf(base), initial: "14" as const, dominant: "14" as const, act12: "spring" as const,
       aux12: "manual" as const, flow: "1000" };
     const out = applyValveConfig(base, cfg);
-    expect(out.initial).toBeUndefined();
+    expect(out.initial).toBe("14"); // la monostabile parte azionata (come in FluidSIM)
     expect(out.dominant).toBeUndefined();
     expect(out.aux_12).toBeUndefined();
     expect(out.params?.flow).toBe("1000 l/min");
@@ -232,8 +285,9 @@ describe("simbolo e distinta", () => {
   it("disegna il secondo comando, il segno del dominante e le caselle a U", () => {
     const g = geometry(valve({ function: "5/2", actuation_14: "solenoid", actuation_12: "solenoid", aux_14: "lever_detent",
       dominant: "14" }));
-    expect(g.svg).toMatch(/<g data-override="1"[^>]*data-side="14"/);
-    expect(g.svg).toContain("dominant-label");
+    expect(g.svg).toMatch(/data-side="14" data-override="1"/);
+    // segnale dominante come negli esempi del file VALVOLE: riquadro alto 3M sul lato che vince
+    expect(g.svg).toContain(`width="10" height="30"`);
     const u = geometry(valve({ function: "4/2", boxes: "1>3 x2 x4 | 1>2 4>3", actuation_14: "solenoid", actuation_12: "spring" }));
     expect(u.svg).toContain("<path");
   });

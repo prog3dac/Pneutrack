@@ -9,7 +9,7 @@
  */
 import type { CircuitDoc } from "../model/circuit";
 import { nets } from "../model/circuit";
-import { conductanceOf, cushionLength, hasPilotPort, isElectricType, restPosition, simParam, type Actuation, type Cam, type Component, type ValveFunction } from "../model/components";
+import { conductanceOf, cushionLength, hasPilotPort, isElectricType, isManualDetent, restPosition, simParam, type Actuation, type Cam, type Component, type ValveFunction } from "../model/components";
 import { boxPaths, STANDARD_BOXES, type BoxPosition } from "../model/valveBody";
 import { TUBE_CRITICAL_RATIO, tubeConductance, tubeVolume } from "../model/tubes";
 import { analyze, build, pneumaticPorts } from "../model/validation";
@@ -628,6 +628,8 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
           pilot12: hasPilotPort(act12) ? node(c, "12") : internalPilot(act12) ? node(c, "1") : undefined,
           pilotThreshold: c.params.min_pressure?.si ?? DEFAULT_PILOT_THRESHOLD,
           initial, cam14: c.cam_14, cam12: c.cam_12,
+          // parte fuori riposo con un comando manuale con arresto: la leva è già spostata da quel lato
+          startCommands: c.initial && initial !== "0" && isManualDetent(initial === "14" ? act14 : act12) ? [initial] : undefined,
           override: c.override === "push" || c.override === "detent" ? c.override : undefined,
           aux14: c.aux_14, aux12: c.aux_12, dominant: c.dominant,
         });

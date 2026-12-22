@@ -4,7 +4,7 @@
  * valvole, e aria consumata nel tempo.
  */
 import { BAR, P_ATM } from "../solver/constants";
-import { isThreePosition } from "../model/components";
+import { isOnePosition, isThreePosition } from "../model/components";
 import { CycleTracker } from "./measures";
 import type { Simulator } from "./simulator";
 
@@ -75,6 +75,7 @@ export class Recorder {
       }
     } else {
       for (const v of s.net.valves) {
+        if (isOnePosition(v.fn)) continue; // passaggi fissi: niente da registrare
         if (isThreePosition(v.fn)) {
           ch.push({ id: v.id, label: lab(v.id, ""), kind: "pos3" });
           read.push(() => { const p = s.valvePosition(v.id); return p === "14" ? 1 : p === "12" ? 0 : 0.5; });

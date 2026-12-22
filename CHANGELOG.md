@@ -3,6 +3,18 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.68.0 · 2026-12-22
+
+- **Configuratore delle valvole come FluidSIM, con la grafica del file `VALVOLE`.** Comandi ai lati (ritorno a molla, pilotato, molla pneumatica con alimentazione esterna, mantenimento in posizione, menu a icone manuale, meccanico, pneumatico/elettrico), corpo al centro con le caselle a icone, sotto segnale dominante, portata, comando manuale ausiliario e anteprima che segue ogni scelta.
+- **Dati del componente più corti per le valvole:** solo il riassunto, il pulsante *Configura valvola…* e i dati che il configuratore non ha (sigla, codice, finecorsa dei rulli, pressioni e conduttanza). Funzione, comandi, descrizione e portata si cambiano nel configuratore.
+- **Posizione iniziale per ogni valvola**, come in FluidSIM: una monostabile che parte azionata torna a riposo se nessun comando la tiene; con la leva con arresto parte già spostata.
+- **Valvole a una posizione** (funzione `n/1`): passaggi fissi, senza comandi.
+- **Mantenimento in posizione:** il meccanismo con le tacche dal lato opposto alla leva; funziona come la leva con arresto.
+- Solo grafica: stadio pilota davanti a un comando non elettrico, molla meccanica sopra un altro comando, protezione del comando manuale.
+- **Simbolo della valvola nello schema e nella palette con la grafica del file `VALVOLE`** (file del 22/12): comandi, molle, mantenimento, stadio pilota, protezione e segnale dominante (riquadro al posto della «D»). Una leva uguale sui due lati si disegna una volta sola.
+- **Bocche come nel file:** con 3 vie la 2 sopra la 1, con 5 vie la 4 sopra la 5 e la 2 sopra la 3 (2 e 4 vie come prima). Con l'alimentazione esterna la porta 12 o 14 va sotto la linea tratteggiata del disegno, 3M dalla valvola. Negli schemi già salvati le linee restano collegate e seguono la porta, al più con un gradino.
+- Gli schemi salvati si aprono con le stesse linee e gli stessi dati.
+
 ## 0.67.1 · 2026-12-18
 
 - **Editor dei simboli: Controlli verifica il lato delle porte.** Avvisa se una porta esce dentro una forma chiusa, lungo un tratto del simbolo (la linea dello schema ci correrebbe sopra) o di traverso rispetto alla linea che finisce sulla porta. Il lato giusto prosegue il tratto verso l'esterno.

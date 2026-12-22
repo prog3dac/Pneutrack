@@ -16,12 +16,13 @@ export type PortKind = "supply" | "work" | "exhaust" | "pilot" | "electric";
 export type Actuation =
   | "solenoid" | "solenoid_pilot" | "solenoid_pilot_ext" | "proportional" | "piezo" | "stepper"
   | "pilot" | "pilot_differential"
-  | "manual" | "pushpull_detent" | "rotary_knob" | "key" | "lever" | "lever_detent" | "pedal" | "pedal_double"
+  | "manual" | "pull" | "pushpull" | "pushpull_detent" | "rotary" | "rotary_knob" | "grip" | "key" | "lever" | "lever_detent"
+  | "pedal" | "pedal_double"
   | "mechanical" | "plunger" | "plunger_adjustable" | "roller_oneway"
   | "spring" | "air_return" | "air_return_ext" | "spring_air_return";
 /** Funzioni normalizzate (con il loro contenuto delle caselle) e funzioni n/m dei corpi personalizzati. */
 export type StandardFunction = "2/2" | "3/2" | "3/3" | "4/2" | "4/3" | "4/3E" | "5/2" | "5/3" | "5/3E" | "5/3P";
-export type ValveFunction = StandardFunction | `${2 | 3 | 4 | 5}/${2 | 3}`;
+export type ValveFunction = StandardFunction | `${2 | 3 | 4 | 5}/${1 | 2 | 3}`;
 export const STANDARD_FUNCTIONS: StandardFunction[] = ["2/2", "3/2", "3/3", "4/2", "4/3", "4/3E", "5/2", "5/3", "5/3E", "5/3P"];
 
 export interface PortSpec {
@@ -99,6 +100,26 @@ export interface ComponentData {
   /** secondo comando sullo stesso lato, manuale o meccanico (oltre a actuation_14 / actuation_12) */
   aux_14?: string;
   aux_12?: string;
+  /** protezione del comando manuale del lato: "cover" (protezione), "lock" (protezione con blocco) */
+  guard_14?: string;
+  guard_12?: string;
+  /**
+   * stadio pilota disegnato davanti al comando del lato: "int" (alimentazione interna), "ext" (esterna). Solo grafica:
+   * il comando agisce sulla valvola come senza; per il solenoide il pilotaggio è nel comando (solenoid_pilot…)
+   */
+  piloted_14?: string;
+  piloted_12?: string;
+  /**
+   * molla meccanica disegnata sopra il comando del lato ("yes"): con due posizioni o con un comando con arresto, o sopra
+   * la molla pneumatica esterna. Solo grafica: in simulazione il ritorno e i comandi restano quelli del lato
+   */
+  spring_14?: string;
+  spring_12?: string;
+  /**
+   * lato in cui sta il meccanismo di mantenimento ("14" o "12"): il riquadro con le tacche disegnato dalla parte
+   * opposta alla leva. Funziona come la leva con arresto (i due lati hanno lo stesso comando con arresto)
+   */
+  detent_at?: string;
   /** ammortizzo pneumatico regolabile: "none", "both", "cap" (fondello), "rod" (testata) */
   cushioning?: string;
   /** comando manuale ausiliario dei solenoidi: "none", "push" (a impulso), "detent" (con arresto) */
@@ -316,7 +337,8 @@ export const valvePorts = (fn: string | undefined): [string, PortKind][] => WAY_
 /** Comandi secondo ISO 1219-1, nell'ordine in cui compaiono nel menu. */
 export const ACTUATIONS: Actuation[] = [
   "solenoid", "solenoid_pilot", "solenoid_pilot_ext", "proportional", "piezo", "stepper", "pilot", "pilot_differential",
-  "manual", "pushpull_detent", "rotary_knob", "key", "lever", "lever_detent", "pedal", "pedal_double",
+  "manual", "pull", "pushpull", "pushpull_detent", "rotary", "rotary_knob", "grip", "key", "lever", "lever_detent",
+  "pedal", "pedal_double",
   "mechanical", "plunger", "plunger_adjustable", "roller_oneway", "spring", "air_return", "air_return_ext",
   "spring_air_return",
 ];
@@ -330,8 +352,12 @@ export const ACTUATION_LABELS: Record<Actuation, string> = {
   pilot: "Pneumatico: pilotaggio in pressione",
   pilot_differential: "Pneumatico: pilotaggio differenziale",
   manual: "Manuale: pulsante",
-  pushpull_detent: "Manuale: pulsante a tirare e spingere con arresto",
-  rotary_knob: "Manuale: selettore rotativo",
+  pull: "Manuale: a trazione",
+  pushpull: "Manuale: a spinta e trazione",
+  pushpull_detent: "Manuale: a spinta e trazione con arresto",
+  rotary: "Manuale: a rotazione",
+  rotary_knob: "Manuale: a rotazione con arresto (selettore)",
+  grip: "Manuale: impugnatura amovibile",
   key: "Manuale: chiave",
   lever: "Manuale: leva",
   lever_detent: "Manuale: leva con arresto",
@@ -351,7 +377,8 @@ export const ACTUATION_SHORT: Record<Actuation, string> = {
   solenoid: "solenoide", solenoid_pilot: "elettropilota", solenoid_pilot_ext: "elettropilota esterno",
   proportional: "solenoide proporzionale", piezo: "piezo", stepper: "motore passo passo",
   pilot: "pilotaggio", pilot_differential: "pilotaggio differenziale", manual: "pulsante",
-  pushpull_detent: "pulsante a tirare e spingere", rotary_knob: "selettore", key: "chiave",
+  pull: "a trazione", pushpull: "spinta e trazione", pushpull_detent: "spinta e trazione con arresto",
+  rotary: "a rotazione", rotary_knob: "selettore", grip: "impugnatura amovibile", key: "chiave",
   lever: "leva", lever_detent: "leva con arresto", pedal: "pedale", pedal_double: "pedale a bilanciere",
   mechanical: "rullo", plunger: "tastatore", plunger_adjustable: "tastatore regolabile",
   roller_oneway: "rullo unidirezionale", spring: "molla",
@@ -369,33 +396,46 @@ export const isManualDetent = (a?: Actuation) =>
 /** Comandi che restano nella posizione in cui li si lascia (solenoidi e comandi manuali con arresto). */
 export const isLatching = (a?: Actuation) => isElectric(a) || isManualDetent(a);
 /** Comandi azionati dall'utente finché tiene premuto. */
-export const isMomentary = (a?: Actuation) =>
-  a === "manual" || a === "lever" || a === "pedal" || a === "pedal_double" || isMechanical(a);
+export const isMomentary = (a?: Actuation) => isManualMomentary(a) || isMechanical(a);
+/** Comandi manuali senza arresto: tornano indietro quando si lasciano. */
+export const isManualMomentary = (a?: Actuation) => a === "manual" || a === "pull" || a === "pushpull" || a === "rotary" ||
+  a === "grip" || a === "lever" || a === "pedal" || a === "pedal_double";
 /** Valvole a tre posizioni (la centrale è quella di riposo). */
 export const isThreePosition = (fn: string) => fn.includes("/3");
+/** Valvola a una posizione: passaggi fissi, senza comandi (la casella è sempre quella). */
+export const isOnePosition = (fn?: string) => !!fn && /^\d\/1$/.test(fn);
 /** Pilotaggi pneumatici diretti. */
 export const isPilot = (a?: Actuation) => a === "pilot" || a === "pilot_differential";
 /** Comandi con una porta di pilotaggio (12 o 14): pilotaggio pneumatico o alimentazione esterna del pilota. */
 export const hasPilotPort = (a?: Actuation) => isPilot(a) || a === "solenoid_pilot_ext" || a === "air_return_ext";
 /** Comandi di ritorno: riportano la valvola a riposo quando l'altro lato non è azionato. */
+export type Piloted = "int" | "ext";
+/** Stadio pilota scritto nel componente, o undefined se non c'è. */
+export const pilotedOf = (v?: string): Piloted | undefined => (v === "int" || v === "ext" ? v : undefined);
 export const isReturn = (a?: Actuation) =>
   a === "spring" || a === "air_return" || a === "air_return_ext" || a === "spring_air_return";
 /** Comandi manuali: si azionano a mano, anche come secondo comando dello stesso lato. */
-export const isManual = (a?: Actuation) => a === "manual" || a === "lever" || a === "pedal" || a === "pedal_double" ||
-  isManualDetent(a);
+export const isManual = (a?: Actuation) => isManualMomentary(a) || isManualDetent(a);
 /** Secondi comandi ammessi sullo stesso lato (configuratore): manuali e meccanici. */
 export const AUX_ACTUATIONS: Actuation[] = ACTUATIONS.filter((a) => isManual(a) || isMechanical(a));
 
-/**
- * Casella di riposo, in cui la valvola parte: la centrale con tre posizioni, quella del ritorno nelle
- * monostabili, quella scelta (`initial`, predefinita 12) nelle bistabili.
- */
-export function restPosition(c: { function?: string; actuation_14?: string; actuation_12?: string; initial?: string }): BoxPosition {
-  if (isThreePosition(c.function ?? "5/2")) return "0";
+/** Casella di riposo senza la scelta di `initial`: la centrale, quella del ritorno, la 12 nelle bistabili. */
+export function naturalRestPosition(c: { function?: string; actuation_14?: string; actuation_12?: string }): BoxPosition {
+  if (isThreePosition(c.function ?? "5/2") || isOnePosition(c.function)) return "0";
   const a14 = (c.actuation_14 ?? "solenoid") as Actuation, a12 = (c.actuation_12 ?? "spring") as Actuation;
   if (isReturn(a14) && !isReturn(a12)) return "14";
-  if (isReturn(a12)) return "12";
-  return c.initial === "14" ? "14" : "12";
+  return "12";
+}
+/** Caselle in cui una valvola può partire: le due estreme, e la centrale con tre posizioni. */
+export const initialChoices = (fn?: string): BoxPosition[] =>
+  (isOnePosition(fn) ? ["0"] : isThreePosition(fn ?? "5/2") ? ["14", "0", "12"] : ["14", "12"]);
+/**
+ * Casella in cui la valvola parte: quella scelta (`initial`, come in FluidSIM, per ogni valvola) o la casella di
+ * riposo. Una valvola che parte fuori riposo senza un comando che la tenga torna a riposo al primo passo.
+ */
+export function restPosition(c: { function?: string; actuation_14?: string; actuation_12?: string; initial?: string }): BoxPosition {
+  const i = c.initial as BoxPosition | undefined;
+  return i && initialChoices(c.function).includes(i) ? i : naturalRestPosition(c);
 }
 /** Valvola bistabile: due posizioni e nessun ritorno, resta dove l'ultimo comando l'ha portata. */
 export const isBistable = (c: { function?: string; actuation_14?: string; actuation_12?: string }): boolean =>
@@ -1465,7 +1505,7 @@ export function buildComponent(raw: ComponentData): Component {
     const fn = raw.function ?? "5/2";
     if (raw.boxes != null && raw.boxes !== "") {
       // corpo personalizzato: la funzione dice solo vie e posizioni (n/m)
-      if (!/^[2-5]\/[23]$/.test(fn)) {
+      if (!/^[2-5]\/[123]$/.test(fn)) {
         throw new ParameterError(`${id}: con le caselle personalizzate la funzione è vie/posizioni, per esempio '5/2' (non '${fn}')`);
       }
       let boxes: BoxItem[][];
@@ -1486,7 +1526,9 @@ export function buildComponent(raw: ComponentData): Component {
       if (!ACTUATIONS.includes(v as Actuation)) throw new ParameterError(`'${v}' non è un comando valido`);
       comp[side] = v as Actuation;
     }
-    if (isReturn(comp.actuation_14) && isReturn(comp.actuation_12)) {
+    // una posizione: niente comandi, i due lati restano «molla» (non disegnati, non azionabili)
+    if (isOnePosition(fn)) { comp.actuation_14 = "spring"; comp.actuation_12 = "spring"; }
+    else if (isReturn(comp.actuation_14) && isReturn(comp.actuation_12)) {
       throw new ParameterError(`${id}: almeno un lato deve avere un comando attivo`);
     }
     for (const side of ["14", "12"] as const) {
@@ -1513,13 +1555,11 @@ export function buildComponent(raw: ComponentData): Component {
       comp[`cam_${side}`] = cam;
     }
     if (raw.initial != null && raw.initial !== "") {
-      if (raw.initial !== "14" && raw.initial !== "12") {
-        throw new ParameterError(`${id}: posizione iniziale '${raw.initial}' non valida (ammesse '14' e '12')`);
+      const choices = initialChoices(comp.function);
+      if (!choices.includes(raw.initial as BoxPosition)) {
+        throw new ParameterError(`${id}: posizione iniziale '${raw.initial}' non valida (ammesse ${choices.map((c) => `'${c}'`).join(", ")})`);
       }
-      if (!isBistable(comp)) {
-        throw new ParameterError(`${id}: la posizione iniziale si sceglie solo nelle valvole bistabili (le altre partono dalla casella di riposo)`);
-      }
-      comp.initial = raw.initial;
+      comp.initial = raw.initial as BoxPosition;
     }
     if (raw.dominant != null && raw.dominant !== "" && raw.dominant !== "none") {
       if (raw.dominant !== "14" && raw.dominant !== "12") {

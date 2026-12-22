@@ -198,14 +198,19 @@ describe("innesto rapido", () => {
 describe("regole quotate della ISO 1219-1 (M = 10)", () => {
   const valve = (fn: string, a14 = "solenoid", a12 = "spring") =>
     geometry({ id: "V", type: "directional_valve", function: fn, actuation_14: a14, actuation_12: a12 });
-  it("RF020: porte adiacenti a 2M, anche nelle valvole a cinque vie (casella 6M, 101V8)", () => {
+  it("RF020 e file VALVOLE: porte sul reticolo di 2M; 2 sopra 1 (3 vie), 4 sopra 5 e 2 sopra 3 (5 vie)", () => {
     for (const fn of ["3/2", "4/2", "5/2", "5/3"]) {
       const p = valve(fn).ports;
+      for (const n of ["1", "2", "3", "4", "5"]) if (p[n]) expect(Math.abs((p[n]!.x - p["1"]!.x) % 20)).toBe(0);
       for (const row of [["5", "1", "3"], ["4", "2"], ["1", "3"]]) {
         const xs = row.filter((n) => p[n] && p[n]!.y === p[row[0]!]?.y).map((n) => p[n]!.x).sort((a, b) => a - b);
-        for (let i = 1; i < xs.length; i++) expect(xs[i]! - xs[i - 1]!).toBe(20);
+        for (let i = 1; i < xs.length; i++) expect(xs[i]! - xs[i - 1]!).toBeGreaterThanOrEqual(20);
       }
     }
+    const t = valve("3/2").ports, f = valve("5/2").ports;
+    expect(t["2"]!.x).toBe(t["1"]!.x);
+    expect(f["4"]!.x).toBe(f["5"]!.x);
+    expect(f["2"]!.x).toBe(f["3"]!.x);
   });
   it("RF004: l'asse dei comandi sta 1M sopra il bordo inferiore della casella", () => {
     const g = valve("5/2", "pilot", "pilot");
@@ -225,12 +230,14 @@ describe("regole quotate della ISO 1219-1 (M = 10)", () => {
     }
     expect(geometry({ id: "X", type: "frl_unit" }).svg).toContain("dashdot"); // 5.10: più componenti in un gruppo
   });
-  it("X10080, X10100: l'alimentazione della molla pneumatica è una linea continua", () => {
-    for (const a of ["air_return", "air_return_ext"]) {
+  it("X10080, X10100: molla pneumatica con alimentazione interna continua, esterna tratteggiata (file VALVOLE)", () => {
+    const side12 = (a: string) => {
       const svg = valve("5/2", "solenoid", a).svg;
-      const side12 = svg.slice(svg.indexOf('data-side="12"'));
-      expect(side12.slice(0, side12.indexOf("</g>"))).not.toContain("dash");
-    }
+      const s12 = svg.slice(svg.indexOf('data-side="12"'));
+      return s12.slice(0, s12.indexOf("</g>"));
+    };
+    expect(side12("air_return")).not.toContain("dash");
+    expect(side12("air_return_ext")).toContain("dash");
   });
 });
 
