@@ -57,7 +57,7 @@ describe("collegamenti diretti tra porte a contatto", () => {
   });
 
   it("strozzatore montato sul cilindro e silenziatore sulla valvola: si simula come una linea ideale", () => {
-    // valvola in (0,0): 1 in (30,30)↓, 3 in (50,30)↓, 5 in (10,30)↓, 4 in (20,−30)↑, 2 in (40,−30)↑
+    // valvola in (0,0): 1 in (30,30)↓, 3 in (50,30)↓, 5 in (10,30)↓, 4 in (10,−30)↑, 2 in (50,−30)↑ (4 sopra 5, 2 sopra 3)
     const d = normalizeCircuit({
       components: [
         { id: "P", type: "pressure_source", params: { pressure: "6 bar" } },
@@ -73,8 +73,8 @@ describe("collegamenti diretti tra porte a contatto", () => {
         P: { x: 30, y: 50, rot: 0 }, // P.1 in (30,30)↑ su V1.1
         S1: { x: 50, y: 50, rot: 0 }, // S1.1 in (50,30)↑ su V1.3
         S2: { x: 10, y: 50, rot: 0 }, // S2.1 in (10,30)↑ su V1.5
-        R1: { x: 20, y: -60, rot: 0 }, // R1.1 in (20,−30)↓ su V1.4, R1.2 in (20,−90)↑
-        C1: { x: 70, y: -120, rot: 0 }, // C1.A in (20,−90)↓ su R1.2
+        R1: { x: 10, y: -60, rot: 0 }, // R1.1 in (10,−30)↓ su V1.4, R1.2 in (10,−90)↑
+        C1: { x: 60, y: -120, rot: 0 }, // C1.A in (10,−90)↓ su R1.2
       },
     });
     const pairs = touchingPairs(placed(d), d.connections);

@@ -10,7 +10,7 @@ import { boxIndex, valveBoxes, waysOf, type BoxItem, type Ways } from "../model/
 import { Quantity } from "../model/units";
 import type { Position } from "../sim/network";
 import { arcPts, arrowParts, bbox, dirVec, mapItem, motionOffset, textLinesSvg, type Dash, type Item as SymbolItem } from "../symbol-editor/model";
-import { actuationHasArt, composeValve, type PortArt } from "./valveArt";
+import { actuationHasArt, composeValve, VALVE_ART, type PortArt } from "./valveArt";
 
 export type Dir = [number, number];
 export interface PortGeom { x: number; y: number; dir: Dir }
@@ -120,16 +120,24 @@ function zigzag(x1: number, y1: number, x2: number, y2: number, n = 6, amp = 5) 
 
 // Modulo ISO 1219-1 (5.12): M = 10 unità di disegno; la casella di una valvola è alta 4M.
 const M = 10;
-// Posizione orizzontale delle porte dal bordo sinistro della casella. ISO 1219-1 RF020: porte adiacenti a 2M
-// l'una dall'altra, sul reticolo. Fino a quattro vie la casella è un quadrato 4M × 4M (101V7); con cinque vie è
-// il rettangolo 6M × 4M (101V8), l'unico in cui tre porte stanno a 2M.
-const FIVE_PORT = { top: { 4: 2 * M, 2: 4 * M }, bottom: { 5: M, 1: 3 * M, 3: 5 * M } };
-const VALVE_LAYOUT: Record<Ways, { top: Record<string, number>; bottom: Record<string, number> }> = {
+// Posizione orizzontale delle porte dal bordo sinistro della casella: quella del file VALVOLE dell'editor dei
+// simboli (riquadro tratteggiato con le bocche di ogni numero di vie, come in FluidSIM): con tre vie 2 sopra 1, con
+// cinque 4 sopra 5 e 2 sopra 3. Porte adiacenti a 2M, sul reticolo (ISO 1219-1 RF020). Se il file non ha le vie,
+// restano le posizioni di prima.
+type Layout = { top: Record<string, number>; bottom: Record<string, number> };
+const FALLBACK_LAYOUT: Record<Ways, Layout> = {
   2: { top: { 2: 2 * M }, bottom: { 1: 2 * M } },
   3: { top: { 2: 2 * M }, bottom: { 1: M, 3: 3 * M } },
   4: { top: { 4: M, 2: 3 * M }, bottom: { 1: M, 3: 3 * M } },
-  5: FIVE_PORT,
+  5: { top: { 4: 2 * M, 2: 4 * M }, bottom: { 5: M, 1: 3 * M, 3: 5 * M } },
 };
+const VALVE_LAYOUT: Record<Ways, Layout> = Object.fromEntries(([2, 3, 4, 5] as Ways[]).map((w) => {
+  const ports = VALVE_ART.ways.get(w)?.ports;
+  if (!ports?.length) return [w, FALLBACK_LAYOUT[w]];
+  const lay: Layout = { top: {}, bottom: {} };
+  for (const p of ports) (p.top ? lay.top : lay.bottom)[p.name] = Math.round(p.x * M);
+  return [w, lay];
+})) as Record<Ways, Layout>;
 /** larghezza della casella: 4M fino a quattro vie (101V7), 6M con cinque (101V8) */
 const boxWidth = (ways: Ways) => (ways === 5 ? 6 * M : S);
 /** ISO 1219-1 RF004: l'asse dei comandi sta 1M sopra il bordo inferiore della casella */
@@ -396,8 +404,8 @@ function valveGeometry(comp: ComponentData, state?: SymbolState): Geometry {
     const l = art.sides[side]?.main.find((it) => it.t === "line" && it.dash && it.pts.every((p) => Math.abs(p[0] - it.pts[0]![0]) < 0.01));
     return l && l.t === "line" ? Math.round(-l.pts[0]![0] * M) : M;
   };
-  // il contenuto delle caselle viene dal file quando le sue bocche sono quelle dello schema (2 e 4 vie); con 3 e 5
-  // vie lo schema tiene le sue bocche e il contenuto si disegna su quelle, nello stesso stile
+  // il contenuto delle caselle viene dal file quando le sue bocche sono quelle dello schema (lo sono, perché lo
+  // schema le prende dal file); altrimenti si disegna sulle bocche dello schema, nello stesso stile
   const fileCells = sameLayout(ways, art.ports);
   const at = (items: SymbolItem[], dx: number) => items.map((it) => customShape(mapItem(it, (x, y) => [x + dx, y - S / 2 / M]))).join("");
   let moving = "";
