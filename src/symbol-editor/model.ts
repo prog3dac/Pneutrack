@@ -528,7 +528,8 @@ const P = (pts: readonly Pt[]) => pts.map((p) => `${R2(p[0])},${R2(p[1])}`).join
 
 /**
  * Una forma in SVG. sw = spessore della linea in M; hit = area trasparente per il clic
- * (contorno largo 0,7M, testo come rettangolo).
+ * (contorno largo 0,7M, testo come rettangolo). Un cerchio pieno si disegna senza contorno: la quota della norma
+ * è il diametro esterno del punto (8.2.1 Ø 0,75M, 8.2.2 Ø 0,5M) e lo spessore della linea non vi si somma.
  */
 export function shapeSvg(it: Item, sw: number, col: string, hit = false): string {
   const da = "dash" in it ? dashOf(it.dash) : "";
@@ -543,7 +544,7 @@ export function shapeSvg(it: Item, sw: number, col: string, hit = false): string
       : `<g>${arrowParts(it).map((p) => shapeSvg(p, sw, col)).join("")}</g>`;
     case "poly": return `<polygon ${st} fill="${fl(it.fill)}" points="${P(it.pts)}"/>`;
     case "rect": return `<rect ${st} fill="${fl(it.fill)}" x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}"${it.rx ? ` rx="${it.rx}"` : ""}/>`;
-    case "circle": return `<circle ${st} fill="${fl(it.fill)}" cx="${it.x}" cy="${it.y}" r="${it.r}"/>`;
+    case "circle": return `<circle ${!hit && it.fill === "solid" ? `stroke="none"` : st} fill="${fl(it.fill)}" cx="${it.x}" cy="${it.y}" r="${it.r}"/>`;
     case "arc": return `<polyline ${st} fill="none" points="${P(arcPts(it.x, it.y, it.r, it.a0, it.a1, Math.max(8, Math.ceil(Math.abs(it.a1 - it.a0) / 6))))}"/>`;
     case "text": {
       if (!hit) return textLinesSvg(it, ` font-size="${it.size}" font-family="Arial, sans-serif" fill="${col}"`);

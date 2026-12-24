@@ -3,6 +3,12 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.70.1 · 2026-12-24
+
+- **Punti di giunzione con il diametro della ISO 1219-1:** 0,75M tra le linee (8.2.1) e 0,5M dentro un simbolo (8.2.2). Prima lo spessore del contorno si sommava al diametro e i punti apparivano più grandi. Vale per tutti i cerchi pieni, nell'editor dei simboli, nell'archivio dei segni base, nelle anteprime, nello schema e nelle esportazioni.
+- Il punto di connessione tra le linee dello schema passa da 0,8M a 0,75M.
+- Gli schemi e i simboli salvati si aprono come prima: cambia solo il disegno dei punti, non i dati né i collegamenti.
+
 ## 0.70.0 · 2026-12-22
 
 - **Simboli del file `TRATTAMENTO ARIA` per i componenti senza configuratore:** filtri, lubrificatore, essiccatore, serbatoio, riduttori, gruppo FRL, non ritorno, OR, AND, scarico rapido, regolatori di flusso, limitatrice, silenziatore, strumenti, indicatori, pressostato e innesti staccati. I disegni sono quelli del file, solo spostati; il filtro riduttore ha in più la cornice continua (ISO 1219-1 X12150).

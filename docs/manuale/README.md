@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.70.0**.
+Aggiornato alla versione **0.70.1**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -253,6 +253,8 @@ comportamento in simulazione.
 
 - Si lavora in **M**, il modulo della ISO 1219-1 (1M = 2 mm), con la linea di 0,1M. La griglia ha il passo
   scelto in alto (0,5M di base); l'origine è la croce azzurra.
+- Un **cerchio pieno** si disegna senza contorno: il suo diametro è quello esterno. I punti di giunzione misurano
+  quindi 0,75M tra le linee (8.2.1) e 0,5M dentro un simbolo (8.2.2), anche nello schema.
 - **Barra dei comandi** sotto l'intestazione, con i comandi più usati e il loro tasto nel suggerimento:
   *Annulla* (`Ctrl+Z`) e *Ripeti* (`Ctrl+Y`); *Taglia* (`Ctrl+X`), *Copia* (`Ctrl+C`) e *Incolla* (`Ctrl+V`); *Duplica* (`Ctrl+D`) ed *Elimina* (`Canc`); *Seleziona tutto*
   (`Ctrl+A`); *Unisci* (`Ctrl+G`) e *Dividi* (`Ctrl+Maiusc+G`); *Ruota 90°*, *Ruota 45°*, *Specchia ↔*, *Specchia ↕*; *Su griglia* (allinea alla griglia,
