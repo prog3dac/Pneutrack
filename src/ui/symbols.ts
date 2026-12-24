@@ -856,10 +856,10 @@ const exhaustGeometry = (): Geometry => ({
   svg: line(0, -10, 0, 6) + path("M-8,6 L8,6 L0,19.86 Z", "nofill"),
 });
 
-/** Punto di connessione: il pallino pieno degli incroci collegati (ISO 1219). */
+/** Punto di connessione: il pallino pieno degli incroci collegati (ISO 1219-1 8.2.1, 501V1: Ø 0,75M). */
 const junctionGeometry = (): Geometry => ({
   w: 12, h: 12, ports: { 1: { x: 0, y: 0, dir: up } },
-  svg: circle(0, 0, 4, "junction-dot"),
+  svg: circle(0, 0, 0.375 * M, "junction-dot"),
 });
 
 const plugGeometry = (): Geometry => ({
@@ -1631,6 +1631,8 @@ const dashAttr = (d: Dash) => {
   return ` stroke-dasharray="${pattern}"`;
 };
 const fillAttr = (f: string) => (f === "solid" ? ` style="fill: var(--ink)"` : "");
+/** cerchio pieno: senza contorno, così il diametro esterno è quello quotato (vedi shapeSvg) */
+const SOLID_DOT = ` style="fill: var(--ink); stroke: none"`;
 const pts10 = (p: readonly (readonly number[])[]) => p.map((q) => `${n10(q[0] ?? 0)},${n10(q[1] ?? 0)}`).join(" ");
 /** forma dell'editor (in M) nell'SVG dei simboli di Pneutrack (10 unità per M, linea come gli altri simboli) */
 function customShape(it: SymbolItem): string {
@@ -1638,7 +1640,7 @@ function customShape(it: SymbolItem): string {
     case "line": return `<polyline points="${pts10(it.pts)}"${dashAttr(it.dash)}/>`;
     case "poly": return `<polygon points="${pts10(it.pts)}" class="custom-poly"${dashAttr(it.dash)}${fillAttr(it.fill)}/>`;
     case "rect": return `<rect x="${n10(it.x)}" y="${n10(it.y)}" width="${n10(it.w)}" height="${n10(it.h)}"${it.rx ? ` rx="${n10(it.rx)}"` : ""}${dashAttr(it.dash)}${fillAttr(it.fill)}/>`;
-    case "circle": return `<circle cx="${n10(it.x)}" cy="${n10(it.y)}" r="${n10(it.r)}"${dashAttr(it.dash)}${fillAttr(it.fill)}/>`;
+    case "circle": return `<circle cx="${n10(it.x)}" cy="${n10(it.y)}" r="${n10(it.r)}"${it.fill === "solid" ? SOLID_DOT : dashAttr(it.dash)}/>`;
     case "arc": return `<polyline points="${pts10(arcPts(it.x, it.y, it.r, it.a0, it.a1, Math.max(8, Math.ceil(Math.abs(it.a1 - it.a0) / 6))))}"${dashAttr(it.dash)}/>`;
     case "text": return textLinesSvg(it, ` style="font-size: ${n10(it.size)}px; text-anchor: ${it.al ?? "start"}"`, CUSTOM_SCALE, true);
     case "arrow": return arrowParts(it).map(customShape).join("");
