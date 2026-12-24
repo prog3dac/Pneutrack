@@ -421,6 +421,11 @@ function valveGeometry(comp: ComponentData, state?: SymbolState): Geometry {
   const a12 = comp.actuation_12 ?? "spring";
   const ovr = comp.override ?? "none";
   const hasOverride = ovr !== "none" && (isElectric(a14 as Actuation) || isElectric(a12 as Actuation));
+  // area trasparente per il clic grande come il disegno: le linee da 0,1M da sole sono difficili da colpire
+  const hitArea = (items: SymbolItem[]) => {
+    const b = bboxAll(items);
+    return `<rect class="act-hit" x="${n10(b[0])}" y="${n2(b[1] * M - S / 2)}" width="${n10(b[2] - b[0])}" height="${n10(b[3] - b[1])}"/>`;
+  };
   // un lato: il comando (si aziona con un clic), la riga in alto (molle), il secondo comando e il comando
   // manuale ausiliario (si azionano come il comando ausiliario). Il disegno è quello del lato 14: sul 12 è specchiato.
   const sideSvg = (side: "14" | "12") => {
@@ -448,10 +453,10 @@ function valveGeometry(comp: ComponentData, state?: SymbolState): Geometry {
     // secondo comando dello stesso lato (configuratore)
     const aux = comp[`aux_${side}`];
     if (aux && aux !== "none") {
-      out += part.aux.length ? g(at(part.aux as SymbolItem[], 0), `${cls(ovrOn)} data-side="${side}" data-override="1"`)
+      out += part.aux.length ? g(hitArea(part.aux as SymbolItem[]) + at(part.aux as SymbolItem[], 0), `${cls(ovrOn)} data-side="${side}" data-override="1"`)
         : auxActuator(aux, sx, side === "14" ? -1 : 1, !!ovrOn, n);
     }
-    if (part.override.length) out += g(at(part.override as SymbolItem[], 0), `${cls(ovrOn)} data-side="${side}" data-override="1"`);
+    if (part.override.length) out += g(hitArea(part.override as SymbolItem[]) + at(part.override as SymbolItem[], 0), `${cls(ovrOn)} data-side="${side}" data-override="1"`);
     return out;
   };
   // una posizione: nessun comando
@@ -1049,7 +1054,9 @@ function rotaryGeometry(single = false): Geometry {
  */
 function shutoffGeometry(state?: SymbolState): Geometry {
   const closed = state?.position === "12";
-  const handle = closed ? line(0, 0, 0, -14) + line(-4, -14, 4, -14) : line(0, 0, 16, 0) + line(16, -4, 16, 4);
+  // l'area trasparente (act-hit) rende la leva facile da colpire con il clic
+  const handle = closed ? rect(-5, -15, 10, 15, "act-hit") + line(0, 0, 0, -14) + line(-4, -14, 4, -14)
+    : rect(0, -5, 17, 10, "act-hit") + line(0, 0, 16, 0) + line(16, -4, 16, 4);
   const svg = line(0, 30, 0, 10) + line(0, -10, 0, -30) +
     path("M-8,-10 L8,-10 L0,0 Z", "body") + path("M-8,10 L8,10 L0,0 Z", "body") +
     (closed ? line(-6, 0, 6, 0, "thick") : "") +
@@ -1245,7 +1252,7 @@ function threeWayCockGeometry(state?: SymbolState): Geometry {
   const svg = line(0, 30, 0, 10) + line(0, -10, 0, -30) + line(10, 0, 30, 0) +
     path("M-8,10 L8,10 L0,0 Z", "body") + path("M-8,-10 L8,-10 L0,0 Z", "body") + path("M10,-8 L10,8 L0,0 Z", "body") +
     `<g${state?.active14 ? ` class="active"` : ""} data-side="14">` +
-    (to4 ? line(0, 0, -12, 12) + line(-15, 9, -9, 15) : line(0, 0, -16, 0) + line(-16, -4, -16, 4)) +
+    (to4 ? rect(-16, 0, 16, 16, "act-hit") + line(0, 0, -12, 12) + line(-15, 9, -9, 15) : rect(-17, -5, 17, 10, "act-hit") + line(0, 0, -16, 0) + line(-16, -4, -16, 4)) +
     circle(0, 0, 1.5, "fill") + "</g>";
   return { w: 70, h: 60,
     ports: { 1: { x: 0, y: 30, dir: down }, 2: { x: 0, y: -30, dir: up }, 4: { x: 30, y: 0, dir: right } }, svg };
@@ -1630,17 +1637,17 @@ const dashAttr = (d: Dash) => {
   const pattern = (typeof d === "string" ? d : "0.5 0.35").split(/[\s,]+/).map((v) => n10(Number(v) || 0)).join(" ");
   return ` stroke-dasharray="${pattern}"`;
 };
-const fillAttr = (f: string) => (f === "solid" ? ` style="fill: var(--ink)"` : "");
-/** cerchio pieno: senza contorno, così il diametro esterno è quello quotato (vedi shapeSvg) */
-const SOLID_DOT = ` style="fill: var(--ink); stroke: none"`;
+/** forma piena: senza contorno, così la misura esterna è quella quotata (vedi shapeSvg); vuota: contorno e tratteggio */
+const paintAttr = (it: { fill: string; dash: Dash }) =>
+  (it.fill === "solid" ? ` style="fill: var(--ink); stroke: none"` : dashAttr(it.dash));
 const pts10 = (p: readonly (readonly number[])[]) => p.map((q) => `${n10(q[0] ?? 0)},${n10(q[1] ?? 0)}`).join(" ");
 /** forma dell'editor (in M) nell'SVG dei simboli di Pneutrack (10 unità per M, linea come gli altri simboli) */
 function customShape(it: SymbolItem): string {
   switch (it.t) {
     case "line": return `<polyline points="${pts10(it.pts)}"${dashAttr(it.dash)}/>`;
-    case "poly": return `<polygon points="${pts10(it.pts)}" class="custom-poly"${dashAttr(it.dash)}${fillAttr(it.fill)}/>`;
-    case "rect": return `<rect x="${n10(it.x)}" y="${n10(it.y)}" width="${n10(it.w)}" height="${n10(it.h)}"${it.rx ? ` rx="${n10(it.rx)}"` : ""}${dashAttr(it.dash)}${fillAttr(it.fill)}/>`;
-    case "circle": return `<circle cx="${n10(it.x)}" cy="${n10(it.y)}" r="${n10(it.r)}"${it.fill === "solid" ? SOLID_DOT : dashAttr(it.dash)}/>`;
+    case "poly": return `<polygon points="${pts10(it.pts)}" class="custom-poly"${paintAttr(it)}/>`;
+    case "rect": return `<rect x="${n10(it.x)}" y="${n10(it.y)}" width="${n10(it.w)}" height="${n10(it.h)}"${it.rx ? ` rx="${n10(it.rx)}"` : ""}${paintAttr(it)}/>`;
+    case "circle": return `<circle cx="${n10(it.x)}" cy="${n10(it.y)}" r="${n10(it.r)}"${paintAttr(it)}/>`;
     case "arc": return `<polyline points="${pts10(arcPts(it.x, it.y, it.r, it.a0, it.a1, Math.max(8, Math.ceil(Math.abs(it.a1 - it.a0) / 6))))}"${dashAttr(it.dash)}/>`;
     case "text": return textLinesSvg(it, ` style="font-size: ${n10(it.size)}px; text-anchor: ${it.al ?? "start"}"`, CUSTOM_SCALE, true);
     case "arrow": return arrowParts(it).map(customShape).join("");
@@ -1714,6 +1721,6 @@ export function rotate([x, y]: [number, number], rot: number): [number, number] 
 export function thumbnail(comp: ComponentData, size = 44): string {
   const g = geometry(comp);
   const scale = Math.min(size / g.w, size / g.h, 1);
-  return `<svg viewBox="${-size / 2} ${-size / 2} ${size} ${size}" width="${size}" height="${size}" class="symbol">` +
+  return `<svg viewBox="${-size / 2} ${-size / 2} ${size} ${size}" width="${size}" height="${size}" class="symbol thumb">` +
     `<g transform="scale(${scale})">${g.svg}</g></svg>`;
 }

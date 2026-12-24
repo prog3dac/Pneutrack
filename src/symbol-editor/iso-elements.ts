@@ -86,7 +86,7 @@ be('8.3.3','F028V1','Percorso del flusso nei due versi (freccia 4M)',(x,y)=>arro
 be('8.3.4','F029V1','Flusso diagonale nei due versi (2M x 4M)',(x,y)=>arrow([x,y+4],[x+2,y],{both:true}));
 be('8.3.5','F030V1','Percorso interno ad L (2M x 2M)',(x,y)=>L([[x+2,y],[x+2,y+2],[x,y+2]]));
 be('8.3.6','F031V1','Percorso interno ad U rovesciata (2M)',(x,y)=>L([[x,y+2],[x,y],[x+2,y],[x+2,y+2]]));
-be('8.3.7','F032V1','Percorso interno a U con derivazione (4M)',(x,y)=>{L([[x,y],[x,y+2],[x+4,y+2],[x+4,y]]);DOT(x+2,y+2,.35);L([[x+2,y+2],[x+2,y+4]])});
+be('8.3.7','F032V1','Percorso interno a U con derivazione (4M)',(x,y)=>{L([[x,y],[x,y+2],[x+4,y+2],[x+4,y]]);DOT(x+2,y+2,.5);L([[x+2,y+2],[x+2,y+4]])},{note:'Punto Ø 0,5M (8.2.2)'});
 be('8.3.8','F033V1','Due vie comunicanti (2M, cerchietti)',(x,y)=>{L([[x,y],[x,y+4]]);L([[x+2,y],[x+2,y+4]]);L([[x,y+2],[x+2,y+2]]);CI(x,y+2,.15);CI(x+2,y+2,.15)});
 be('8.3.9','F034V1','Percorso con derivazione (2M)',(x,y)=>{L([[x,y],[x,y+2],[x+2,y+2]]);L([[x+2,y],[x+2,y+4]]);CI(x+2,y+2,.15)});
 be('8.3.10','242V1','Direzione del flusso (triangolo pieno, altezza 1M, apertura 30°)',(x,y)=>{const w=Math.tan(15*Math.PI/180);PG([[x,y],[x-w,y+1],[x+w,y+1]],{fill:'solid'})},{note:'Punta in alto, altezza 1M, angolo 30°'});

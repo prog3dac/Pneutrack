@@ -3,6 +3,14 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.70.2 · 2026-12-24
+
+- **Linee dello schema spesse 0,1M** come vuole la ISO 1219-1 (8.1.1): simboli, collegamenti e fili elettrici. Prima erano 0,16M (0,12M i fili). Nella stampa e nel PDF anche le linee in pressione sono 0,1M. Restano più spesse le linee con un tubo, che seguono il diametro, e a schermo quelle in pressione.
+- **Triangoli, punte di freccia e magneti pieni con la misura esterna della norma:** lo spessore del contorno non si somma più. La punta di freccia è alta 1M (8.3.10), i triangoli hanno il lato di 1M o 2M (8.3.11, 8.3.12).
+- **Segno base 8.3.7 (F032V1):** il punto di giunzione è Ø 0,5M come chiede la 8.2.2 (prima 0,35M), anche nelle valvole del configuratore.
+- Comando manuale ausiliario, secondo comando delle valvole e leva dei rubinetti si azionano in simulazione con un clic in tutta la loro area, non solo sulle linee.
+- Gli schemi e i simboli salvati si aprono come prima: cambia solo lo spessore del disegno.
+
 ## 0.70.1 · 2026-12-24
 
 - **Punti di giunzione con il diametro della ISO 1219-1:** 0,75M tra le linee (8.2.1) e 0,5M dentro un simbolo (8.2.2). Prima lo spessore del contorno si sommava al diametro e i punti apparivano più grandi. Vale per tutti i cerchi pieni, nell'editor dei simboli, nell'archivio dei segni base, nelle anteprime, nello schema e nelle esportazioni.
