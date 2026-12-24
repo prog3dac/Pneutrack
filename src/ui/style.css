@@ -212,13 +212,15 @@ button.link:hover { text-decoration: underline; }
 .menu-body button { justify-self: start; margin-top: 6px; }
 
 .symbol line, .symbol path, .symbol rect, .symbol circle, .symbol polyline {
-  stroke: var(--ink); stroke-width: 1.6; fill: none; stroke-linejoin: round;
+  stroke: var(--ink); stroke-width: 1; /* 0,1M: ISO 1219-1 8.1.1 */ fill: none; stroke-linejoin: round;
 }
 /* zone di comando dei componenti con un simbolo personalizzato: trasparenti, colorate quando il lato è comandato */
 .symbol .side-hit { fill: transparent; stroke: none; }
 .symbol [data-side] .act-hit, .symbol [data-side].active .act-hit { fill: transparent; stroke: none; }
 .symbol [data-side].active .side-hit { fill: var(--accent-soft); fill-opacity: .45; stroke: none; }
-.symbol polygon.custom-poly { stroke: var(--ink); stroke-width: 1.6; fill: none; stroke-linejoin: round; }
+.symbol polygon.custom-poly { stroke: var(--ink); stroke-width: 1; fill: none; stroke-linejoin: round; }
+/* miniature della palette: icone rimpicciolite, con una linea più spessa per restare leggibili */
+.symbol.thumb :where(line, path, rect, circle, polyline), .symbol.thumb polygon.custom-poly { stroke-width: 1.6; }
 .symbol .fill { fill: var(--ink); stroke: none; }
 .symbol .body, .symbol .box { fill: var(--sheet); }
 .symbol .rod { fill: var(--sheet); }
@@ -260,7 +262,7 @@ button.link:hover { text-decoration: underline; }
 
 .line { cursor: pointer; }
 .line .hit { stroke: transparent; stroke-width: 10; fill: none; }
-.line .stroke { stroke: var(--ink); stroke-width: 1.6; fill: none; stroke-linejoin: round; }
+.line .stroke { stroke: var(--ink); stroke-width: 1; fill: none; stroke-linejoin: round; }
 .line.pressurized .stroke { stroke: var(--air); stroke-width: 2.4; }
 .line.p1 .stroke { stroke: var(--p1); } .line.p2 .stroke { stroke: var(--p2); } .line.p3 .stroke { stroke: var(--p3); }
 .line.p4 .stroke { stroke: var(--p4); } .line.p5 .stroke { stroke: var(--p5); }
@@ -268,10 +270,12 @@ button.link:hover { text-decoration: underline; }
 :root:not([data-print]) .line.p1 .stroke { stroke-width: 1.8; } :root:not([data-print]) .line.p2 .stroke { stroke-width: 2.2; }
 :root:not([data-print]) .line.p3 .stroke { stroke-width: 2.6; } :root:not([data-print]) .line.p4 .stroke { stroke-width: 3; }
 :root:not([data-print]) .line.p5 .stroke { stroke-width: 3.4; }
+/* sulla carta la linea in pressione ha lo spessore della norma, 0,1M */
+:root[data-print] .line.pressurized .stroke { stroke-width: 1; }
 .line.exhaust .stroke { stroke: var(--muted); }
 .line.pilot .stroke { stroke-dasharray: 6 4; }
-/* fili del circuito elettrico: sottili e in un colore diverso dalle linee pneumatiche */
-.line.wire .stroke { stroke: var(--wire); stroke-width: 1.2; }
+/* fili del circuito elettrico: in un colore diverso dalle linee pneumatiche */
+.line.wire .stroke { stroke: var(--wire); stroke-width: 1; }
 .line.wire.live .stroke { stroke: var(--live); stroke-width: 2; }
 .line:hover .stroke { stroke-width: 3; }
 #lines.dimmed .line .stroke { opacity: .35; }
@@ -499,7 +503,7 @@ button.icon { border: 0; font-size: 16px; padding: 4px 8px; }
 #app.simulating .component.tune-open .adjust line { stroke: var(--sel); stroke-width: 2.4; }
 #app.simulating .component.tunable:hover .adjust .fill,
 #app.simulating .component.tune-open .adjust .fill { fill: var(--sel); }
-.symbol .needle { stroke: var(--air); stroke-width: 1.6; }
+.symbol .needle { stroke: var(--air); stroke-width: 1; }
 
 /* tubi */
 .bend-handle { fill: var(--sheet); stroke: var(--accent); stroke-width: 1.6; cursor: move; }
