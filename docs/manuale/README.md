@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.71.0**.
+Aggiornato alla versione **0.72.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -161,6 +161,17 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    spostano e il riduttore prende lo scarico della sovrapressione (la finestra lo dice). Filtro con indicatore di
    intasamento, filtro doppio e gruppo semplificato non sono nel file: tengono il simbolo di prima e si trovano nella
    palette.
+   **Misura, segnalazione e convertitori.** *Configura strumento…* (nei dati del componente o con il tasto destro)
+   sceglie tra convertitori, pressostato regolabile, manometri, misuratore e indicatore di portata, termometro e
+   indicatori, con i simboli del file `TRATTAMENTO ARIA`. Nel convertitore si scelgono la grandezza (P pressione, F
+   portata, T temperatura, G posizione, S velocità, W forza, L livello) e l'uscita: a scambio, analogica o digitale.
+   Posizione, velocità e forza si leggono dal cilindro indicato. Il cursore della prova mostra che cosa darebbe
+   l'uscita. In simulazione il valore e il segnale compaiono accanto alla sigla e tra le misure; l'uscita a scambio
+   aziona i contatti che indicano il convertitore nel dato *Azionato da*, mentre i segnali analogici e digitali si
+   vedono soltanto. L'indicatore di portata e il convertitore di livello sono solo grafica e la temperatura è sempre
+   20 °C. Il pressostato elettronico e il sensore di pressione degli schemi già salvati restano come sono: aprendo il
+   configuratore diventano convertitori di pressione con gli stessi dati.
+
    **Sensori e finecorsa.** Nella finestra del cilindro (*Configura cilindro…*) la scheda *Sensori e
    finecorsa* elenca in una tabella gli elementi dello schema che il cilindro aziona: finecorsa elettrici,
    sensori di prossimità, valvole con comando meccanico (rullo, tastatore, leva unidirezionale, lato per

@@ -1243,6 +1243,90 @@ await settled();
   assert.deepEqual([(await c1()).type, (await c1()).grip], ["gripper", "internal"]);
 }
 
+// 11e. configuratore di misura e convertitori: il pressostato elettronico salvato diventa un convertitore, poi legge un cilindro
+await page.evaluate(() => window.pneutrack.loadDoc({
+  name: "Convertitori",
+  components: [
+    { id: "P", type: "pressure_source", params: { pressure: "6 bar" } },
+    { id: "B1", type: "pressure_switch", switch_kind: "electronic", params: { setpoint: "4 bar" } },
+    { id: "C1", type: "double_acting_cylinder", params: { bore: "32 mm", rod: "12 mm", stroke: "100 mm" } },
+    { id: "G", type: "electric_supply", params: { voltage: "24 V" } }, { id: "K1", type: "relay_contact", contact: "no", relay: "B1" }, { id: "H1", type: "signal_lamp" },
+  ],
+  connections: [{ from: "P.1", to: "B1.1" }, { from: "P.1", to: "C1.A" },
+    { from: "G.+", to: "K1.13" }, { from: "K1.14", to: "H1.X1" }, { from: "H1.X2", to: "G.0V" }],
+  layout: { P: { x: -200, y: 100, rot: 0 }, B1: { x: -200, y: -100, rot: 0 }, C1: { x: 0, y: -100, rot: 0 },
+    G: { x: 200, y: 0, rot: 0 }, K1: { x: 300, y: -100, rot: 0 }, H1: { x: 300, y: 100, rot: 0 } },
+}));
+await settled();
+{
+  const get = async (id) => (await page.evaluate(() => window.pneutrack.doc)).components.find((c) => c.id === id);
+  const MC = '[aria-labelledby="mc-title"]', out = () => page.textContent(`${MC} .ac-test output`);
+  const slide = (v) => page.locator(`${MC} input[name="mc-test"]`).fill(String(v));
+  const openMeasure = async (id) => {
+    await openProps(id);
+    await page.click(`${D} button:has-text("Configura strumento…")`);
+    await page.waitForSelector(MC);
+  };
+  const applyMeasure = async () => {
+    await page.click(`${MC} button:has-text("Applica")`);
+    await page.waitForSelector(MC, { state: "detached" });
+    await okProps();
+    await settled();
+  };
+  await openMeasure("B1");
+  assert.equal(await page.inputValue(`${MC} input[name="mc-threshold"]`), "4 bar");
+  await slide(5);
+  assert.equal(await out(), "Uscita attiva");
+  await slide(3.7);
+  assert.equal(await out(), "Uscita attiva", "isteresi di 0,5 bar come nel pressostato");
+  await slide(3);
+  assert.equal(await out(), "Uscita non attiva");
+  if (shots) await page.screenshot({ path: `${shots}/configura-convertitore.png` });
+  await applyMeasure();
+  assert.deepEqual((({ type, converter_output, params }) => ({ type, converter_output, params }))(await get("B1")),
+    { type: "converter", converter_output: "switch", params: { threshold: "4 bar", hysteresis: "0.5 bar" } });
+  assert.equal(await page.evaluate(() => window.pneutrack.doc.connections.some((c) => c.to === "B1.1")), true, "la linea resta");
+  // da pressione a posizione: la soglia in bar non vale più, tornando indietro si ritrova
+  await openMeasure("B1");
+  await page.selectOption(`${MC} select[name="mc-input"]`, "G");
+  assert.equal(await page.inputValue(`${MC} input[name="mc-threshold"]`), "");
+  await page.selectOption(`${MC} select[name="mc-input"]`, "P");
+  assert.equal(await page.inputValue(`${MC} input[name="mc-threshold"]`), "4 bar");
+  await page.selectOption(`${MC} select[name="mc-input"]`, "G");
+  await page.selectOption(`${MC} select[name="mc-cylinder"]`, "C1");
+  await page.fill(`${MC} input[name="mc-threshold"]`, "50");
+  if (shots) await page.screenshot({ path: `${shots}/configura-posizione.png` });
+  await applyMeasure();
+  assert.deepEqual([(await get("B1")).cylinder, (await get("B1")).params.threshold], ["C1", "50 mm"]);
+  await page.keyboard.press("Control+z");
+  await settled();
+  assert.equal((await get("B1")).converter_input, "P", "un solo passo di annulla");
+  await page.keyboard.press("Control+y");
+  await settled();
+  await openMeasure("B1");
+  await page.click(`${MC} [data-family="indicator"]`);
+  await page.selectOption(`${MC} select[name="mc-kind"]`, "digital");
+  await page.selectOption(`${MC} select[name="mc-display_unit"]`, "MPa");
+  assert.match(await out(), /^0,300 MPa$/);
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(MC, { state: "detached" });
+  await okProps();
+  assert.equal((await get("B1")).type, "converter", "Esc non cambia nulla");
+  // in simulazione il cilindro passa la soglia di 50 mm: valore e uscita nel pannello, lampada accesa dal contatto
+  await page.evaluate((b) => {
+    const { doc, loadDoc } = window.pneutrack;
+    loadDoc({ ...doc, components: [...doc.components.map((c) => (c.id === "B1" ? b : c)), { id: "E1", type: "exhaust" }],
+      connections: [...doc.connections, { from: "C1.B", to: "E1.1" }], layout: { ...doc.layout, E1: { x: 60, y: 60, rot: 0 } } });
+  }, await get("B1"));
+  await settled();
+  await page.evaluate(() => window.pneutrack.startSim());
+  await waitLive("converter:B1", "Number(v) > 0.099");
+  assert.equal(await page.textContent('#properties [data-live="converter:B1"]'), "100 mm · uscita attiva");
+  await waitLive("load:H1", "v === '1'");
+  if (shots) await page.screenshot({ path: `${shots}/convertitore-simulazione.png` });
+  await page.evaluate(() => window.pneutrack.stopSim());
+}
+
 // 11d. simboli del file TRATTAMENTO ARIA: grafica scelta nei dati, riduttore con scarico, gruppo FRL con la valvola d'ingresso
 await page.evaluate(() => window.pneutrack.loadDoc({
   name: "Trattamento aria salvato",
@@ -1572,7 +1656,8 @@ await settled();
   assert.equal(await page.isVisible(menu), true, "menu aperto");
   assert.deepEqual(await page.evaluate(() => window.pneutrack.selection), { kind: "component", id: "M" });
   assert.equal(await item("props").count(), 1);
-  assert.equal(await item("configure-valve").count(), 0, "niente configuratore per il manometro");
+  assert.equal(await item("configure-valve").count(), 0, "il manometro non ha il configuratore delle valvole");
+  assert.equal(await item("configure-measure").count(), 1);
   await item("rotate").click();
   assert.equal(await page.isHidden(menu), true, "scelto il comando il menu si chiude");
   assert.equal((await state()).doc.layout.M.rot, 1, "ruotato dal menu");
@@ -1583,7 +1668,8 @@ await settled();
   // da tastiera: Maiusc+F10 sulla selezione, frecce e Invio; i tasti non arrivano alle scorciatoie del foglio
   await page.keyboard.press("Shift+F10");
   assert.equal(await page.isVisible(menu), true, "menu da tastiera");
-  await page.keyboard.press("ArrowDown"); // da «Dati del componente…» a «Ruota»
+  await page.keyboard.press("ArrowDown"); // da «Dati del componente…» a «Configura strumento…»
+  await page.keyboard.press("ArrowDown"); // … a «Ruota»
   await page.keyboard.press("Enter");
   await settled();
   assert.equal((await state()).doc.layout.M.rot, 1, "Invio sulla voce Ruota");

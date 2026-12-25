@@ -9,7 +9,7 @@
 
 export type Dimension =
   | "pressure" | "length" | "area" | "volume" | "force" | "flow" | "conductance"
-  | "mass" | "time" | "angle" | "voltage" | "temperature" | "concentration" | "dimensionless";
+  | "mass" | "time" | "angle" | "voltage" | "temperature" | "concentration" | "speed" | "dimensionless";
 
 export class UnitError extends Error {
   override name = "UnitError";
@@ -33,6 +33,7 @@ const UNITS: Record<string, [Dimension, number]> = {
   // solo dati di catalogo: le temperature restano in gradi Celsius, senza conversioni
   "°C": ["temperature", 1],
   "mg/m3": ["concentration", 1e-6],
+  "m/s": ["speed", 1], "mm/s": ["speed", 1e-3],
   "": ["dimensionless", 1], "%": ["dimensionless", 0.01],
 };
 
@@ -46,13 +47,13 @@ const ALIASES: Record<string, string> = {
 /** Unità principale di ogni dimensione: quella aggiunta quando si scrive solo un numero. */
 export const MAIN_UNIT: Record<Dimension, string> = {
   pressure: "bar", length: "mm", area: "cm2", volume: "cm3", force: "N", flow: "Nl/min",
-  conductance: "dm3/(s·bar)", mass: "kg", time: "s", angle: "deg", voltage: "V", temperature: "°C", concentration: "mg/m3",
+  conductance: "dm3/(s·bar)", mass: "kg", time: "s", angle: "deg", voltage: "V", temperature: "°C", concentration: "mg/m3", speed: "mm/s",
   dimensionless: "",
 };
 
 export const SI_UNIT: Record<Dimension, string> = {
   pressure: "Pa", length: "m", area: "m2", volume: "m3", force: "N", flow: "Nm3/s",
-  conductance: "m3/(s·Pa)", mass: "kg", time: "s", angle: "rad", voltage: "V", temperature: "°C", concentration: "kg/m3", dimensionless: "",
+  conductance: "m3/(s·Pa)", mass: "kg", time: "s", angle: "rad", voltage: "V", temperature: "°C", concentration: "kg/m3", speed: "m/s", dimensionless: "",
 };
 
 const QTY_RE = /^\s*([-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][-+]?\d+)?)\s*(.*?)\s*$/;

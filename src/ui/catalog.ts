@@ -71,6 +71,7 @@ export const SYMBOL_NOTES: Record<string, string> = {
   diaphragm_cylinder: "Camicia con la membrana curva al posto del pistone e la molla di ritorno.",
   pneumatic_muscle: "Tubo con la calza intrecciata (tratti incrociati): muscolo pneumatico, che si accorcia quando è in pressione.",
   pressure_sensor: "Riquadro con la lettera P e l'uscita del segnale: trasduttore di pressione con uscita analogica (ISO 1219-1 X11780).",
+  converter: "Casella con la lettera della grandezza letta (P pressione, F portata, T temperatura, G posizione, S velocità, W forza, L livello) e il segno dell'uscita elettrica: a scambio, analogica o digitale. La casella accanto è l'elettronica integrata.",
   pressure_indicator: "Ottico: cerchio con la croce (ISO 1219-1 X11820); digitale: display; acustico: tromba. In simulazione si accende quando c'è pressione.",
   flow_meter: "Cerchio sulla linea con la freccia del flusso: misuratore di portata (ISO 1219-1 X11850).",
   differential_gauge: "Strumento di misura con due attacchi: manometro differenziale (ISO 1219-1 X11800).",

@@ -87,14 +87,20 @@ percentuale (`"35 %"`) oppure come frazione (`0.35`); vanno da 0 a 100 %.
 | Vuoto | `vacuum_ejector` | Generatore di vuoto (eiettore) | 1, 2 (vuoto), 3, 4 (soffio, con `blowoff: yes`) | `max_vacuum`, `suction_conductance`, `blowoff` |
 | | `vacuum_pump` | Pompa del vuoto | 1 | `vacuum` |
 | | `suction_cup` | Ventosa | 1 | `diameter` |
-| Misura e segnalazione | `pressure_sensor` | Sensore di pressione analogico | 1 | `range_max` |
-| | `pressure_indicator` | Indicatore di pressione | 1 | `indicator_kind` (`optical`, `digital`, `acoustic`), `threshold` |
-| | `flow_meter` | Misuratore di portata | 1, 2 | |
-| | `differential_gauge` | Manometro differenziale | 1, 2 | |
+| Misura e segnalazione | `pressure_sensor` | Sensore di pressione analogico (schemi precedenti; non più nella palette) | 1 | `range_max` |
+| | `converter` | Convertitore di segnale | 1 (P, T); 1, 2 (F); nessuna (G, S, W, L) | `converter_input` (`P`, `F`, `T`, `G`, `S`, `W`, `L`), `converter_output` (`switch`, `analog`, `digital`), `electronics`, `cylinder` (sigla, per G, S, W) |
+| | `pressure_indicator` | Indicatore di pressione | 1 | `indicator_kind` (`optical`, `digital`, `acoustic`), `threshold`, `display_unit` (`bar`, `MPa`, `kPa`) |
+| | `flow_meter` | Misuratore di portata | 1, 2 (solo 1 con l'indicatore) | `meter_kind` (`meter`, `indicator`) |
+| | `differential_gauge` | Manometro differenziale | 1, 2 | `threshold`? |
 | | `thermometer` | Termometro | 1 | |
 
 Il pressostato (`pressure_switch`, categoria «Elettrico») ha l'opzione `switch_kind`: `mechanical`, `electronic`
 o `vacuum` (vacuostato: interviene quando il vuoto supera `setpoint`).
+
+Nel convertitore `threshold`, `hysteresis`, `scale_min` e `scale_max` si scrivono nell'unità dell'ingresso: `"4 bar"`,
+`"500 Nl/min"`, `"60 °C"`, `"80 mm"`, `"200 mm/s"`, `"300 N"`, `"50 %"`. Con l'uscita a scambio valgono soglia, isteresi e
+`switch_logic` (`no`, `nc`); con quella analogica `analog_signal` (`4-20mA`, `0-20mA`, `0-10V`, `1-5V`); con quella
+digitale `resolution` (`8` … `16` bit). `output_type` e `bus` servono alla distinta.
 
 I cilindri e la pinza hanno l'opzione `magnet` (`no`, `yes`): il pistone magnetico per i sensori reed.
 
@@ -302,7 +308,7 @@ punti di connessione elettrici (`wire_junction`), distinti da quelli pneumatici 
 | `pushbutton` | Pulsante, interruttore | S | secondo `contact` | `contact`, `operation`: `momentary` (a impulso) o `latching` (con ritenuta) |
 | `relay_coil` | Bobina di relè | K | A1, A2 | `pickup_time` (tempo di attrazione, 10 ms) |
 | `timer_relay` | Relè temporizzato | KT | A1, A2 | `delay`, `timer_mode`: `on_delay` (ritardato all'eccitazione) o `off_delay` |
-| `relay_contact` | Contatto di relè | K | secondo `contact` | `contact`, `relay`: relè, temporizzatore o pressostato |
+| `relay_contact` | Contatto di relè | K | secondo `contact` | `contact`, `relay`: relè, temporizzatore, pressostato o convertitore con l'uscita a scambio |
 | `valve_solenoid` | Bobina di elettrovalvola | Y | A1, A2 | `drives`: valvola e lato, `"V1.14"` |
 | `limit_switch` | Finecorsa elettrico | S | secondo `contact` | `contact`, `cam` (`"C1+"`), `switch_actuation`: `roller` o `roller_oneway` |
 | `proximity_sensor` | Sensore di prossimità (PNP, 3 fili) | B | BN (+), BU (0V), BK (uscita) | `cam`, `position` (dal fondello, al posto del fine corsa), `range` (campo di rilevamento ±, 3 mm), `sensor_kind` |

@@ -8,7 +8,7 @@
  */
 import raw from "../assets/simboli/TRATTAMENTO_ARIA.json";
 import { CONFIGURABLE_AIR } from "../model/airConfig";
-import { hasLubricator, type ComponentData, type OptionName } from "../model/components";
+import { hasLubricator, optionApplies, type ComponentData, type OptionName } from "../model/components";
 import { parseSymbol } from "../symbol-editor/library";
 import { bbox, mapItem, type Item } from "../symbol-editor/model";
 
@@ -60,6 +60,7 @@ const DRAWINGS = {
   differential_gauge: { area: [-112, -0.75, -108, 5], at: [-110, 3], ports: { 1: [-1, 2, "d"], 2: [1, 2, "d"] } },
   thermometer: { area: [-112, 6, -108, 12], at: [-110, 10], ports: { 1: [0, 2, "d"] } },
   flow_meter: { area: [-112, -18, -108, -10], at: [-110, -14], ports: { 1: [0, 4, "d"], 2: [0, -4, "u"] } },
+  "flow_meter indicator": { area: [-112, -26, -108, -20], at: [-110, -24], ports: { 1: [0, 4, "d"] } },
   "pressure_indicator optical": indicator(-31),
   "pressure_indicator digital": indicator(-41),
   "pressure_indicator acoustic": indicator(-36),
@@ -141,6 +142,26 @@ const groupKey = (auto: boolean, inlet: boolean, parts: string) => `gruppo ${aut
 for (const auto of [false, true]) for (const inlet of [false, true]) for (const parts of ["full", "gauge", "lub", "base"]) {
   COMPOSED[groupKey(auto, inlet, parts)] = group(auto, inlet, parts === "full" || parts === "gauge", parts === "full" || parts === "lub");
 }
+/**
+ * Convertitori: la casella dell'ingresso con la sua lettera e, sulla stessa casella, il segno dell'uscita. L'elettronica
+ * integrata è la casella accanto. Le linee dell'attacco sono quelle del misuratore di portata.
+ */
+const INPUT_IDS: Record<string, number[]> = { F: [1966, 1967, 1982], G: [1968, 1969, 1983], L: [1972, 1973, 1984],
+  P: [1974, 1975, 1986], T: [1976, 1977, 1988], S: [1978, 1979, 1987], W: [1980, 1981, 1989] };
+const INPUT_Y: Record<string, number> = { F: -41, G: -37, L: -33, P: -29, T: -25, S: -21, W: -17 };
+const OUTPUTS: Record<string, Piece> = {
+  switch: { at: [47.5, -41], ids: [1951, 1952] }, analog: { at: [47.5, -37], ids: [1953] },
+  digital: { at: [47.5, -33], ids: [1954, 1955, 1956, 1957] },
+};
+const ELECTRONICS: Piece = { at: [44.5, -17], ids: [1958, 1959, 1960, 1961, 1962, 1963, 2011] };
+const converterKey = (input: string, output: string, electronics: boolean) => `convertitore ${input} ${output}${electronics ? " elettronica" : ""}`;
+for (const input of Object.keys(INPUT_IDS)) for (const output of Object.keys(OUTPUTS)) for (const electronics of [false, true]) {
+  const pieces: Piece[] = [{ at: [31.5, INPUT_Y[input]!], ids: INPUT_IDS[input]! }, OUTPUTS[output]!];
+  if (electronics) pieces.push(ELECTRONICS);
+  if (input === "F") pieces.push({ at: [-110, -14], ids: [1291] }, { at: [-110, -13], ids: [1288] });
+  COMPOSED[converterKey(input, output, electronics)] = { pieces, shift: 0, extra: [],
+    ports: input === "F" ? { 1: [0, 3, "d"], 2: [0, -4, "u"] } : input === "P" || input === "T" ? { 1: [0, 1, "d"] } : {} };
+}
 /** Nome di un disegno: una voce del foglio o una composizione. */
 export type AirDrawing = SheetDrawing | (string & {});
 export const AIR_DRAWINGS = Object.keys(DRAWINGS) as SheetDrawing[];
@@ -150,7 +171,7 @@ export const COMPOSED_DRAWINGS = Object.keys(COMPOSED);
 const SAME_PORTS = new Set<AirDrawing>(["pressure_gauge", "differential_gauge", "thermometer", "check_valve no", "flow_control_valve"]);
 /** Varianti che esistono solo con il disegno del file (riduttori con sfogo, gruppo con la valvola d'ingresso). */
 const ONLY_FILE = new Set<AirDrawing>(["pressure_regulator", "filter_regulator", "filter_regulator auto", "piloted_regulator", "frl_unit inlet",
-  "air_filter none", "air_filter oil", "air_filter absorbing", "air_filter coalescing_auto", "heat_exchanger cool", "heat_exchanger heat",
+  "flow_meter indicator", "air_filter none", "air_filter oil", "air_filter absorbing", "air_filter coalescing_auto", "heat_exchanger cool", "heat_exchanger heat",
   ...COMPOSED_DRAWINGS]);
 
 /** Disegno del foglio per il componente con le sue opzioni; null se il foglio non ha quella variante. */
@@ -158,6 +179,8 @@ export function airDrawing(c: ComponentData): AirDrawing | null {
   const known = (key: string): AirDrawing | null => (key in DRAWINGS || key in COMPOSED ? key : null);
   switch (c.type) {
     case "air_filter": return known(`air_filter ${c.filter_kind ?? "manual"}`);
+    case "flow_meter": return known(c.meter_kind === "indicator" ? "flow_meter indicator" : "flow_meter");
+    case "converter": return known(converterKey(c.converter_input ?? "P", c.converter_output ?? "analog", c.electronics === "yes"));
     case "lubricator": return known(`lubricator ${c.lub_drain ?? "no"}`);
     case "pressure_indicator": return known(`pressure_indicator ${c.indicator_kind ?? "optical"}`);
     case "pressure_switch": return known(`pressure_switch ${c.switch_kind ?? "mechanical"}`);
@@ -185,12 +208,16 @@ export function usesAirArt(c: ComponentData): boolean {
 
 /** Opzioni che nel trattamento dell'aria sceglie il configuratore. */
 const VARIANT = new Set<OptionName>(["filter_kind", "lub_drain", "exchange_kind", "frl_inlet", "frl_style", "filter_drain", "frl_relief", "frl_parts", "look"]);
+/** Scelte del configuratore di misura, segnalazione e convertitori. */
+const MEASURE_VARIANT = new Set<OptionName>(["indicator_kind", "meter_kind", "converter_input", "converter_output", "electronics"]);
 /**
  * Opzioni da mostrare nei dati del componente: la grafica solo dove c'è una scelta; nel gruppo FRL con la valvola
  * d'ingresso filtro e riduttore sono quelli del disegno. Le varianti del trattamento aria disegnate con il file si
  * scelgono nel configuratore; i componenti con il simbolo delle versioni precedenti tengono qui le loro scelte.
  */
 export function optionShown(c: ComponentData, name: OptionName): boolean {
+  if (!optionApplies(c, name)) return false;
+  if (MEASURE_VARIANT.has(name) && (usesAirArt(c) || c.type === "converter")) return false;
   if (c.type === "frl_unit" && name === "lub_oil") return hasLubricator(c);
   if (name === "frl_parts") return false;
   if (c.type === "filter_regulator") {

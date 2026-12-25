@@ -35,6 +35,7 @@
  * | UNUSED_RELAY          | warning | relè o pressostato senza contatti                    |
  * | NOT_SIMULATED         | error   | simbolo personalizzato (solo grafico) con linee collegate |
  */
+import { converterSetting, readsCylinder } from "./converter";
 import { REFERENCE_TYPES } from "./sheets";
 import { CircuitError, nets, parseRef, refCmp, refStr, type CircuitDoc } from "./circuit";
 import {
@@ -341,6 +342,21 @@ export function analyze(data: Pick<CircuitDoc, "components" | "connections">): A
           `${c.id}: ${c.type === "pressure_switch" ? "la porta 1" : "il pilotaggio"} arriva al più a ${fmtBar(barFromPa(pilot))}, sotto la taratura ${c.params.setpoint}: ${c.type === "pressure_switch" ? "il pressostato non interverrà" : "la valvola non commuterà"}`, c.id));
       }
     }
+    if (c.type === "converter") {
+      if (readsCylinder(c.converter_input ?? "P")) {
+        const cyl = c.cylinder ? comps.get(c.cylinder) : undefined;
+        if (!c.cylinder) issues.push(issue("warning", "UNLINKED_REFERENCE", `${c.id}: il convertitore non indica il cilindro che legge`, c.id));
+        else if (!cyl || !isCylinder(cyl.type)) {
+          issues.push(issue("error", "INVALID_REFERENCE", `${c.id}: ${c.cylinder} non è un cilindro dello schema`, c.id));
+        }
+      } else if (c.converter_input === "P" && c.converter_output === "switch") {
+        const p = pAt(`${c.id}.1`), on = converterSetting(c, "threshold");
+        if (p > 0 && p < on * (1 - 1e-9)) {
+          issues.push(issue("warning", "SETPOINT_UNREACHABLE",
+            `${c.id}: la porta 1 arriva al più a ${fmtBar(barFromPa(p))}, sotto la soglia ${fmtBar(barFromPa(on))}: il convertitore non commuterà`, c.id));
+        }
+      }
+    }
     if (minP) {
       let names = c.ports.map((p) => p.name);
       if (c.type === "directional_valve") {
@@ -376,6 +392,9 @@ export function analyze(data: Pick<CircuitDoc, "components" | "connections">): A
   };
 }
 
+/** Convertitore con l'uscita a scambio: aziona i contatti che lo indicano, come un pressostato. */
+export const hasSwitchOutput = (c: { type: string; converter_output?: string } | undefined): boolean =>
+  c?.type === "converter" && c.converter_output === "switch";
 const RELAY_TYPES = new Set(["relay_coil", "timer_relay", "pressure_switch"]);
 
 /** Controlli del circuito elettrico di comando e dei suoi riferimenti alla parte pneumatica. */
@@ -403,9 +422,9 @@ function electricIssues(built: Built, connected: Set<string>): Issue[] {
     if (c.type === "relay_contact") {
       if (!c.relay) {
         out.push(issue("warning", "UNLINKED_REFERENCE", `${c.id}: il contatto non indica il relè che lo aziona`, c.id));
-      } else if (!RELAY_TYPES.has(comps.get(c.relay)?.type ?? "")) {
+      } else if (!RELAY_TYPES.has(comps.get(c.relay)?.type ?? "") && !hasSwitchOutput(comps.get(c.relay))) {
         out.push(issue("error", "INVALID_REFERENCE",
-          `${c.id}: ${c.relay} non è un relè, un temporizzatore o un pressostato dello schema`, c.id));
+          `${c.id}: ${c.relay} non è un relè, un temporizzatore, un pressostato o un convertitore con uscita a scambio dello schema`, c.id));
       } else used.add(c.relay);
     }
     if (c.type === "limit_switch" || c.type === "proximity_sensor") {

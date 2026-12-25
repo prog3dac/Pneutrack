@@ -25,12 +25,14 @@ import {
 import { workingStroke,
   ACTUATION_SHORT, buildComponent, cylinderInfo, isCylinder, isElectric, isLatching, isManual, isManualDetent, isMechanical, isMomentary, isElectricType, isOnePosition, typeList,
   type Actuation, type ComponentData, type ParamSpec, type TypeDef,
-  hasGroupGauge, paramApplies, upgradeComponent,
+  hasGroupGauge, paramApplies, paramDefault, paramUnit, upgradeComponent,
 } from "../model/components";
 import { commonTubeField, editTube, parseLeak, parseScale, parseTube, sameTube, TUBE_SIZES, tubeConductance, tubeLabel, tubeVolume, type Tube, type TubeData, type TubeEdit } from "../model/tubes";
 import { CONFIGURABLE_AIR } from "../model/airConfig";
+import { inputText, signalText } from "../model/converter";
+import { isMeasureConfigurable } from "../model/measureConfig";
 import { fmtG, MAIN_UNIT, Quantity, type Dimension } from "../model/units";
-import { analyze, type Analysis } from "../model/validation";
+import { analyze, hasSwitchOutput, type Analysis } from "../model/validation";
 import { orificeConductance } from "../solver/flow";
 import { compileSim, lineLeakKey, type Tunable, type TunableKind, type ValveSpec } from "../sim/network";
 import { Simulator } from "../sim/simulator";
@@ -60,6 +62,7 @@ import { drawnBox, geometry, placedBox, rotate, thumbnail, type Dir, type Symbol
 import { openValveDialog } from "./valveDialog";
 import { optionShown } from "./airArt";
 import { openAirDialog } from "./airDialog";
+import { displayText, openMeasureDialog } from "./measureDialog";
 import { openCylinderDialog } from "./cylinderDialog";
 import { camCylinder, renameCam } from "../model/cams";
 import { applyLinkChanges, linkedCylinder, linkSummary, linkTargets } from "../model/cylinderLinks";
@@ -479,6 +482,14 @@ function gaugeScale(comp: ComponentData): number {
   } catch { return 10; }
 }
 
+/** Cosa legge e cosa dà un convertitore in questo istante, per l'etichetta e le misure. */
+function converterReading(s: Simulator, comp: ComponentData): string[] {
+  const c = s.net.converters.find((x) => x.id === comp.id), value = s.converterInput(comp.id);
+  if (!c || value === undefined) return [];
+  const out = hasSwitchOutput(comp) ? (s.electricState()?.switched.has(comp.id) ? "uscita attiva" : "uscita non attiva") : signalText(c.comp, value);
+  return [inputText(c.input, value), out];
+}
+
 /** Stato grafico di un componente durante la simulazione. */
 function symbolState(comp: ComponentData): SymbolState | undefined {
   if (comp.type === "directional_valve") {
@@ -508,6 +519,7 @@ function symbolState(comp: ComponentData): SymbolState | undefined {
     return c ? { stroke: c.fraction } : undefined;
   }
   if (hasIntegratedGauge(comp)) return { gauge: s.gauge(`${comp.id}.2`) / gaugeScale(comp) };
+  if (hasSwitchOutput(comp)) return { actuated: !!el?.switched.has(comp.id) };
   if (comp.type === "pressure_indicator") {
     let t = 1;
     try { if (comp.params?.threshold) t = Quantity.coerce(comp.params.threshold).to("bar"); } catch { /* resta 1 bar */ }
@@ -659,12 +671,20 @@ function render() {
       if (cyl) parts.push(comp.type === "rotary_actuator" ? rotaryAngle(comp, cyl.fraction, 0) : `${(cyl.x * 1000).toFixed(0)} mm`);
       if (sim && GAUGE_TYPES.has(comp.type)) parts.push(fmtBar(sim.s.gauge(`${comp.id}.1`)));
       if (sim && hasIntegratedGauge(comp)) parts.push(fmtBar(sim.s.gauge(`${comp.id}.2`)));
-      const q = sim?.s.meterFlow(comp.id);
+      if (sim && comp.type === "converter") parts.push(...converterReading(sim.s, comp));
+      if (sim && comp.type === "pressure_indicator" && comp.indicator_kind === "digital") {
+        parts.push(displayText(sim.s.gauge(`${comp.id}.1`), comp.display_unit));
+      }
+      const q = comp.type === "converter" ? undefined : sim?.s.meterFlow(comp.id);
       if (q !== undefined) parts.push(fmtFlow(q));
       const vq = sim?.s.ventFlow(comp.id);
       if (vq !== undefined) parts.push(`${fmtNum(vq, 1)} Nl/min`);
       if (sim && comp.type === "differential_gauge") {
-        parts.push(`Δ ${fmtBar(sim.s.gauge(`${comp.id}.1`) - sim.s.gauge(`${comp.id}.2`))}`);
+        const drop = sim.s.gauge(`${comp.id}.1`) - sim.s.gauge(`${comp.id}.2`);
+        parts.push(`Δ ${fmtBar(drop)}`);
+        let limit = Infinity;
+        try { if (comp.params?.threshold) limit = Quantity.coerce(comp.params.threshold).to("bar"); } catch { /* senza soglia */ }
+        if (drop >= limit) parts.push("oltre la soglia");
       }
       const left = sim?.s.delayRemaining(comp.id) ?? sim?.s.electric?.remaining(comp.id, sim.s.t);
       if (left != null && left > 0) parts.push(`${left.toFixed(1).replace(".", ",")} s`);
@@ -1764,16 +1784,41 @@ function airConfigButton(comp: ComponentData) {
 function configureAir(id: string) {
   const comp = byId(id);
   if (!comp || sim) return;
-  openAirDialog({
-    comp: structuredClone(comp),
-    onApply: (data) => mutate(() => {
-      const c = byId(id);
-      if (!c) return;
-      const symbol = c.symbol; // il disegno personalizzato resta
-      for (const k of Object.keys(c) as (keyof ComponentData)[]) delete c[k];
-      Object.assign(c, data, symbol ? { symbol } : {});
-      pruneConnections(id);
-    }),
+  openAirDialog({ comp: structuredClone(comp), onApply: (data) => replaceComponent(id, data) });
+}
+
+/** Riassunto e pulsante del configuratore di misura, segnalazione e convertitori. */
+function measureConfigButton(comp: ComponentData) {
+  const box = document.createElement("div");
+  box.className = "valve-config";
+  const p = document.createElement("p");
+  p.className = "help";
+  p.textContent = describeComponent(comp);
+  box.append(p, button("Configura strumento…", () => configureMeasure(comp.id),
+    "Strumenti, indicatori, pressostato e convertitori: grandezza, uscita e dati, con una prova del segnale", "", "wide"));
+  return box;
+}
+
+/** Cilindri dello schema che un convertitore può leggere. */
+const cylinderChoices = (): [string, string][] => allComponents().filter((x) => isCylinder(x.type))
+  .map((x) => [x.id, `${x.id}${x.label ? ` · ${x.label}` : ""}${elsewhere(x.id)}`]);
+
+/** Apre il configuratore degli strumenti: anche il cambio di tipo è un solo passo annullabile. */
+function configureMeasure(id: string) {
+  const comp = byId(id);
+  if (!comp || sim) return;
+  openMeasureDialog({ comp: structuredClone(comp), cylinders: cylinderChoices(), onApply: (data) => replaceComponent(id, data) });
+}
+
+/** Mette al posto del componente quello configurato; le linee sulle porte che non ci sono più si tolgono. */
+function replaceComponent(id: string, data: ComponentData) {
+  mutate(() => {
+    const c = byId(id);
+    if (!c) return;
+    const symbol = c.symbol; // il disegno personalizzato resta
+    for (const k of Object.keys(c) as (keyof ComponentData)[]) delete c[k];
+    Object.assign(c, data, symbol ? { symbol } : {});
+    pruneConnections(id);
   });
 }
 
@@ -1859,7 +1904,7 @@ function newConfiguredValve() {
 }
 
 /** Menu di un riferimento per sigla (bobina → solenoide, contatto → relè, finecorsa → cilindro). */
-function refField(comp: ComponentData, key: "drives" | "relay", label: string, hint: string,
+function refField(comp: ComponentData, key: "drives" | "relay" | "cylinder", label: string, hint: string,
                   choices: [string, string][], codes: string[]) {
   const sel = document.createElement("select");
   sel.name = key;
@@ -1891,11 +1936,14 @@ function electricRefFields(comp: ComponentData): HTMLElement[] {
         ["INVALID_REFERENCE", "NOT_A_SOLENOID", "DUPLICATE_COIL", "UNLINKED_REFERENCE"])];
     }
     case "relay_contact": {
-      const RELAYS: Record<string, string> = { relay_coil: "relè", timer_relay: "temporizzatore", pressure_switch: "pressostato" };
-      const relays = allComponents().filter((x) => RELAYS[x.type])
+      const RELAYS: Record<string, string> = { relay_coil: "relè", timer_relay: "temporizzatore", pressure_switch: "pressostato", converter: "convertitore" };
+      const relays = allComponents().filter((x) => RELAYS[x.type] && (x.type !== "converter" || hasSwitchOutput(x)))
         .map((r) => [r.id, `${r.id} (${RELAYS[r.type]})${elsewhere(r.id)}`] as [string, string]);
       return [refField(comp, "relay", "Azionato da", FIELD_HELP.relay!, relays, ["INVALID_REFERENCE", "UNLINKED_REFERENCE"])];
     }
+    case "converter":
+      return paramApplies(comp, "cylinder") ? [refField(comp, "cylinder", "Cilindro collegato", FIELD_HELP.cylinder!, cylinderChoices(),
+        ["INVALID_REFERENCE", "UNLINKED_REFERENCE"])] : [];
     case "limit_switch":
       return [camLinkField(comp, comp.id, "Azionato da", FIELD_HELP["switch-cam"]!, "nessun cilindro (si aziona a mano in simulazione)")];
     case "proximity_sensor":
@@ -2289,14 +2337,15 @@ function paramInput(comp: ComponentData, p: ParamSpec) {
   const list = comp.type.endsWith("_cylinder") ? standardList(p.name) : null;
   if (list) inp.setAttribute("list", list);
   inp.value = p.percent ? percentText(comp.params?.[p.name]) : comp.params?.[p.name] ?? "";
-  inp.placeholder = p.simDefault ? `predefinito ${p.simDefault}`
+  const missing = paramDefault(p, comp);
+  inp.placeholder = missing ? `predefinito ${missing}`
     : (p.required ? "obbligatorio, " : "") + `es. ${p.unit ? `1 ${p.unit}` : p.share ? "10 %" : EXAMPLE_VALUE[p.dimension] ?? `1 ${PREF_UNIT[p.dimension]}`}`;
   inp.spellcheck = false;
   inp.addEventListener("change", () => mutate(() => {
     const c = byId(comp.id)!;
     c.params ??= {};
     const v = inp.value.trim();
-    const unit = p.percent ? "%" : p.unit ?? PREF_UNIT[p.dimension];
+    const unit = paramUnit(p, c);
     if (v) c.params[p.name] = /^[-+]?[\d.,]+$/.test(v) && unit ? `${v} ${unit}` : v;
     else delete c.params[p.name];
   }));
@@ -2629,6 +2678,7 @@ function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: Com
         isMechanical(comp[`aux_${side}`] as Actuation | undefined))) panel.append(camField(comp, side));
   }
   if (CONFIGURABLE_AIR.has(comp.type)) panel.append(airConfigButton(comp));
+  if (isMeasureConfigurable(comp)) panel.append(measureConfigButton(comp));
   if (CONFIGURABLE_CYLINDERS.has(comp.type)) panel.append(cylinderConfigButton(comp));
   else if (comp.type.endsWith("_cylinder")) {
     panel.append(button("Sensori e finecorsa…", () => configureCylinder(comp.id, { tab: "links" }),
@@ -3253,6 +3303,7 @@ function renameComponent(oldId: string, newId: string) {
       // riferimenti per sigla del circuito elettrico
       if (c.cam) c.cam = renameCam(c.cam, follow);
       if (c.relay === oldId) c.relay = newId;
+      if (c.cylinder === oldId) c.cylinder = newId;
       if (c.drives && splitRef(c.drives)[0] === oldId) c.drives = `${newId}.${splitRef(c.drives)[1]}`;
     }
   });
@@ -3777,7 +3828,7 @@ function resetSim() {
 function newRecorder(s: Simulator): Recorder {
   const labels: Record<string, string> = {};
   for (const c of allComponents()) if (c.label) labels[c.id] = c.label;
-  const gauges = allComponents().filter((c) => c.type === "pressure_gauge" || c.type === "pressure_sensor").map((c) => c.id);
+  const gauges = allComponents().filter((c) => c.type === "pressure_gauge" || c.type === "pressure_sensor" || (c.type === "converter" && (c.converter_input ?? "P") === "P")).map((c) => c.id);
   return new Recorder(s, labels, gauges);
 }
 
@@ -4047,6 +4098,9 @@ function renderSimPanel() {
   for (const g of allComponents().filter((c) => c.type === "pressure_gauge" || c.type === "pressure_sensor")) {
     measure(`${g.type === "pressure_sensor" ? "Sensore" : "Manometro"} ${g.id}`, `port:${g.id}.1`, "Pressione relativa letta dal manometro in questo istante; la sua traccia è nel diagramma delle fasi.");
   }
+  for (const c of sim.s.net.converters) {
+    if (c.input !== "L") measure(`Convertitore ${c.id}`, `converter:${c.id}`, "Grandezza letta dal convertitore in questo istante e segnale in uscita.");
+  }
   for (const g of allComponents().filter(hasIntegratedGauge)) {
     measure(`Manometro ${g.id}`, `port:${g.id}.2`, "Pressione regolata, letta dal manometro del gruppo a valle del riduttore (porta 2).");
   }
@@ -4135,6 +4189,10 @@ function updateSimPanel() {
       const q = s.meterFlow(key) ?? 0;
       dd.textContent = `${fmtFlow(q)} · ${fmtNum(s.meterVolume(key) ?? 0, 2)} Nl passati`;
       dd.dataset.value = q.toFixed(3);
+    } else if (kind === "converter") {
+      const value = s.converterInput(key), comp = anyById(key);
+      dd.textContent = comp && value !== undefined ? converterReading(s, comp).join(" · ") : "— (nessun cilindro collegato)";
+      dd.dataset.value = value === undefined ? "" : String(value);
     } else if (kind === "port") {
       const bar = s.gauge(key);
       dd.textContent = fmtBar(bar);
@@ -5386,7 +5444,7 @@ function ctxTarget(): MenuTarget {
     const inBlock = blockOf(doc, comp.id);
     return { kind: "component",
       configure: comp.type === "directional_valve" ? "valve" : CONFIGURABLE_CYLINDERS.has(comp.type) ? "cylinder"
-        : CONFIGURABLE_AIR.has(comp.type) ? "air" : null,
+        : CONFIGURABLE_AIR.has(comp.type) ? "air" : isMeasureConfigurable(comp) ? "measure" : null,
       sensors: comp.type.endsWith("_cylinder"), inBlock: !!inBlock && inBlock.components.length > 1, linked: hasLinks([comp.id]) };
   }
   if (sel?.kind === "connection" && doc.connections[sel.index]) {
@@ -5542,6 +5600,7 @@ function runCtx(act: MenuAct) {
     case "configure-valve": if (compId) configureValve(compId); break;
     case "configure-cylinder": if (compId) configureCylinder(compId); break;
     case "configure-air": if (compId) configureAir(compId); break;
+    case "configure-measure": if (compId) configureMeasure(compId); break;
     case "sensors": if (compId) configureCylinder(compId, { tab: "links" }); break;
     case "select-block": { const b = compId ? blockOf(doc, compId) : undefined; if (b) select({ kind: "block", id: b.id }); break; }
     case "rotate": rotateSelection(); break;

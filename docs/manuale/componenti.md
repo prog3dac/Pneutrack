@@ -21,7 +21,7 @@ relative, numerazione delle porte, unità) in [README.md](README.md).
 - **Regolazione di portata e pressione**: [Strozzatore bidirezionale](#flow-control-valve), [Strozzatore fisso (ugello)](#fixed-orifice), [Regolatore di flusso unidirezionale](#one-way-flow-control), [Strozzatore a rullo (rallentamento)](#roller-flow-control), [Valvola di avviamento progressivo](#soft-start-valve), [Riduttore di pressione con scarico](#relieving-regulator), [Riduttore pilotato a distanza](#piloted-regulator), [Regolatore proporzionale di pressione](#proportional-regulator), [Moltiplicatore di pressione](#pressure-intensifier), [Valvola limitatrice di pressione](#relief-valve), [Valvola di sequenza](#sequence-valve), [Temporizzatore pneumatico](#time-delay-valve)
 - **Attuatori**: [Cilindro semplice effetto](#single-acting-cylinder), [Cilindro doppio effetto](#double-acting-cylinder), [Cilindro a doppio stelo](#double-rod-cylinder), [Cilindro senza stelo](#rodless-cylinder), [Pinza pneumatica](#gripper), [Cilindro con bloccaggio dello stelo](#locking-cylinder), [Cilindro con bloccaggio di fine corsa](#end-lock-cylinder), [Attuatore a soffietto](#bellows-cylinder), [Cilindro a membrana](#diaphragm-cylinder), [Muscolo pneumatico](#pneumatic-muscle), [Attuatore rotante](#rotary-actuator), [Motore pneumatico](#air-motor)
 - **Vuoto**: [Generatore di vuoto (eiettore)](#vacuum-ejector), [Pompa del vuoto](#vacuum-pump), [Ventosa](#suction-cup)
-- **Misura e segnalazione**: [Sensore di pressione analogico](#pressure-sensor), [Indicatore di pressione](#pressure-indicator), [Misuratore di portata](#flow-meter), [Manometro differenziale](#differential-gauge), [Termometro](#thermometer)
+- **Misura e segnalazione**: [Indicatore di pressione](#pressure-indicator), [Misuratore di portata](#flow-meter), [Convertitore di segnale](#converter), [Manometro differenziale](#differential-gauge), [Termometro](#thermometer)
 - **Elettrico**: [Alimentazione elettrica](#electric-supply), [Pulsante](#pushbutton), [Bobina di relè](#relay-coil), [Relè temporizzato](#timer-relay), [Contatto di relè](#relay-contact), [Bobina di elettrovalvola](#valve-solenoid), [Finecorsa elettrico](#limit-switch), [Sensore di prossimità](#proximity-sensor), [Pressostato](#pressure-switch), [Rimando elettrico](#wire-reference), [Lampada di segnalazione](#signal-lamp)
 
 ## Alimentazione e trattamento aria
@@ -279,6 +279,7 @@ Manometro: mostra la pressione della linea (in simulazione, il valore istantaneo
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
+| `range_max` | Fondo scala | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
 
 <a id="silencer"></a>
@@ -1235,30 +1236,18 @@ Ventosa: tiene il pezzo quando la porta 1 è in vuoto. La forza di presa è il v
 
 ## Misura e segnalazione
 
-<a id="pressure-sensor"></a>
-
-### Sensore di pressione analogico · `pressure_sensor`
-
-Trasduttore di pressione con uscita analogica (per esempio 0–10 V o 4–20 mA) proporzionale alla pressione sulla porta 1. In simulazione mostra la pressione come un manometro.
-
-**Porte**: `1` utilizzo.
-
-| Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
-|---|---|---|---|---|---|
-| `range_max` | Fondo scala | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, obbligatorio | `10 bar` | obbligatorio |
-| `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `16 bar` | — |
-
 <a id="pressure-indicator"></a>
 
 ### Indicatore di pressione · `pressure_indicator`
 
-Indicatore che segnala la presenza di pressione sulla porta 1: ottico (si colora), digitale (display) o acustico. In simulazione si accende sopra la soglia.
+Indicatore che segnala la presenza di pressione sulla porta 1: ottico (si colora), digitale (display) o acustico. In simulazione si accende sopra la soglia; quello digitale mostra anche il valore.
 
 **Porte**: `1` utilizzo.
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `indicator_kind` | Tipo | `optical` Ottico; `digital` Digitale (display); `acoustic` Acustico | `optical` |
+| `display_unit` | Unità mostrata | `bar` bar; `MPa` MPa; `kPa` kPa | `bar` |
 | `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
@@ -1272,12 +1261,13 @@ Indicatore che segnala la presenza di pressione sulla porta 1: ottico (si colora
 
 ### Misuratore di portata · `flow_meter`
 
-Flussometro in linea tra 1 e 2: in simulazione mostra la portata che lo attraversa.
+Flussometro in linea tra 1 e 2: in simulazione mostra la portata che lo attraversa. L'indicatore con un solo attacco è solo un disegno: l'aria non lo attraversa, quindi non può misurarla.
 
 **Porte**: `1` utilizzo, `2` utilizzo.
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
+| `meter_kind` | Tipo | `meter` Misuratore in linea (due attacchi); `indicator` Indicatore (un attacco, solo disegno) | `meter` |
 | `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
@@ -1286,17 +1276,53 @@ Flussometro in linea tra 1 e 2: in simulazione mostra la portata che lo attraver
 | `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | 3 dm3/(s·bar) |
 | `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.45 |
 
+**Voci della palette**: Misuratore di portata; Indicatore di portata.
+
+<a id="converter"></a>
+
+### Convertitore di segnale · `converter`
+
+Convertitore da una grandezza a un segnale elettrico. L'uscita a scambio commuta alla soglia e aziona i contatti che lo indicano; quelle analogica e digitale mostrano il segnale ma non comandano altri componenti. Pressione, portata e temperatura si leggono sulla linea; posizione, velocità e forza da un cilindro. Il livello è solo grafica.
+
+**Porte**: `1` utilizzo.
+
+| Opzione | Descrizione | Scelte | Predefinita |
+|---|---|---|---|
+| `converter_input` | Grandezza in ingresso | `P` P: Pressione; `F` F: Portata; `T` T: Temperatura; `G` G: Posizione; `S` S: Velocità o frequenza; `W` W: Peso o forza; `L` L: Livello | `P` |
+| `converter_output` | Uscita | `switch` Elettrica a scambio; `analog` Elettrica analogica; `digital` Elettrica digitale | `analog` |
+| `electronics` | Elettronica integrata | `no` No; `yes` Sì | `no` |
+| `switch_logic` | Logica dell'uscita | `no` NA (attiva sopra la soglia); `nc` NC (attiva sotto la soglia) | `no` |
+| `analog_signal` | Segnale di uscita | `4-20mA` 4–20 mA; `0-20mA` 0–20 mA; `0-10V` 0–10 V; `1-5V` 1–5 V | `4-20mA` |
+| `resolution` | Risoluzione | `8` 8 bit; `10` 10 bit; `12` 12 bit; `14` 14 bit; `16` 16 bit | `12` |
+| `output_type` | Stadio di uscita | `none` Non indicato; `pnp` PNP; `npn` NPN; `relay` Relè | `none` |
+| `bus` | Protocollo | `none` Non indicato; `io_link` IO-Link; `other` Altro bus di campo | `none` |
+
+| Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
+|---|---|---|---|---|---|
+| `threshold` | Soglia | quella dell'ingresso scelto | catalogo, facoltativo |  | secondo l'ingresso, vedi [calcoli.md](calcoli.md) |
+| `hysteresis` | Isteresi | quella dell'ingresso scelto | catalogo, facoltativo |  | secondo l'ingresso, vedi [calcoli.md](calcoli.md) |
+| `scale_min` | Inizio scala | quella dell'ingresso scelto | catalogo, facoltativo |  | secondo l'ingresso, vedi [calcoli.md](calcoli.md) |
+| `scale_max` | Fondo scala | quella dell'ingresso scelto | catalogo, facoltativo |  | secondo l'ingresso, vedi [calcoli.md](calcoli.md) |
+| `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
+| `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | 3 dm3/(s·bar) |
+| `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.45 |
+| `supply_voltage` | Alimentazione | tensione (V, mV, kV) | catalogo, facoltativo |  | — |
+| `accuracy` | Precisione (del fondo scala) | numero puro (% (0–100 %) o frazione 0–1) | catalogo, facoltativo |  | — |
+
+**Voci della palette**: Convertitore di pressione, uscita a scambio (pressostato elettronico); Convertitore di pressione, uscita analogica; Convertitore di pressione, uscita digitale; Convertitore di portata; Convertitore di temperatura; Convertitore di posizione; Convertitore di velocità; Convertitore di forza; Convertitore di livello.
+
 <a id="differential-gauge"></a>
 
 ### Manometro differenziale · `differential_gauge`
 
-Manometro differenziale: mostra la differenza di pressione tra le porte 1 e 2 (per esempio a cavallo di un filtro, per vedere quando è intasato).
+Manometro differenziale: mostra la differenza di pressione tra le porte 1 e 2 (per esempio a cavallo di un filtro, per vedere quando è intasato). Oltre la soglia, se è indicata, in simulazione lo segnala.
 
 **Porte**: `1` utilizzo, `2` utilizzo.
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
+| `threshold` | Soglia di intasamento | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
 
 <a id="thermometer"></a>
 
@@ -1452,7 +1478,7 @@ Pressostato: si collega alla linea pneumatica con la porta 1 e aziona i contatti
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
 | `hysteresis` | Isteresi | pressione (Pa, kPa, MPa, bar, mbar, psi) | simulazione, facoltativo |  | 0.5 bar |
 
-**Voci della palette**: Pressostato; Pressostato elettronico; Vacuostato.
+**Voci della palette**: Pressostato; Vacuostato.
 
 <a id="wire-reference"></a>
 

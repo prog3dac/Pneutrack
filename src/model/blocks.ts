@@ -128,6 +128,7 @@ export function insertFragment(doc: CircuitDoc, frag: Fragment, at: { x: number;
       const cam = copy[key];
       if (cam) copy[key] = renameCam(cam, (id) => rename.get(id) ?? id);
     }
+    if (copy.cylinder) copy.cylinder = rename.get(copy.cylinder) ?? copy.cylinder;
     doc.components.push(copy);
     const p = frag.layout[c.id] ?? { x: 0, y: 0, rot: 0 };
     doc.layout[copy.id] = { x: at.x + p.x, y: at.y + p.y, rot: p.rot || 0, ...(p.mirror ? { mirror: true } : {}) };
