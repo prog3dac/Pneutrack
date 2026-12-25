@@ -5,7 +5,7 @@ import { buildComponent, typeList, type ComponentData } from "../src/model/compo
 import { compileSim } from "../src/sim/network";
 import { Simulator } from "../src/sim/simulator";
 import { bbox, bboxAll } from "../src/symbol-editor/model";
-import { AIR_DRAWINGS, airArt, airDrawing, optionShown, sheetItems, usesAirArt } from "../src/ui/airArt";
+import { AIR_DRAWINGS, airArt, airDrawing, COMPOSED_DRAWINGS, optionShown, sheetItems, usesAirArt } from "../src/ui/airArt";
 import { geometry } from "../src/ui/symbols";
 
 const X = (type: string, o: Partial<ComponentData> = {}): ComponentData => ({ id: "X1", type, look: "file", ...o });
@@ -13,6 +13,8 @@ const FRL_IN = X("frl_unit", { params: { setpoint: "4 bar" }, frl_inlet: "yes" }
 /** tratti di ogni disegno nel foglio (senza i testi): se cambia il file, si rivede la tabella dei riquadri */
 const COUNT: Record<string, number> = {
   air_reservoir: 3, "air_filter manual": 6, "air_filter auto": 7, "air_filter coalescing": 6, "air_filter separator": 5,
+  "air_filter none": 4, "air_filter oil": 8, "air_filter absorbing": 7, "air_filter coalescing_auto": 7,
+  "heat_exchanger cool": 6, "heat_exchanger heat": 6, "filter_regulator auto": 15,
   "air_filter centrifugal": 4, air_dryer: 5, "lubricator no": 4, "lubricator yes": 6, pressure_gauge: 3, differential_gauge: 4,
   thermometer: 4, flow_meter: 5, "pressure_indicator optical": 5, "pressure_indicator digital": 6, "pressure_indicator acoustic": 6,
   "pressure_switch mechanical": 6, "check_valve no": 4, "check_valve yes": 5, pilot_check_valve: 10, double_pilot_check: 19,
@@ -50,8 +52,7 @@ describe("grafica dal file TRATTAMENTO ARIA", () => {
         expect(ports.map((p) => p.name).sort(), key).toEqual(def.ports(c as never).map((p) => p.name).sort());
       }
     }
-    // «lubrificatore con scarico» si sceglie nei dati, non ha una voce nella palette
-    expect(AIR_DRAWINGS.filter((d) => !seen.has(d))).toEqual(["lubricator yes"]);
+    expect(AIR_DRAWINGS.filter((d) => !seen.has(d))).toEqual([]);
   });
 
   it("i componenti nuovi prendono il disegno del file, quelli salvati tengono attacchi e simbolo", () => {
@@ -71,6 +72,25 @@ describe("grafica dal file TRATTAMENTO ARIA", () => {
     // varianti che il foglio non ha
     for (const c of [X("air_filter", { filter_kind: "carbon" }), X("quick_coupling"), X("frl_unit", { filter_drain: "auto", frl_relief: "yes" }),
       X("pressure_regulator", { relief: "yes", gauge_fitted: "yes" }), X("pressure_switch", { switch_kind: "vacuum" })]) expect(airDrawing(c)).toBeNull();
+  });
+
+  it("le composizioni usano solo tratti del foglio, più prolungamenti e cornice, con gli attacchi sulla griglia", () => {
+    expect(COMPOSED_DRAWINGS).toHaveLength(17);
+    for (const d of COMPOSED_DRAWINGS) {
+      const art = airArt(d)!;
+      for (const p of art.ports) expect([p.x % 1, p.y % 1].map(Math.abs), d).toEqual([0, 0]);
+      // i tratti aggiunti hanno id 0: al più due prolungamenti e una cornice
+      expect(art.items.filter((i) => i.id === 0).length, d).toBeLessThanOrEqual(2);
+      const b = bboxAll(art.items);
+      for (const p of art.ports) expect(p.x === b[0] || p.x === b[2], d).toBe(true);
+    }
+    // il gruppo intero composto è lo stesso disegno, con gli stessi attacchi, di quello del foglio
+    const key = (a: ReturnType<typeof airArt>) => a!.items.filter((i) => i.id && !(i.t === "line" && i.dash === "2.4 0.3 0.1 0.3"))
+      .map((i) => `${i.id} ${bbox(i).map((v) => v.toFixed(3))}`).sort();
+    for (const [a, b] of [["gruppo manual full inlet", "frl_unit inlet"], ["gruppo manual full", "frl_unit"]] as const) {
+      expect(airArt(a)!.ports, a).toEqual(airArt(b)!.ports);
+      expect(key(airArt(a)), a).toEqual(key(airArt(b)));
+    }
   });
 
   it("lubrificatori abbinati come da norma, cornice continua del filtro riduttore (X12150)", () => {

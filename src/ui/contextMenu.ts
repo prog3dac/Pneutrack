@@ -4,7 +4,7 @@
 
 /** Comandi del menu; app.ts li esegue. */
 export type MenuAct =
-  | "props" | "configure-valve" | "configure-cylinder" | "sensors" | "select-block"
+  | "props" | "configure-valve" | "configure-cylinder" | "configure-air" | "sensors" | "select-block"
   | "rotate" | "mirror-h" | "mirror-v" | "straighten-linked"
   | "cut" | "copy" | "duplicate" | "delete"
   | "split-here" | "straighten-line" | "clear-bends" | "side-from" | "side-to" | "select-same-tube"
@@ -28,7 +28,7 @@ export type MenuEntry =
 export interface LineEnd { vertical: boolean; side: boolean; locked: boolean }
 
 export type MenuTarget =
-  | { kind: "component"; configure: "valve" | "cylinder" | null; sensors: boolean; inBlock: boolean; linked: boolean }
+  | { kind: "component"; configure: "valve" | "cylinder" | "air" | null; sensors: boolean; inBlock: boolean; linked: boolean }
   | { kind: "connection"; wire: boolean; direct: boolean; bends: boolean; from: LineEnd | null; to: LineEnd | null;
       sameTube: number; tube: boolean }
   | { kind: "lines"; bends: boolean; count: number }
@@ -85,6 +85,7 @@ export function contextMenuItems(t: MenuTarget): MenuEntry[] {
       const out: MenuEntry[] = [{ act: "props", label: "Dati del componente…", key: "Invio" }];
       if (t.configure === "valve") out.push({ act: "configure-valve", label: "Configura valvola…" });
       if (t.configure === "cylinder") out.push({ act: "configure-cylinder", label: "Configura cilindro…" });
+      if (t.configure === "air") out.push({ act: "configure-air", label: "Configura trattamento aria…" });
       if (t.sensors) out.push({ act: "sensors", label: "Sensori e finecorsa…" });
       out.push(SEP, { act: "rotate", label: "Ruota", key: "R" }, ...mirror(), snapGrid(), straightenLinked(t.linked), SEP, ...clipboard(), SEP);
       if (t.inBlock) out.push({ act: "select-block", label: "Seleziona il blocco" });

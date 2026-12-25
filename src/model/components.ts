@@ -47,6 +47,10 @@ export interface ParamSpec {
   percent?: boolean;
   /** ammette valori negativi (angolo di montaggio) */
   signed?: boolean;
+  /** percentuale che non è un'apertura (intasamento, condensa separata): cambia solo i messaggi */
+  share?: boolean;
+  /** unità di un numero scritto da solo, se non è quella principale della dimensione */
+  unit?: string;
 }
 
 /** Voce della palette: un tipo con opzioni e parametri già scelti. */
@@ -63,7 +67,8 @@ export type OptionName =
   | "check_spring" | "rotary_kind" | "motor_kind" | "filter_kind" | "frl_style" | "filter_drain" | "frl_relief" | "lub_drain"
   | "switch_kind"
   | "indicator_kind" | "blowoff" | "gauge_fitted" | "single_kind" | "spring_return" | "rodless_kind"
-  | "look" | "cushion_fixed" | "stroke_adjust" | "grip" | "relief" | "frl_inlet";
+  | "look" | "cushion_fixed" | "stroke_adjust" | "grip" | "relief" | "frl_inlet"
+  | "frl_parts" | "exchange_kind" | "port_size" | "dryer_kind" | "lub_oil";
 
 export interface OptionSpec {
   name: OptionName;
@@ -138,6 +143,16 @@ export interface ComponentData {
   relief?: string;
   /** gruppo FRL con la valvola 3/2 manuale d'ingresso: "no" o "yes" */
   frl_inlet?: string;
+  /** gruppo FRL composto nel configuratore: "standard" (com'era fino alla 0.70), "full", "gauge", "lub", "base" */
+  frl_parts?: string;
+  /** scambiatore di calore: "cool" (raffreddatore) o "heat" (riscaldatore) */
+  exchange_kind?: string;
+  /** filettatura degli attacchi: "none" o la misura ("1/4") */
+  port_size?: string;
+  /** principio dell'essiccatore: "none" (non indicato), "adsorption", "refrigeration", "membrane" */
+  dryer_kind?: string;
+  /** olio del lubrificatore: "none" (non indicato), "vg22", "vg32", "vg46" */
+  lub_oil?: string;
   /** comando manuale ausiliario dei solenoidi: "none", "push" (a impulso), "detent" (con arresto) */
   override?: string;
   /** pistone magnetico (per i sensori magnetici): "no" o "yes" */
@@ -162,7 +177,10 @@ export interface ComponentData {
   rotary_kind?: string;
   /** motore pneumatico: "reversible" (due sensi) o "one_way" (un senso) */
   motor_kind?: string;
-  /** filtro: "manual", "auto", "coalescing", "carbon", "separator", "centrifugal", "indicator", "double" */
+  /**
+   * filtro: "none" (senza scarico), "manual", "auto", "oil", "absorbing", "coalescing", "coalescing_auto", "separator",
+   * "separator_auto", "centrifugal"; solo con il simbolo delle versioni precedenti "carbon", "indicator", "double"
+   */
   filter_kind?: string;
   /** gruppo FRL: "detailed" o "simplified" */
   frl_style?: string;
@@ -226,6 +244,11 @@ export interface Component {
   look?: "classic" | "file";
   relief?: "no" | "yes";
   frl_inlet?: "no" | "yes";
+  frl_parts?: FrlParts;
+  exchange_kind?: "cool" | "heat";
+  port_size?: string;
+  dryer_kind?: string;
+  lub_oil?: string;
   override?: "none" | "push" | "detent";
   magnet?: "no" | "yes";
   single_kind?: "push" | "pull";
@@ -352,6 +375,21 @@ const conductance = (def: string) =>
   p("conductance", "Conduttanza C", "conductance", { group: "sim", simDefault: def });
 const critical = (def: string) =>
   p("critical_ratio", "Rapporto critico b", "dimensionless", { group: "sim", simDefault: def, below: 1 });
+/** Dati di catalogo comuni ai componenti di trattamento dell'aria. */
+const PORT_SIZE: OptionSpec = { name: "port_size", label: "Attacchi", default: "none",
+  choices: [["none", "Non indicati"], ...["1/8", "1/4", "3/8", "1/2", "3/4", "1"].map((s): [string, string] => [s, s])] };
+const LUB_OIL: OptionSpec = { name: "lub_oil", label: "Olio", default: "none",
+  choices: [["none", "Non indicato"], ["vg22", "ISO VG 22"], ["vg32", "ISO VG 32"], ["vg46", "ISO VG 46"]] };
+/** caduta di pressione con cui il catalogo misura Qn: 1 bar (6 → 5 bar) salvo i filtri fini, spesso 0,07 bar */
+const FLOW_DROP = p("flow_drop", "Caduta di pressione della prova di Qn", "pressure", { simDefault: "1 bar" });
+const CLOGGING = p("clogging", "Intasamento della cartuccia", "dimensionless",
+  { group: "sim", simDefault: "0 %", percent: true, share: true });
+const FILTRATION = p("filtration", "Grado di filtrazione", "length", { unit: "µm" });
+const CONDENSATE = p("condensate_removal", "Condensa separata", "dimensionless", { percent: true, share: true });
+const DRAIN_MIN = p("drain_min_pressure", "Pressione minima dello scarico automatico", "pressure");
+const LUB_MIN_FLOW = p("lub_min_flow", "Portata minima per lubrificare", "flow");
+const FILTER_DRAIN: OptionSpec = { name: "filter_drain", label: "Scarico condensa", default: "manual",
+  choices: [["manual", "Manuale"], ["auto", "Automatico"]] };
 /** portata nominale di catalogo: se la conduttanza C manca, la simulazione ricava C da qui */
 const FLOW = p("flow", "Portata nominale Qn", "flow");
 /** apertura della vite di regolazione di uno strozzatore */
@@ -529,7 +567,8 @@ export function upgradeComponent(raw: ComponentData): boolean {
  * l'ammortizzo; la posizione del sensore solo negli schemi delle versioni precedenti (ora la quota sta nel
  * riferimento al cilindro, «C1@80 mm», e si imposta nella scheda Sensori e finecorsa del cilindro).
  */
-export function paramApplies(c: { type?: string; cushioning?: string; cushion_fixed?: string; stroke_adjust?: string; params?: Record<string, string> }, name: string): boolean {
+export function paramApplies(c: Omit<ComponentData, "id" | "type"> & { type?: string }, name: string): boolean {
+  if (c.type === "air_filter" || c.type === "frl_unit" || c.type === "filter_regulator") return airParamApplies(c, name);
   if (c.type === "proximity_sensor" && name === "position") return !!c.params?.position;
   const cu = c.cushioning ?? "none";
   if (name === "cushion_length") return cu !== "none";
@@ -538,6 +577,20 @@ export function paramApplies(c: { type?: string; cushioning?: string; cushion_fi
   if (name === "stroke_reduction") return c.stroke_adjust === "yes";
   return true;
 }
+/** Dati dei filtri e dei gruppi che servono solo con lo scarico automatico, la tazza della condensa o il lubrificatore. */
+function airParamApplies(c: Omit<ComponentData, "id" | "type"> & { type?: string }, name: string): boolean {
+  const kind = c.type === "air_filter" ? c.filter_kind ?? "manual" : "group";
+  if (name === "drain_min_pressure") return kind === "group" ? c.filter_drain === "auto" : /auto$/.test(kind);
+  if (name === "condensate_removal") return ["group", "manual", "auto", "separator", "separator_auto", "centrifugal"].includes(kind);
+  if (name === "oil_residual") return ["oil", "absorbing", "coalescing", "coalescing_auto", "carbon", "double"].includes(kind);
+  if (name === "filtration" || name === "clogging") return !["separator", "separator_auto", "centrifugal"].includes(kind);
+  if (name === "lub_min_flow") return hasLubricator(c);
+  return true;
+}
+/** Parti di un gruppo FRL composto nel configuratore. */
+export type FrlParts = "standard" | "full" | "gauge" | "lub" | "base";
+export const hasLubricator = (c: { frl_parts?: string }): boolean => c.frl_parts !== "gauge" && c.frl_parts !== "base";
+export const hasGroupGauge = (c: { frl_parts?: string }): boolean => c.frl_parts !== "lub" && c.frl_parts !== "base";
 /** Ammortizzo di un fine corsa: fondello ("cap", in rientro) o testata ("rod", in uscita). */
 export type CushionEnd = "none" | "fixed" | "adjustable";
 export function cushionEnd(c: { cushioning?: string; cushion_fixed?: string }, end: "cap" | "rod"): CushionEnd {
@@ -644,20 +697,30 @@ const DEFS: TypeDef[] = [
   },
   {
     type: "air_filter", label: "Filtro", category: AIR,
-    doc: "Filtro dell'aria compressa: trattiene impurità e condensa. Il tipo cambia il simbolo, non la simulazione.",
-    params: [MAX_P, FLOW, conductance("2 dm3/(s·bar)"), critical("0.4")],
+    doc: "Filtro dell'aria compressa: trattiene impurità e condensa. In simulazione è un passaggio con la sua " +
+      "conduttanza, che l'intasamento riduce. Il tipo cambia il simbolo, non la simulazione.",
+    params: [MAX_P, FLOW, FLOW_DROP, FILTRATION, p("oil_residual", "Olio residuo", "concentration", { unit: "mg/m3" }), CONDENSATE, DRAIN_MIN,
+             conductance("2 dm3/(s·bar)"), critical("0.4"), CLOGGING],
     options: [{ name: "filter_kind", label: "Tipo", default: "manual", choices: [
+      ["none", "Senza scarico della condensa"],
       ["manual", "Con scarico manuale della condensa"], ["auto", "Con scarico automatico della condensa"],
-      ["coalescing", "A coalescenza (disoleatore, microfiltro)"], ["carbon", "A carboni attivi"],
-      ["separator", "Separatore di condensa"], ["centrifugal", "Separatore centrifugo (ciclone)"],
-      ["indicator", "Con indicatore di intasamento"], ["double", "Doppio (prefiltro e filtro fine)"]] }, AIR_LOOK],
+      ["oil", "Disoleatore"], ["absorbing", "Assorbente (carboni attivi)"],
+      ["coalescing", "A coalescenza, scarico manuale"], ["coalescing_auto", "A coalescenza, scarico automatico"],
+      ["separator", "Separatore di condensa, scarico manuale"], ["separator_auto", "Separatore di condensa, scarico automatico"],
+      ["centrifugal", "Separatore centrifugo (ciclone)"],
+      ["carbon", "A carboni attivi (simbolo precedente)"],
+      ["indicator", "Con indicatore di intasamento"], ["double", "Doppio (prefiltro e filtro fine)"]] }, PORT_SIZE, AIR_LOOK],
     defaults: { max_pressure: "16 bar" },
     presets: [
+      { label: "Filtro senza scarico", options: { filter_kind: "none" } },
       { label: "Filtro con scarico manuale", options: { filter_kind: "manual" } },
       { label: "Filtro con scarico automatico", options: { filter_kind: "auto" } },
-      { label: "Filtro a coalescenza (disoleatore)", options: { filter_kind: "coalescing" } },
-      { label: "Filtro a carboni attivi", options: { filter_kind: "carbon" } },
-      { label: "Separatore di condensa", options: { filter_kind: "separator" } },
+      { label: "Filtro disoleatore", options: { filter_kind: "oil" } },
+      { label: "Filtro assorbente (carboni attivi)", options: { filter_kind: "absorbing" } },
+      { label: "Filtro a coalescenza, scarico manuale", options: { filter_kind: "coalescing" } },
+      { label: "Filtro a coalescenza, scarico automatico", options: { filter_kind: "coalescing_auto" } },
+      { label: "Separatore di condensa, scarico manuale", options: { filter_kind: "separator" } },
+      { label: "Separatore di condensa, scarico automatico", options: { filter_kind: "separator_auto" } },
       { label: "Separatore centrifugo", options: { filter_kind: "centrifugal" } },
       { label: "Filtro con indicatore di intasamento", options: { filter_kind: "indicator" } },
       { label: "Filtro doppio", options: { filter_kind: "double" } },
@@ -667,10 +730,15 @@ const DEFS: TypeDef[] = [
   },
   {
     type: "lubricator", label: "Lubrificatore", category: AIR,
-    doc: "Lubrificatore: nebulizza olio nell'aria.",
-    params: [MAX_P, FLOW, conductance("2 dm3/(s·bar)"), critical("0.4")],
-    options: [{ name: "lub_drain", label: "Scarico", default: "no", choices: [["no", "Senza scarico"], ["yes", "Con scarico manuale"]] }, AIR_LOOK],
+    doc: "Lubrificatore: nebulizza olio nell'aria. In simulazione è un passaggio con la sua conduttanza.",
+    params: [MAX_P, FLOW, FLOW_DROP, LUB_MIN_FLOW, conductance("2 dm3/(s·bar)"), critical("0.4")],
+    options: [{ name: "lub_drain", label: "Drenaggio", default: "no", choices: [["no", "Senza drenaggio"], ["yes", "Con drenaggio manuale"]] },
+      PORT_SIZE, LUB_OIL, AIR_LOOK],
     defaults: { max_pressure: "16 bar" },
+    presets: [
+      { label: "Lubrificatore", options: { lub_drain: "no" } },
+      { label: "Lubrificatore con drenaggio", options: { lub_drain: "yes" } },
+    ],
     ports: () => [port("1", "supply"), port("2", "work")],
     paths: () => both("1", "2"),
   },
@@ -681,17 +749,21 @@ const DEFS: TypeDef[] = [
       "Con la valvola d'ingresso, una 3/2 manuale con arresto apre l'aria al gruppo; chiusa, la toglie e scarica l'impianto. " +
       "In simulazione parte aperta; un clic sul comando la chiude.",
     params: [p("setpoint", "Pressione regolata", "pressure", { required: true }), SET_MIN, SET_MAX, MAX_P,
-             FLOW, conductance("1.5 dm3/(s·bar)"), critical("0.35")],
+             FLOW, FLOW_DROP, FILTRATION, CONDENSATE, DRAIN_MIN, LUB_MIN_FLOW,
+             conductance("1.5 dm3/(s·bar)"), critical("0.35"), CLOGGING],
     options: [
       { name: "frl_inlet", label: "Valvola d'ingresso", default: "no", choices: [
         ["no", "Senza"], ["yes", "3/2 manuale con arresto"]] },
       { name: "frl_style", label: "Simbolo", default: "detailed", choices: [
         ["detailed", "Dettagliato (filtro, riduttore, manometro, lubrificatore)"], ["simplified", "Semplificato"]] },
-      { name: "filter_drain", label: "Scarico condensa", default: "manual", choices: [
-        ["manual", "Manuale"], ["auto", "Automatico"]] },
+      FILTER_DRAIN,
       { name: "frl_relief", label: "Riduttore", default: "no", choices: [
         ["no", "Senza scarico"], ["yes", "Con scarico (sfogo in atmosfera)"]] },
-      AIR_LOOK,
+      { name: "frl_parts", label: "Composizione", default: "standard", choices: [
+        ["standard", "Filtro, riduttore, manometro e lubrificatore (gruppo fisso)"],
+        ["full", "Filtro, riduttore, manometro e lubrificatore"], ["gauge", "Filtro, riduttore e manometro"],
+        ["lub", "Filtro, riduttore e lubrificatore"], ["base", "Filtro e riduttore"]] },
+      PORT_SIZE, LUB_OIL, AIR_LOOK,
     ],
     defaults: { setpoint: "6 bar", max_pressure: "16 bar", ...REG_RANGE },
     presets: [
@@ -700,7 +772,7 @@ const DEFS: TypeDef[] = [
       { label: "Gruppo FRL, scarico condensa manuale",
         options: { frl_style: "detailed", filter_drain: "manual", frl_relief: "yes" } },
       { label: "Gruppo FRL, scarico condensa automatico",
-        options: { frl_style: "detailed", filter_drain: "auto", frl_relief: "yes" } },
+        options: { frl_style: "detailed", filter_drain: "auto", frl_relief: "yes", frl_parts: "full" } },
       { label: "Gruppo FRL, simbolo semplificato", options: { frl_style: "simplified" } },
     ],
     ports: () => [port("1", "supply"), port("2", "work")],
@@ -727,11 +799,13 @@ const DEFS: TypeDef[] = [
       "pressione regolata." +
       " Con lo scarico, se la pressione a valle supera la taratura l'eccesso esce in atmosfera dal corpo.",
     params: [p("setpoint", "Pressione regolata", "pressure", { required: true }), SET_MIN, SET_MAX, MAX_P,
-             FLOW, conductance("1.5 dm3/(s·bar)"), critical("0.35")],
-    options: [GAUGE_OPTION, RELIEF_OPTION],
+             FLOW, FLOW_DROP, FILTRATION, CONDENSATE, DRAIN_MIN,
+             conductance("1.5 dm3/(s·bar)"), critical("0.35"), CLOGGING],
+    options: [GAUGE_OPTION, RELIEF_OPTION, FILTER_DRAIN, PORT_SIZE],
     defaults: { setpoint: "6 bar", max_pressure: "16 bar", ...REG_RANGE },
     presets: [
       { label: "Filtro riduttore", options: { gauge_fitted: "no" } },
+      { label: "Filtro riduttore, scarico condensa automatico", options: { gauge_fitted: "no", filter_drain: "auto" } },
       { label: "Filtro riduttore con manometro", options: { gauge_fitted: "yes" } },
     ],
     ports: () => [port("1", "supply"), port("2", "work")],
@@ -739,10 +813,30 @@ const DEFS: TypeDef[] = [
   },
   {
     type: "air_dryer", label: "Essiccatore", category: AIR,
-    doc: "Essiccatore: toglie l'umidità dall'aria compressa. In simulazione è un passaggio con la sua conduttanza.",
-    params: [MAX_P, FLOW, conductance("2 dm3/(s·bar)"), critical("0.4")],
-    options: [AIR_LOOK],
+    doc: "Essiccatore: toglie l'umidità dall'aria compressa. In simulazione è un passaggio con la sua conduttanza. " +
+      "L'aria di rigenerazione, se indicata, esce sempre in atmosfera dal lato dell'ingresso.",
+    params: [MAX_P, FLOW, FLOW_DROP, p("dew_point", "Punto di rugiada in pressione", "temperature", { signed: true }),
+             conductance("2 dm3/(s·bar)"), critical("0.4"),
+             p("purge", "Aria di rigenerazione (parte di Qn)", "dimensionless", { group: "sim", simDefault: "0 %", percent: true, share: true })],
+    options: [{ name: "dryer_kind", label: "Principio", default: "none", choices: [["none", "Non indicato"],
+      ["adsorption", "Ad adsorbimento"], ["refrigeration", "A ciclo frigorifero"], ["membrane", "A membrana"]] }, PORT_SIZE, AIR_LOOK],
     defaults: { max_pressure: "16 bar" },
+    ports: () => [port("1", "supply"), port("2", "work")],
+    paths: () => both("1", "2"),
+  },
+  {
+    type: "heat_exchanger", label: "Scambiatore di calore", category: AIR,
+    doc: "Raffreddatore o riscaldatore dell'aria compressa. In simulazione è un passaggio con la sua conduttanza: " +
+      "la temperatura dell'aria non cambia, le due temperature sono dati di catalogo.",
+    params: [MAX_P, FLOW, FLOW_DROP, p("temp_in", "Temperatura in ingresso", "temperature", { signed: true }),
+             p("temp_out", "Temperatura in uscita", "temperature", { signed: true }),
+             conductance("2 dm3/(s·bar)"), critical("0.4")],
+    options: [{ name: "exchange_kind", label: "Tipo", default: "cool", choices: [["cool", "Raffreddatore"], ["heat", "Riscaldatore"]] }, PORT_SIZE],
+    defaults: { max_pressure: "16 bar" },
+    presets: [
+      { label: "Raffreddatore", options: { exchange_kind: "cool" } },
+      { label: "Riscaldatore", options: { exchange_kind: "heat" } },
+    ],
     ports: () => [port("1", "supply"), port("2", "work")],
     paths: () => both("1", "2"),
   },
@@ -1692,7 +1786,7 @@ export function buildComponent(raw: ComponentData): Component {
       throw new ParameterError(`${id}.${spec.name}: deve essere ${allowZero ? "positivo o nullo" : "positivo"} (${qty})`);
     }
     if (spec.percent && qty.si > 1 + 1e-9) {
-      throw new ParameterError(`${id}.${spec.name}: va da 0 % (chiuso) a 100 % (tutto aperto) (${qty})`);
+      throw new ParameterError(`${id}.${spec.name}: va da ${spec.share ? "0 % a 100 %" : "0 % (chiuso) a 100 % (tutto aperto)"} (${qty})`);
     }
     if (spec.below !== undefined && qty.si >= spec.below) {
       throw new ParameterError(`${id}.${spec.name}: deve essere minore di ${spec.below} (${qty})`);
@@ -1722,9 +1816,16 @@ export function buildComponent(raw: ComponentData): Component {
   } else if (raw.cushioning && raw.cushioning !== "none") {
     throw new ParameterError(`${id}: questo componente non ha l'ammortizzo`);
   }
+  if (comp.params.flow_drop && comp.params.flow_drop.si >= QN_UPSTREAM) {
+    throw new ParameterError(`${id}.flow_drop: la caduta della prova deve essere minore dei 6 bar a monte (${comp.params.flow_drop})`);
+  }
   buildElectric(def, raw, comp);
   // con la valvola d'ingresso il gruppo FRL è uno solo: scarico della condensa manuale, riduttore con scarico
-  if (comp.frl_inlet === "yes") Object.assign(comp, { frl_style: "detailed", filter_drain: "manual", frl_relief: "yes" });
+  // (quello composto nel configuratore ha le sue scelte, sempre con il riduttore con scarico del disegno)
+  if (comp.frl_parts && comp.frl_parts !== "standard") Object.assign(comp, { frl_style: "detailed", frl_relief: "yes" });
+  else if (comp.frl_inlet === "yes") Object.assign(comp, { frl_style: "detailed", filter_drain: "manual", frl_relief: "yes" });
+  // il filtro riduttore con lo scarico automatico è quello del disegno: riduttore con scarico, senza manometro
+  if (def.type === "filter_regulator" && comp.filter_drain === "auto") Object.assign(comp, { relief: "yes", gauge_fitted: "no" });
   comp.ports = def.ports(comp);
   if (def.type !== "custom_symbol" && raw.symbol != null) {
     // «si comporta come»: un componente del catalogo disegnato con un simbolo dell'editor dei simboli.
@@ -1787,7 +1888,7 @@ const CHOICE_OPTIONS = ["contact", "operation", "timer_mode", "switch_actuation"
   "override", "magnet", "gripper_kind", "coupling", "coupling_state", "check_spring", "rotary_kind", "motor_kind",
   "filter_kind", "frl_style", "filter_drain", "frl_relief", "lub_drain", "switch_kind", "indicator_kind", "blowoff",
   "gauge_fitted", "single_kind", "spring_return", "rodless_kind", "look", "cushion_fixed", "stroke_adjust", "grip",
-  "relief", "frl_inlet"] as const;
+  "relief", "frl_inlet", "frl_parts", "exchange_kind", "port_size", "dryer_kind", "lub_oil"] as const;
 /** Riferimento del finecorsa letto dal file (vedi {@link parseCam}). */
 function camOf(id: string, raw: unknown): Cam {
   const cam = parseCam(String(raw));
@@ -1866,11 +1967,27 @@ export function simParam(c: Component, name: string): Quantity {
 const QN_UPSTREAM = 6e5, QN_DOWNSTREAM = 5e5;
 const P_ATM_ABS = 101325;
 
-/** Conduttanza C [m³/(s·Pa)] che dà la portata nominale `qn` [Nm³/s] tra 6 e 5 bar con rapporto critico `b`. */
-export function conductanceFromFlow(qn: number, b: number): number {
-  const p1 = QN_UPSTREAM + P_ATM_ABS, p2 = QN_DOWNSTREAM + P_ATM_ABS;
-  const x = Math.max(0, (p2 / p1 - b) / (1 - b));
-  return qn / (p1 * Math.sqrt(Math.max(1e-9, 1 - x * x)));
+/** Portata di prova per conduttanza unitaria: 6 bar a monte, `drop` [Pa] di caduta, rapporto critico `b`. */
+function testFlow(b: number, drop: number): number {
+  const p1 = QN_UPSTREAM + P_ATM_ABS;
+  const x = Math.max(0, ((p1 - drop) / p1 - b) / (1 - b));
+  return p1 * Math.sqrt(Math.max(1e-9, 1 - x * x));
+}
+/**
+ * Conduttanza C [m³/(s·Pa)] che dà la portata nominale `qn` [Nm³/s] con 6 bar a monte e la caduta `drop` [Pa] della
+ * prova (1 bar, cioè 5 bar a valle, se il catalogo non dice altro) e rapporto critico `b`.
+ */
+export const conductanceFromFlow = (qn: number, b: number, drop = QN_UPSTREAM - QN_DOWNSTREAM): number => qn / testFlow(b, drop);
+
+/**
+ * Sfogo dell'aria di rigenerazione di un essiccatore [m³/(s·Pa)], 0 se non c'è: a 6 bar lascia uscire in atmosfera
+ * (flusso sonico) la parte `purge` della portata nominale; senza Qn, della portata che la conduttanza darebbe nella prova.
+ */
+export function purgeConductance(c: Component): number {
+  const share = simParam(c, "purge").si;
+  if (!share) return 0;
+  const qn = c.params.flow?.si ?? conductanceOf(c) * testFlow(simParam(c, "critical_ratio").si, simParam(c, "flow_drop").si);
+  return (share * qn) / (QN_UPSTREAM + P_ATM_ABS);
 }
 
 /**
@@ -1882,7 +1999,10 @@ export function conductanceOf(c: Component, withOpening = true): number {
   const spec = TYPES.get(c.type)!.params;
   const b = simParam(c, "critical_ratio").si;
   const flow = spec.some((s) => s.name === "flow") && c.type !== "pressure_source" ? c.params.flow : undefined;
-  let C = c.params.conductance?.si ?? (flow ? conductanceFromFlow(flow.si, b) : simParam(c, "conductance").si);
+  const drop = spec.some((s) => s.name === "flow_drop") ? simParam(c, "flow_drop").si : undefined;
+  let C = c.params.conductance?.si ?? (flow ? conductanceFromFlow(flow.si, b, drop) : simParam(c, "conductance").si);
+  // la cartuccia sporca lascia passare meno aria: C × (1 − intasamento)
+  if (spec.some((s) => s.name === "clogging")) C *= 1 - simParam(c, "clogging").si;
   if (withOpening && spec.some((s) => s.name === "opening")) C *= simParam(c, "opening").si;
   return C;
 }

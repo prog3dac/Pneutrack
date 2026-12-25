@@ -30,6 +30,8 @@ describe("menu del tasto destro: voci per tipo di oggetto", () => {
   });
 
   it("cilindro: configuratore e sensori; nel blocco si può selezionare il blocco", () => {
+    const air = acts(contextMenuItems({ kind: "component", configure: "air", sensors: false, inBlock: false, linked: false }));
+    expect([!!air["configure-air"], !!air["configure-cylinder"]]).toEqual([true, false]);
     const m = acts(contextMenuItems({ kind: "component", configure: "cylinder", sensors: true, inBlock: true, linked: false }));
     expect(m["configure-cylinder"]).toBeTruthy();
     expect(m.sensors).toBeTruthy();

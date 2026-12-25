@@ -9,7 +9,7 @@
  */
 import type { CircuitDoc } from "../model/circuit";
 import { nets } from "../model/circuit";
-import { conductanceOf, cushionEnd, cushionLength, FIXED_CUSHION_OPENING, strokeReduction, workingStroke, hasPilotPort, isElectricType, isManualDetent, restPosition, simParam, type Actuation, type Cam, type Component, type ValveFunction } from "../model/components";
+import { conductanceOf, cushionEnd, cushionLength, FIXED_CUSHION_OPENING, strokeReduction, workingStroke, hasPilotPort, purgeConductance, isElectricType, isManualDetent, restPosition, simParam, type Actuation, type Cam, type Component, type ValveFunction } from "../model/components";
 import { boxPaths, STANDARD_BOXES, type BoxPosition } from "../model/valveBody";
 import { TUBE_CRITICAL_RATIO, tubeConductance, tubeVolume } from "../model/tubes";
 import { analyze, build, pneumaticPorts } from "../model/validation";
@@ -550,10 +550,20 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
       }
       case "air_filter":
       case "lubricator":
-      case "air_dryer":
+      case "heat_exchanger":
       case "rotary_joint":
         orifices.push(orifice("1", "2"));
         break;
+      case "air_dryer": {
+        orifices.push(orifice("1", "2"));
+        // aria di rigenerazione: esce sempre, a monte dell'essiccatore, e si misura come uno scarico
+        const C = purgeConductance(c);
+        if (C > 0) {
+          orifices.push({ a: node(c, "1"), b: atmosphere(), C, bcrit: 0.5, vent: c.id });
+          vents.push(c.id);
+        }
+        break;
+      }
       case "flow_meter":
         orifices.push(orifice("1", "2", { meter: c.id }));
         break;

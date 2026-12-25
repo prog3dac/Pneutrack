@@ -14,7 +14,7 @@ relative, numerazione delle porte, unità) in [README.md](README.md).
 
 ## Indice
 
-- **Alimentazione e trattamento aria**: [Alimentazione](#pressure-source), [Compressore](#compressor), [Serbatoio](#air-reservoir), [Filtro](#air-filter), [Lubrificatore](#lubricator), [Gruppo FRL](#frl-unit), [Riduttore di pressione](#pressure-regulator), [Filtro riduttore](#filter-regulator), [Essiccatore](#air-dryer), [Manometro](#pressure-gauge), [Silenziatore](#silencer), [Scarico](#exhaust), [Silenziatore con strozzatore regolabile](#throttle-silencer), [Scarico con strozzatore regolabile](#throttle-exhaust), [Punto di connessione](#junction), [Tappo](#plug)
+- **Alimentazione e trattamento aria**: [Alimentazione](#pressure-source), [Compressore](#compressor), [Serbatoio](#air-reservoir), [Filtro](#air-filter), [Lubrificatore](#lubricator), [Gruppo FRL](#frl-unit), [Riduttore di pressione](#pressure-regulator), [Filtro riduttore](#filter-regulator), [Essiccatore](#air-dryer), [Scambiatore di calore](#heat-exchanger), [Manometro](#pressure-gauge), [Silenziatore](#silencer), [Scarico](#exhaust), [Silenziatore con strozzatore regolabile](#throttle-silencer), [Scarico con strozzatore regolabile](#throttle-exhaust), [Punto di connessione](#junction), [Tappo](#plug)
 - **Intercettazione e collegamenti**: [Rubinetto di intercettazione](#shutoff-valve), [Valvola di sezionamento con lucchetto](#lockout-valve), [Innesto rapido](#quick-coupling), [Rubinetto a tre vie](#three-way-cock), [Tubo flessibile](#flexible-hose), [Giunto rotante](#rotary-joint), [Basetta di distribuzione](#manifold), [Rimando ad altro foglio](#sheet-reference)
 - **Valvole distributrici**: [Valvola distributrice](#directional-valve)
 - **Valvole di blocco e logiche**: [Valvola di non ritorno](#check-valve), [Non ritorno pilotata](#pilot-check-valve), [Doppia non ritorno pilotata](#double-pilot-check), [Valvola selettrice (OR)](#shuttle-valve), [Valvola a due pressioni (AND)](#and-valve), [Valvola di scarico rapido](#quick-exhaust-valve)
@@ -75,43 +75,56 @@ Serbatoio d'aria (polmone): accumula aria e smorza i picchi di consumo. Le porte
 
 ### Filtro · `air_filter`
 
-Filtro dell'aria compressa: trattiene impurità e condensa. Il tipo cambia il simbolo, non la simulazione.
+Filtro dell'aria compressa: trattiene impurità e condensa. In simulazione è un passaggio con la sua conduttanza, che l'intasamento riduce. Il tipo cambia il simbolo, non la simulazione.
 
 **Porte**: `1` alimentazione, `2` utilizzo.
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
-| `filter_kind` | Tipo | `manual` Con scarico manuale della condensa; `auto` Con scarico automatico della condensa; `coalescing` A coalescenza (disoleatore, microfiltro); `carbon` A carboni attivi; `separator` Separatore di condensa; `centrifugal` Separatore centrifugo (ciclone); `indicator` Con indicatore di intasamento; `double` Doppio (prefiltro e filtro fine) | `manual` |
+| `filter_kind` | Tipo | `none` Senza scarico della condensa; `manual` Con scarico manuale della condensa; `auto` Con scarico automatico della condensa; `oil` Disoleatore; `absorbing` Assorbente (carboni attivi); `coalescing` A coalescenza, scarico manuale; `coalescing_auto` A coalescenza, scarico automatico; `separator` Separatore di condensa, scarico manuale; `separator_auto` Separatore di condensa, scarico automatico; `centrifugal` Separatore centrifugo (ciclone); `carbon` A carboni attivi (simbolo precedente); `indicator` Con indicatore di intasamento; `double` Doppio (prefiltro e filtro fine) | `manual` |
+| `port_size` | Attacchi | `none` Non indicati; `1/8` 1/8; `1/4` 1/4; `3/8` 3/8; `1/2` 1/2; `3/4` 3/4; `1` 1 | `none` |
 | `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `16 bar` | — |
 | `flow` | Portata nominale Qn | portata (ANR) (Nl/min, Nl/s, Nm3/h, Nm3/s) | catalogo, facoltativo |  | — |
+| `flow_drop` | Caduta di pressione della prova di Qn | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | 1 bar |
+| `filtration` | Grado di filtrazione | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo |  | — |
+| `oil_residual` | Olio residuo | concentrazione (mg/m3) | catalogo, facoltativo |  | — |
+| `condensate_removal` | Condensa separata | numero puro (% (0–100 %) o frazione 0–1) | catalogo, facoltativo |  | — |
+| `drain_min_pressure` | Pressione minima dello scarico automatico | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
 | `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | 2 dm3/(s·bar) |
 | `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.4 |
+| `clogging` | Intasamento della cartuccia | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 0 % |
 
-**Voci della palette**: Filtro con scarico manuale; Filtro con scarico automatico; Filtro a coalescenza (disoleatore); Filtro a carboni attivi; Separatore di condensa; Separatore centrifugo; Filtro con indicatore di intasamento; Filtro doppio.
+**Voci della palette**: Filtro senza scarico; Filtro con scarico manuale; Filtro con scarico automatico; Filtro disoleatore; Filtro assorbente (carboni attivi); Filtro a coalescenza, scarico manuale; Filtro a coalescenza, scarico automatico; Separatore di condensa, scarico manuale; Separatore di condensa, scarico automatico; Separatore centrifugo; Filtro con indicatore di intasamento; Filtro doppio.
 
 <a id="lubricator"></a>
 
 ### Lubrificatore · `lubricator`
 
-Lubrificatore: nebulizza olio nell'aria.
+Lubrificatore: nebulizza olio nell'aria. In simulazione è un passaggio con la sua conduttanza.
 
 **Porte**: `1` alimentazione, `2` utilizzo.
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
-| `lub_drain` | Scarico | `no` Senza scarico; `yes` Con scarico manuale | `no` |
+| `lub_drain` | Drenaggio | `no` Senza drenaggio; `yes` Con drenaggio manuale | `no` |
+| `port_size` | Attacchi | `none` Non indicati; `1/8` 1/8; `1/4` 1/4; `3/8` 3/8; `1/2` 1/2; `3/4` 3/4; `1` 1 | `none` |
+| `lub_oil` | Olio | `none` Non indicato; `vg22` ISO VG 22; `vg32` ISO VG 32; `vg46` ISO VG 46 | `none` |
 | `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `16 bar` | — |
 | `flow` | Portata nominale Qn | portata (ANR) (Nl/min, Nl/s, Nm3/h, Nm3/s) | catalogo, facoltativo |  | — |
+| `flow_drop` | Caduta di pressione della prova di Qn | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | 1 bar |
+| `lub_min_flow` | Portata minima per lubrificare | portata (ANR) (Nl/min, Nl/s, Nm3/h, Nm3/s) | catalogo, facoltativo |  | — |
 | `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | 2 dm3/(s·bar) |
 | `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.4 |
+
+**Voci della palette**: Lubrificatore; Lubrificatore con drenaggio.
 
 <a id="frl-unit"></a>
 
@@ -127,6 +140,9 @@ Gruppo filtro, riduttore con manometro e lubrificatore: l'uscita 2 non supera la
 | `frl_style` | Simbolo | `detailed` Dettagliato (filtro, riduttore, manometro, lubrificatore); `simplified` Semplificato | `detailed` |
 | `filter_drain` | Scarico condensa | `manual` Manuale; `auto` Automatico | `manual` |
 | `frl_relief` | Riduttore | `no` Senza scarico; `yes` Con scarico (sfogo in atmosfera) | `no` |
+| `frl_parts` | Composizione | `standard` Filtro, riduttore, manometro e lubrificatore (gruppo fisso); `full` Filtro, riduttore, manometro e lubrificatore; `gauge` Filtro, riduttore e manometro; `lub` Filtro, riduttore e lubrificatore; `base` Filtro e riduttore | `standard` |
+| `port_size` | Attacchi | `none` Non indicati; `1/8` 1/8; `1/4` 1/4; `3/8` 3/8; `1/2` 1/2; `3/4` 3/4; `1` 1 | `none` |
+| `lub_oil` | Olio | `none` Non indicato; `vg22` ISO VG 22; `vg32` ISO VG 32; `vg46` ISO VG 46 | `none` |
 | `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
@@ -136,8 +152,14 @@ Gruppo filtro, riduttore con manometro e lubrificatore: l'uscita 2 non supera la
 | `setpoint_max` | Campo di regolazione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `16 bar` | — |
 | `flow` | Portata nominale Qn | portata (ANR) (Nl/min, Nl/s, Nm3/h, Nm3/s) | catalogo, facoltativo |  | — |
+| `flow_drop` | Caduta di pressione della prova di Qn | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | 1 bar |
+| `filtration` | Grado di filtrazione | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo |  | — |
+| `condensate_removal` | Condensa separata | numero puro (% (0–100 %) o frazione 0–1) | catalogo, facoltativo |  | — |
+| `drain_min_pressure` | Pressione minima dello scarico automatico | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
+| `lub_min_flow` | Portata minima per lubrificare | portata (ANR) (Nl/min, Nl/s, Nm3/h, Nm3/s) | catalogo, facoltativo |  | — |
 | `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | 1.5 dm3/(s·bar) |
 | `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.35 |
+| `clogging` | Intasamento della cartuccia | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 0 % |
 
 **Voci della palette**: Gruppo FRL con valvola d'ingresso; Gruppo FRL, scarico condensa manuale; Gruppo FRL, scarico condensa automatico; Gruppo FRL, simbolo semplificato.
 
@@ -178,6 +200,8 @@ Filtro e riduttore di pressione in un solo corpo, con scarico della condensa: l'
 |---|---|---|---|
 | `gauge_fitted` | Manometro | `no` Senza manometro; `yes` Con manometro | `no` |
 | `relief` | Scarico della sovrapressione | `no` Senza scarico; `yes` Con scarico (sfogo in atmosfera) | `no` |
+| `filter_drain` | Scarico condensa | `manual` Manuale; `auto` Automatico | `manual` |
+| `port_size` | Attacchi | `none` Non indicati; `1/8` 1/8; `1/4` 1/4; `3/8` 3/8; `1/2` 1/2; `3/4` 3/4; `1` 1 | `none` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -186,29 +210,64 @@ Filtro e riduttore di pressione in un solo corpo, con scarico della condensa: l'
 | `setpoint_max` | Campo di regolazione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `16 bar` | — |
 | `flow` | Portata nominale Qn | portata (ANR) (Nl/min, Nl/s, Nm3/h, Nm3/s) | catalogo, facoltativo |  | — |
+| `flow_drop` | Caduta di pressione della prova di Qn | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | 1 bar |
+| `filtration` | Grado di filtrazione | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo |  | — |
+| `condensate_removal` | Condensa separata | numero puro (% (0–100 %) o frazione 0–1) | catalogo, facoltativo |  | — |
+| `drain_min_pressure` | Pressione minima dello scarico automatico | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
 | `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | 1.5 dm3/(s·bar) |
 | `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.35 |
+| `clogging` | Intasamento della cartuccia | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 0 % |
 
-**Voci della palette**: Filtro riduttore; Filtro riduttore con manometro.
+**Voci della palette**: Filtro riduttore; Filtro riduttore, scarico condensa automatico; Filtro riduttore con manometro.
 
 <a id="air-dryer"></a>
 
 ### Essiccatore · `air_dryer`
 
-Essiccatore: toglie l'umidità dall'aria compressa. In simulazione è un passaggio con la sua conduttanza.
+Essiccatore: toglie l'umidità dall'aria compressa. In simulazione è un passaggio con la sua conduttanza. L'aria di rigenerazione, se indicata, esce sempre in atmosfera dal lato dell'ingresso.
 
 **Porte**: `1` alimentazione, `2` utilizzo.
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
+| `dryer_kind` | Principio | `none` Non indicato; `adsorption` Ad adsorbimento; `refrigeration` A ciclo frigorifero; `membrane` A membrana | `none` |
+| `port_size` | Attacchi | `none` Non indicati; `1/8` 1/8; `1/4` 1/4; `3/8` 3/8; `1/2` 1/2; `3/4` 3/4; `1` 1 | `none` |
 | `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `16 bar` | — |
 | `flow` | Portata nominale Qn | portata (ANR) (Nl/min, Nl/s, Nm3/h, Nm3/s) | catalogo, facoltativo |  | — |
+| `flow_drop` | Caduta di pressione della prova di Qn | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | 1 bar |
+| `dew_point` | Punto di rugiada in pressione (ammette valori negativi) | temperatura (°C) | catalogo, facoltativo |  | — |
 | `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | 2 dm3/(s·bar) |
 | `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.4 |
+| `purge` | Aria di rigenerazione (parte di Qn) | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 0 % |
+
+<a id="heat-exchanger"></a>
+
+### Scambiatore di calore · `heat_exchanger`
+
+Raffreddatore o riscaldatore dell'aria compressa. In simulazione è un passaggio con la sua conduttanza: la temperatura dell'aria non cambia, le due temperature sono dati di catalogo.
+
+**Porte**: `1` alimentazione, `2` utilizzo.
+
+| Opzione | Descrizione | Scelte | Predefinita |
+|---|---|---|---|
+| `exchange_kind` | Tipo | `cool` Raffreddatore; `heat` Riscaldatore | `cool` |
+| `port_size` | Attacchi | `none` Non indicati; `1/8` 1/8; `1/4` 1/4; `3/8` 3/8; `1/2` 1/2; `3/4` 3/4; `1` 1 | `none` |
+
+| Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
+|---|---|---|---|---|---|
+| `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `16 bar` | — |
+| `flow` | Portata nominale Qn | portata (ANR) (Nl/min, Nl/s, Nm3/h, Nm3/s) | catalogo, facoltativo |  | — |
+| `flow_drop` | Caduta di pressione della prova di Qn | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | 1 bar |
+| `temp_in` | Temperatura in ingresso (ammette valori negativi) | temperatura (°C) | catalogo, facoltativo |  | — |
+| `temp_out` | Temperatura in uscita (ammette valori negativi) | temperatura (°C) | catalogo, facoltativo |  | — |
+| `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | 2 dm3/(s·bar) |
+| `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.4 |
+
+**Voci della palette**: Raffreddatore; Riscaldatore.
 
 <a id="pressure-gauge"></a>
 
@@ -252,7 +311,7 @@ Scarico diretto in atmosfera, senza silenziatore (ISO 1219-1 2174V1). Senza diam
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
-| `diameter` | Diametro equivalente dell'uscita | lunghezza (m, cm, mm, in) | simulazione, facoltativo |  | libero |
+| `diameter` | Diametro equivalente dell'uscita | lunghezza (m, cm, mm, µm, in) | simulazione, facoltativo |  | libero |
 | `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | libero |
 | `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.5 |
 
@@ -267,7 +326,7 @@ Silenziatore con strozzatore regolabile: l'aria esce in atmosfera da uno strozza
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
-| `diameter` | Diametro a tutta apertura | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `1 mm` | obbligatorio |
+| `diameter` | Diametro a tutta apertura | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `1 mm` | obbligatorio |
 | `opening` | Apertura | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 100 % |
 | `conductance` | Conduttanza C a tutta apertura | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | dal diametro |
 | `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.5 |
@@ -283,7 +342,7 @@ Scarico in atmosfera con strozzatore regolabile, senza silenziatore. In simulazi
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
-| `diameter` | Diametro a tutta apertura | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `1 mm` | obbligatorio |
+| `diameter` | Diametro a tutta apertura | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `1 mm` | obbligatorio |
 | `opening` | Apertura | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 100 % |
 | `conductance` | Conduttanza C a tutta apertura | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | dal diametro |
 | `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.5 |
@@ -391,8 +450,8 @@ Tubo flessibile tra due parti che si muovono l'una rispetto all'altra (ISO 1219:
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
-| `length` | Lunghezza | lunghezza (m, cm, mm, in) | catalogo, facoltativo | `1 m` | — |
-| `inner_diameter` | Diametro interno | lunghezza (m, cm, mm, in) | catalogo, facoltativo | `6 mm` | — |
+| `length` | Lunghezza | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo | `1 m` | — |
+| `inner_diameter` | Diametro interno | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo | `6 mm` | — |
 | `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | 3 dm3/(s·bar) |
 | `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.45 |
 
@@ -611,7 +670,7 @@ Ugello calibrato non regolabile: riduce la portata nei due versi. Se la condutta
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
-| `diameter` | Diametro dell'ugello | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `0.5 mm` | obbligatorio |
+| `diameter` | Diametro dell'ugello | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `0.5 mm` | obbligatorio |
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
 | `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | dal diametro |
 | `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.5 |
@@ -822,9 +881,9 @@ Cilindro a semplice effetto. In spinta l'aria in A fa uscire lo stelo e la molla
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
-| `bore` | Alesaggio | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `20 mm` | obbligatorio |
-| `stroke` | Corsa | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `50 mm` | obbligatorio |
-| `rod` | Diametro stelo | lunghezza (m, cm, mm, in) | catalogo, facoltativo | `8 mm` | — |
+| `bore` | Alesaggio | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `20 mm` | obbligatorio |
+| `stroke` | Corsa | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `50 mm` | obbligatorio |
+| `rod` | Diametro stelo | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo | `8 mm` | — |
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
 | `min_pressure` | Pressione min | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
 | `mass` | Massa mobile | massa (kg, g) | simulazione, facoltativo |  | 1 kg |
@@ -854,9 +913,9 @@ Cilindro a doppio effetto. A: camera fondello (uscita), B: camera stelo (rientro
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
-| `bore` | Alesaggio | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `32 mm` | obbligatorio |
-| `stroke` | Corsa | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `100 mm` | obbligatorio |
-| `rod` | Diametro stelo | lunghezza (m, cm, mm, in) | catalogo, facoltativo | `12 mm` | — |
+| `bore` | Alesaggio | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `32 mm` | obbligatorio |
+| `stroke` | Corsa | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `100 mm` | obbligatorio |
+| `rod` | Diametro stelo | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo | `12 mm` | — |
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
 | `min_pressure` | Pressione min | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
 | `mass` | Massa mobile | massa (kg, g) | simulazione, facoltativo |  | 1 kg |
@@ -864,8 +923,8 @@ Cilindro a doppio effetto. A: camera fondello (uscita), B: camera stelo (rientro
 | `friction` | Attrito | forza (N, kN, daN) | simulazione, facoltativo |  | 5 N |
 | `static_friction` | Attrito statico (di primo distacco) | forza (N, kN, daN) | simulazione, facoltativo |  | uguale all'attrito |
 | `mounting_angle` | Angolo di montaggio (ammette valori negativi) | angolo (rad, deg) | simulazione, facoltativo |  | 0 deg |
-| `stroke_reduction` | Riduzione della corsa dal fondello | lunghezza (m, cm, mm, in) | catalogo, facoltativo |  | 0 mm |
-| `cushion_length` | Lunghezza ammortizzo | lunghezza (m, cm, mm, in) | catalogo, facoltativo |  | ≈ 0,6 × alesaggio |
+| `stroke_reduction` | Riduzione della corsa dal fondello | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo |  | 0 mm |
+| `cushion_length` | Lunghezza ammortizzo | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo |  | ≈ 0,6 × alesaggio |
 | `cushion_opening_rod` | Apertura vite ammortizzo in uscita (testata) | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 30 % |
 | `cushion_opening_cap` | Apertura vite ammortizzo in rientro (fondello) | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 30 % |
 
@@ -888,9 +947,9 @@ Cilindro a doppio effetto con stelo passante: stessa area e stessa forza nei due
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
-| `bore` | Alesaggio | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `32 mm` | obbligatorio |
-| `stroke` | Corsa | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `100 mm` | obbligatorio |
-| `rod` | Diametro stelo | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `12 mm` | obbligatorio |
+| `bore` | Alesaggio | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `32 mm` | obbligatorio |
+| `stroke` | Corsa | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `100 mm` | obbligatorio |
+| `rod` | Diametro stelo | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `12 mm` | obbligatorio |
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
 | `min_pressure` | Pressione min | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
 | `mass` | Massa mobile | massa (kg, g) | simulazione, facoltativo |  | 1 kg |
@@ -898,8 +957,8 @@ Cilindro a doppio effetto con stelo passante: stessa area e stessa forza nei due
 | `friction` | Attrito | forza (N, kN, daN) | simulazione, facoltativo |  | 5 N |
 | `static_friction` | Attrito statico (di primo distacco) | forza (N, kN, daN) | simulazione, facoltativo |  | uguale all'attrito |
 | `mounting_angle` | Angolo di montaggio (ammette valori negativi) | angolo (rad, deg) | simulazione, facoltativo |  | 0 deg |
-| `rod2` | Diametro del secondo stelo | lunghezza (m, cm, mm, in) | catalogo, facoltativo |  | uguale allo stelo |
-| `cushion_length` | Lunghezza ammortizzo | lunghezza (m, cm, mm, in) | catalogo, facoltativo |  | ≈ 0,6 × alesaggio |
+| `rod2` | Diametro del secondo stelo | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo |  | uguale allo stelo |
+| `cushion_length` | Lunghezza ammortizzo | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo |  | ≈ 0,6 × alesaggio |
 | `cushion_opening_rod` | Apertura vite ammortizzo in uscita (testata) | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 30 % |
 | `cushion_opening_cap` | Apertura vite ammortizzo in rientro (fondello) | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 30 % |
 
@@ -921,8 +980,8 @@ Cilindro a doppio effetto senza stelo: il pistone trascina un carrello che corre
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
-| `bore` | Alesaggio | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `25 mm` | obbligatorio |
-| `stroke` | Corsa | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `200 mm` | obbligatorio |
+| `bore` | Alesaggio | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `25 mm` | obbligatorio |
+| `stroke` | Corsa | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `200 mm` | obbligatorio |
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `8 bar` | — |
 | `min_pressure` | Pressione min | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
 | `mass` | Massa mobile | massa (kg, g) | simulazione, facoltativo |  | 1 kg |
@@ -930,7 +989,7 @@ Cilindro a doppio effetto senza stelo: il pistone trascina un carrello che corre
 | `friction` | Attrito | forza (N, kN, daN) | simulazione, facoltativo |  | 5 N |
 | `static_friction` | Attrito statico (di primo distacco) | forza (N, kN, daN) | simulazione, facoltativo |  | uguale all'attrito |
 | `mounting_angle` | Angolo di montaggio (ammette valori negativi) | angolo (rad, deg) | simulazione, facoltativo |  | 0 deg |
-| `cushion_length` | Lunghezza ammortizzo | lunghezza (m, cm, mm, in) | catalogo, facoltativo |  | ≈ 0,6 × alesaggio |
+| `cushion_length` | Lunghezza ammortizzo | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo |  | ≈ 0,6 × alesaggio |
 | `cushion_opening_rod` | Apertura vite ammortizzo in uscita (testata) | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 30 % |
 | `cushion_opening_cap` | Apertura vite ammortizzo in rientro (fondello) | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 30 % |
 
@@ -953,8 +1012,8 @@ Pinza a griffe parallele. A afferra il pezzo, B lo rilascia; nella pinza a sempl
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
-| `bore` | Alesaggio del pistone | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `16 mm` | obbligatorio |
-| `stroke` | Corsa di una griffa | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `5 mm` | obbligatorio |
+| `bore` | Alesaggio del pistone | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `16 mm` | obbligatorio |
+| `stroke` | Corsa di una griffa | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `5 mm` | obbligatorio |
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `8 bar` | — |
 | `min_pressure` | Pressione min | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
 | `mass` | Massa mobile | massa (kg, g) | simulazione, facoltativo |  | 0.1 kg |
@@ -978,9 +1037,9 @@ Cilindro a doppio effetto con l'unità di bloccaggio sullo stelo: senza pression
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
-| `bore` | Alesaggio | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `32 mm` | obbligatorio |
-| `stroke` | Corsa | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `100 mm` | obbligatorio |
-| `rod` | Diametro stelo | lunghezza (m, cm, mm, in) | catalogo, facoltativo | `12 mm` | — |
+| `bore` | Alesaggio | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `32 mm` | obbligatorio |
+| `stroke` | Corsa | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `100 mm` | obbligatorio |
+| `rod` | Diametro stelo | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo | `12 mm` | — |
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
 | `min_pressure` | Pressione min | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
 | `mass` | Massa mobile | massa (kg, g) | simulazione, facoltativo |  | 1 kg |
@@ -1004,9 +1063,9 @@ Cilindro a doppio effetto con l'arresto meccanico in posizione di riposo: rientr
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
-| `bore` | Alesaggio | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `32 mm` | obbligatorio |
-| `stroke` | Corsa | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `100 mm` | obbligatorio |
-| `rod` | Diametro stelo | lunghezza (m, cm, mm, in) | catalogo, facoltativo | `12 mm` | — |
+| `bore` | Alesaggio | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `32 mm` | obbligatorio |
+| `stroke` | Corsa | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `100 mm` | obbligatorio |
+| `rod` | Diametro stelo | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo | `12 mm` | — |
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `10 bar` | — |
 | `min_pressure` | Pressione min | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
 | `mass` | Massa mobile | massa (kg, g) | simulazione, facoltativo |  | 1 kg |
@@ -1026,8 +1085,8 @@ Attuatore a soffietto a semplice effetto: si allunga con la porta A in pressione
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
-| `bore` | Diametro efficace | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `80 mm` | obbligatorio |
-| `stroke` | Corsa | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `40 mm` | obbligatorio |
+| `bore` | Diametro efficace | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `80 mm` | obbligatorio |
+| `stroke` | Corsa | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `40 mm` | obbligatorio |
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `8 bar` | — |
 | `min_pressure` | Pressione min | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
 | `mass` | Massa mobile | massa (kg, g) | simulazione, facoltativo |  | 1 kg |
@@ -1046,8 +1105,8 @@ Cilindro a membrana a semplice effetto con ritorno a molla: corsa breve, senza a
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
-| `bore` | Diametro della membrana | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `60 mm` | obbligatorio |
-| `stroke` | Corsa | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `10 mm` | obbligatorio |
+| `bore` | Diametro della membrana | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `60 mm` | obbligatorio |
+| `stroke` | Corsa | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `10 mm` | obbligatorio |
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `8 bar` | — |
 | `min_pressure` | Pressione min | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
 | `mass` | Massa mobile | massa (kg, g) | simulazione, facoltativo |  | 0.5 kg |
@@ -1066,8 +1125,8 @@ Muscolo pneumatico: con la porta A in pressione si accorcia e tira; scaricato to
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
-| `bore` | Diametro interno | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `20 mm` | obbligatorio |
-| `stroke` | Contrazione | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `25 mm` | obbligatorio |
+| `bore` | Diametro interno | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `20 mm` | obbligatorio |
+| `stroke` | Contrazione | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `25 mm` | obbligatorio |
 | `max_pressure` | Pressione max | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo | `6 bar` | — |
 | `min_pressure` | Pressione min | pressione (Pa, kPa, MPa, bar, mbar, psi) | catalogo, facoltativo |  | — |
 | `mass` | Massa mobile | massa (kg, g) | simulazione, facoltativo |  | 1 kg |
@@ -1172,7 +1231,7 @@ Ventosa: tiene il pezzo quando la porta 1 è in vuoto. La forza di presa è il v
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
-| `diameter` | Diametro della ventosa | lunghezza (m, cm, mm, in) | catalogo, obbligatorio | `20 mm` | obbligatorio |
+| `diameter` | Diametro della ventosa | lunghezza (m, cm, mm, µm, in) | catalogo, obbligatorio | `20 mm` | obbligatorio |
 
 ## Misura e segnalazione
 
@@ -1369,8 +1428,8 @@ Sensore a tre fili, uscita PNP: BN al +, BU al 0V, BK è l'uscita, che va a tens
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
-| `position` | Posizione dal fondello (versioni precedenti) | lunghezza (m, cm, mm, in) | catalogo, facoltativo |  | — |
-| `range` | Campo di rilevamento (±) | lunghezza (m, cm, mm, in) | simulazione, facoltativo |  | 3 mm |
+| `position` | Posizione dal fondello (versioni precedenti) | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo |  | — |
+| `range` | Campo di rilevamento (±) | lunghezza (m, cm, mm, µm, in) | simulazione, facoltativo |  | 3 mm |
 
 <a id="pressure-switch"></a>
 

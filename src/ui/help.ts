@@ -20,6 +20,9 @@ const UNITS: Record<string, string> = {
   angle: "gradi, deg o ° (anche rad)",
   voltage: "V (anche mV, kV)",
   dimensionless: "numero puro, senza unità",
+  temperature: "°C, solo per la distinta e i calcoli indicativi",
+  concentration: "mg/m3",
+  share: "% (nei file vale anche la frazione, 0.1 = 10 %)",
   percent: "% (0 % chiuso, 100 % tutto aperto); nei file vale anche la frazione, 0.3 = 30 %",
 };
 
@@ -48,6 +51,39 @@ const PARAMS: Record<string, string> = {
     "Portata nominale Qn dichiarata a catalogo (qnN di Festo), misurata con 6 bar a monte e 5 bar a valle. " +
     "Se la conduttanza C è vuota, la simulazione ricava C da Qn con la formula ISO 6358 e il rapporto " +
     "critico b; se scrivi anche C vale C.",
+  flow_drop:
+    "Caduta di pressione con cui il catalogo ha misurato la portata nominale, sempre con 6 bar in ingresso. Di solito " +
+    "è 1 bar (da 6 a 5 bar); per i filtri fini e a carboni attivi spesso è molto meno, per esempio 0,07 bar: senza " +
+    "questo dato la conduttanza ricavata da Qn sarebbe troppo piccola.",
+  clogging:
+    "Quanto la cartuccia è sporca: riduce la conduttanza, C × (1 − intasamento). È un modello semplice, utile per " +
+    "vedere con un manometro differenziale quando cambiarla. A 0 % il filtro è pulito.",
+  purge:
+    "Aria che l'essiccatore ad adsorbimento o a membrana spreca per rigenerarsi, come parte della portata nominale a " +
+    "6 bar. Esce sempre in atmosfera dal lato dell'ingresso, anche a impianto fermo, e si conta tra gli scarichi. Un " +
+    "valore tipico per l'adsorbimento è 15 %, da verificare a catalogo; nel ciclo frigorifero è zero.",
+  filtration:
+    "Dimensione delle particelle che la cartuccia trattiene, per esempio 5 o 40 µm; 1 e 0,01 µm nei filtri a " +
+    "coalescenza e disoleatori. Serve alla distinta, non alla simulazione.",
+  oil_residual:
+    "Olio che resta nell'aria dopo il filtro, dal catalogo. Serve alla distinta, non alla simulazione.",
+  condensate_removal:
+    "Parte della condensa che il separatore toglie dall'aria, dal catalogo. In simulazione non c'è umidità.",
+  drain_min_pressure:
+    "Pressione sotto la quale lo scarico automatico a galleggiante non lavora bene o resta aperto, dal catalogo. " +
+    "Il configuratore avvisa se la prova è sotto questo valore.",
+  lub_min_flow:
+    "Portata sotto la quale il lubrificatore non nebulizza olio, dal catalogo. Il configuratore avvisa se la prova " +
+    "è sotto questo valore.",
+  dew_point:
+    "Temperatura a cui comincia a formarsi condensa nell'aria in pressione dopo l'essiccatore: circa 3 °C con il " +
+    "ciclo frigorifero, −40 °C con l'adsorbimento. In simulazione non c'è umidità.",
+  temp_in:
+    "Temperatura dell'aria che entra nello scambiatore. La simulazione tiene l'aria a 20 °C: serve alla distinta e, " +
+    "nel configuratore, a stimare la potenza termica.",
+  temp_out:
+    "Temperatura dell'aria che esce dallo scambiatore. La simulazione tiene l'aria a 20 °C: serve alla distinta e, " +
+    "nel configuratore, a stimare la potenza termica.",
   opening:
     "Apertura della vite di regolazione, da 0 % (chiuso, l'aria non passa) a 100 % (tutto aperto). " +
     "La conduttanza effettiva è apertura × C a tutta apertura: nel flusso sonico la portata è proporzionale, " +
@@ -338,8 +374,8 @@ const OPTIONS: Record<string, string> = {
     "Reversibile: il motore gira in un verso con l'aria da 1 e nell'altro con l'aria da 2. A un senso: gira solo " +
     "con l'aria che entra da 1 ed esce da 2.",
   filter_kind:
-    "Tipo di filtro, come si disegna nella ISO 1219-1. Scarico manuale o automatico della condensa; a " +
-    "coalescenza per togliere olio e particelle fini; a carboni attivi per gli odori e i vapori d'olio; " +
+    "Tipo di filtro, come si disegna nella ISO 1219-1. Senza scarico o con scarico manuale o automatico della " +
+    "condensa; a coalescenza per le particelle fini, disoleatore per l'olio; a carboni attivi per gli odori e i vapori d'olio; " +
     "separatore di condensa o centrifugo senza cartuccia; con indicatore di intasamento; doppio, con prefiltro. " +
     "Cambia il simbolo, non la simulazione.",
   frl_style:
@@ -354,7 +390,19 @@ const OPTIONS: Record<string, string> = {
     "esempio quando la si abbassa, l'eccesso esce in atmosfera dal corpo. Senza scarico la pressione a valle " +
     "resta finché l'aria non viene consumata.",
   lub_drain:
-    "Lubrificatore con lo scarico manuale sul fondo della tazza (per scaricare la condensa o l'olio in eccesso).",
+    "Lubrificatore con il drenaggio manuale sul fondo della tazza (per scaricare la condensa o l'olio in eccesso).",
+  frl_parts:
+    "Apparecchi del gruppo dopo il filtro: riduttore, manometro, lubrificatore. Si sceglie con «Configura trattamento " +
+    "aria…». Il gruppo resta un solo passaggio con la sua conduttanza.",
+  exchange_kind:
+    "Raffreddatore o riscaldatore dell'aria. Cambia il simbolo, non la simulazione, che tiene l'aria a 20 °C.",
+  port_size:
+    "Filettatura degli attacchi, per la distinta. Non cambia la simulazione: conta la portata nominale.",
+  dryer_kind:
+    "Come l'essiccatore toglie l'umidità. L'adsorbimento e la membrana consumano una parte dell'aria per rigenerarsi " +
+    "(dato «Aria di rigenerazione»), il ciclo frigorifero no.",
+  lub_oil:
+    "Viscosità dell'olio del lubrificatore, per la distinta.",
   gauge_fitted:
     "Manometro montato sul corpo del riduttore: compare nel simbolo e in simulazione mostra la pressione " +
     "regolata, a valle (porta 2). Non cambia il passaggio dell'aria.",
@@ -461,7 +509,7 @@ export const FIELD_HELP: Record<string, string> = {
 export function paramHelp(type: string, p: ParamSpec): string {
   const base = TYPE_PARAMS[`${type}.${p.name}`] ?? PARAMS[p.name] ?? `${p.label}.`;
   const parts = [base];
-  const unit = UNITS[p.percent ? "percent" : p.dimension];
+  const unit = p.unit === "µm" ? "µm (anche mm)" : UNITS[p.share ? "share" : p.percent ? "percent" : p.dimension];
   if (unit) parts.push(`Unità: ${unit}; se scrivi solo il numero si usa l'unità principale.`);
   if (p.required) parts.push("Obbligatorio.");
   if (p.simDefault) parts.push(`Se vuoto: ${p.simDefault}.`);

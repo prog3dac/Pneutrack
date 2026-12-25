@@ -25,10 +25,11 @@ import {
 import { workingStroke,
   ACTUATION_SHORT, buildComponent, cylinderInfo, isCylinder, isElectric, isLatching, isManual, isManualDetent, isMechanical, isMomentary, isElectricType, isOnePosition, typeList,
   type Actuation, type ComponentData, type ParamSpec, type TypeDef,
-  paramApplies, upgradeComponent,
+  hasGroupGauge, paramApplies, upgradeComponent,
 } from "../model/components";
 import { commonTubeField, editTube, parseLeak, parseScale, parseTube, sameTube, TUBE_SIZES, tubeConductance, tubeLabel, tubeVolume, type Tube, type TubeData, type TubeEdit } from "../model/tubes";
-import { fmtG, Quantity, type Dimension } from "../model/units";
+import { CONFIGURABLE_AIR } from "../model/airConfig";
+import { fmtG, MAIN_UNIT, Quantity, type Dimension } from "../model/units";
 import { analyze, type Analysis } from "../model/validation";
 import { orificeConductance } from "../solver/flow";
 import { compileSim, lineLeakKey, type Tunable, type TunableKind, type ValveSpec } from "../sim/network";
@@ -58,6 +59,7 @@ import { FIELD_HELP, optionHelp, paramHelp } from "./help";
 import { drawnBox, geometry, placedBox, rotate, thumbnail, type Dir, type SymbolState } from "./symbols";
 import { openValveDialog } from "./valveDialog";
 import { optionShown } from "./airArt";
+import { openAirDialog } from "./airDialog";
 import { openCylinderDialog } from "./cylinderDialog";
 import { camCylinder, renameCam } from "../model/cams";
 import { applyLinkChanges, linkedCylinder, linkSummary, linkTargets } from "../model/cylinderLinks";
@@ -84,10 +86,7 @@ const GAUGE_TYPES = new Set(["pressure_gauge", "air_reservoir", "pressure_sensor
 const NO_ISO_SIZES = new Set(["rodless_cylinder", "bellows_cylinder", "diaphragm_cylinder"]);
 
 /** unità aggiunta quando si scrive solo un numero */
-const PREF_UNIT: Record<Dimension, string> = {
-  pressure: "bar", length: "mm", area: "cm2", volume: "cm3", force: "N", flow: "Nl/min",
-  conductance: "dm3/(s·bar)", mass: "kg", time: "s", angle: "deg", voltage: "V", dimensionless: "",
-};
+const PREF_UNIT = MAIN_UNIT;
 const EXAMPLE_VALUE: Partial<Record<Dimension, string>> = {
   pressure: "6 bar", length: "32 mm", flow: "500 Nl/min", angle: "90 deg", force: "10 N",
   mass: "1 kg", conductance: "1 dm3/(s·bar)", dimensionless: "0.35",
@@ -470,7 +469,7 @@ const fmtFlow = (q: number) => {
 };
 
 /** Gruppi con il manometro sul corpo: FRL e, con l'opzione, riduttore e filtro riduttore (leggono la porta 2). */
-const hasIntegratedGauge = (comp: ComponentData) => comp.type === "frl_unit" ||
+const hasIntegratedGauge = (comp: ComponentData) => (comp.type === "frl_unit" && hasGroupGauge(comp)) ||
   ((comp.type === "pressure_regulator" || comp.type === "filter_regulator") && comp.gauge_fitted === "yes");
 /** Fondo scala del manometro integrato [bar]: 10 bar, o il massimo del campo di regolazione se è più alto. */
 function gaugeScale(comp: ComponentData): number {
@@ -1749,6 +1748,35 @@ function cylinderConfigButton(comp: ComponentData) {
   return box;
 }
 
+/** Riassunto e pulsante del configuratore del trattamento dell'aria. */
+function airConfigButton(comp: ComponentData) {
+  const box = document.createElement("div");
+  box.className = "valve-config";
+  const p = document.createElement("p");
+  p.className = "help";
+  p.textContent = describeComponent(comp);
+  box.append(p, button("Configura trattamento aria…", () => configureAir(comp.id),
+    "Famiglia, tipo, scarico della condensa, composizione del gruppo e dati, con una prova della caduta di pressione", "", "wide"));
+  return box;
+}
+
+/** Apre il configuratore del trattamento dell'aria: anche il cambio di tipo è un solo passo annullabile. */
+function configureAir(id: string) {
+  const comp = byId(id);
+  if (!comp || sim) return;
+  openAirDialog({
+    comp: structuredClone(comp),
+    onApply: (data) => mutate(() => {
+      const c = byId(id);
+      if (!c) return;
+      const symbol = c.symbol; // il disegno personalizzato resta
+      for (const k of Object.keys(c) as (keyof ComponentData)[]) delete c[k];
+      Object.assign(c, data, symbol ? { symbol } : {});
+      pruneConnections(id);
+    }),
+  });
+}
+
 /** Profilo di forza lungo la corsa, al posto del carico costante: una riga per punto. */
 function loadProfileField(comp: ComponentData): HTMLElement {
   const box = document.createElement("div");
@@ -2262,13 +2290,13 @@ function paramInput(comp: ComponentData, p: ParamSpec) {
   if (list) inp.setAttribute("list", list);
   inp.value = p.percent ? percentText(comp.params?.[p.name]) : comp.params?.[p.name] ?? "";
   inp.placeholder = p.simDefault ? `predefinito ${p.simDefault}`
-    : (p.required ? "obbligatorio, " : "") + `es. ${EXAMPLE_VALUE[p.dimension] ?? `1 ${PREF_UNIT[p.dimension]}`}`;
+    : (p.required ? "obbligatorio, " : "") + `es. ${p.unit ? `1 ${p.unit}` : p.share ? "10 %" : EXAMPLE_VALUE[p.dimension] ?? `1 ${PREF_UNIT[p.dimension]}`}`;
   inp.spellcheck = false;
   inp.addEventListener("change", () => mutate(() => {
     const c = byId(comp.id)!;
     c.params ??= {};
     const v = inp.value.trim();
-    const unit = p.percent ? "%" : PREF_UNIT[p.dimension];
+    const unit = p.percent ? "%" : p.unit ?? PREF_UNIT[p.dimension];
     if (v) c.params[p.name] = /^[-+]?[\d.,]+$/.test(v) && unit ? `${v} ${unit}` : v;
     else delete c.params[p.name];
   }));
@@ -2600,6 +2628,7 @@ function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: Com
     if (side && (isMechanical((comp[opt.name] ?? opt.default) as Actuation) ||
         isMechanical(comp[`aux_${side}`] as Actuation | undefined))) panel.append(camField(comp, side));
   }
+  if (CONFIGURABLE_AIR.has(comp.type)) panel.append(airConfigButton(comp));
   if (CONFIGURABLE_CYLINDERS.has(comp.type)) panel.append(cylinderConfigButton(comp));
   else if (comp.type.endsWith("_cylinder")) {
     panel.append(button("Sensori e finecorsa…", () => configureCylinder(comp.id, { tab: "links" }),
@@ -5356,7 +5385,8 @@ function ctxTarget(): MenuTarget {
     const comp = byId(sel.id)!;
     const inBlock = blockOf(doc, comp.id);
     return { kind: "component",
-      configure: comp.type === "directional_valve" ? "valve" : CONFIGURABLE_CYLINDERS.has(comp.type) ? "cylinder" : null,
+      configure: comp.type === "directional_valve" ? "valve" : CONFIGURABLE_CYLINDERS.has(comp.type) ? "cylinder"
+        : CONFIGURABLE_AIR.has(comp.type) ? "air" : null,
       sensors: comp.type.endsWith("_cylinder"), inBlock: !!inBlock && inBlock.components.length > 1, linked: hasLinks([comp.id]) };
   }
   if (sel?.kind === "connection" && doc.connections[sel.index]) {
@@ -5511,6 +5541,7 @@ function runCtx(act: MenuAct) {
     case "props": if (compId) openPropsDialog({ kind: "component", id: compId }); break;
     case "configure-valve": if (compId) configureValve(compId); break;
     case "configure-cylinder": if (compId) configureCylinder(compId); break;
+    case "configure-air": if (compId) configureAir(compId); break;
     case "sensors": if (compId) configureCylinder(compId, { tab: "links" }); break;
     case "select-block": { const b = compId ? blockOf(doc, compId) : undefined; if (b) select({ kind: "block", id: b.id }); break; }
     case "rotate": rotateSelection(); break;

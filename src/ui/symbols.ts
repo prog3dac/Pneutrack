@@ -1501,7 +1501,7 @@ function fileActuatorGeometry(comp: ComponentData, state?: SymbolState): Geometr
   };
 }
 
-/** Componente senza configuratore disegnato con i simboli del file TRATTAMENTO ARIA. */
+/** Componente del trattamento aria, di regolazione o di misura disegnato con i simboli del file TRATTAMENTO ARIA. */
 function fileAirGeometry(comp: ComponentData, state?: SymbolState): Geometry | null {
   const key = airDrawing(comp);
   const art = key && airArt(key, state?.position === "14");

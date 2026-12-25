@@ -43,7 +43,10 @@ const BOM_CHOICES: Record<string, string> = {
   "frl_style.detailed": "", "frl_style.simplified": "",
   "filter_drain.manual": "", "filter_drain.auto": "con scarico automatico della condensa",
   "frl_relief.no": "", "frl_relief.yes": "riduttore con scarico",
-  "lub_drain.no": "", "lub_drain.yes": "con scarico",
+  "lub_drain.no": "", "lub_drain.yes": "con drenaggio",
+  "frl_parts.standard": "", "frl_parts.full": "", "frl_parts.gauge": "senza lubrificatore",
+  "frl_parts.lub": "senza manometro", "frl_parts.base": "senza manometro e lubrificatore",
+  "port_size.none": "", "dryer_kind.none": "", "lub_oil.none": "", "lub_oil.vg22": "olio ISO VG 22", "lub_oil.vg32": "olio ISO VG 32", "lub_oil.vg46": "olio ISO VG 46",
   "blowoff.no": "", "blowoff.yes": "con soffio di distacco",
   "cushioning.none": "", "cushioning.both": "ammortizzi regolabili", "cushioning.cap": "ammortizzo posteriore regolabile",
   "cushioning.rod": "ammortizzo anteriore regolabile",
@@ -85,6 +88,7 @@ export function describeComponent(c: ComponentData): string {
       }
       const fixed = BOM_CHOICES[`${opt.name}.${v}`];
       if (fixed !== undefined) { if (fixed) parts.push(fixed); continue; }
+      if (opt.name === "port_size") { parts.push(`attacchi ${v}`); continue; }
       const choice = opt.choices.find(([k]) => k === v);
       if (choice) parts.push(lowerFirst(short(choice[1])));
     }

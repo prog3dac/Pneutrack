@@ -840,3 +840,16 @@ a.palette-item { color: var(--text); text-decoration: none; }
 .vd-ovrrow.off > span { color: var(--muted, #8a94a3); }
 .vd-ovrrow .vd-pick { min-width: 72px; }
 .vd-hint { font-size: 12px; color: var(--muted, #6b7280); text-align: center; padding-top: 2px; }
+
+/* configuratore del trattamento dell'aria */
+.ac-body { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; margin-top: 10px; align-items: start; }
+.ac-families { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ac-preview { height: 220px; }
+.ac-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0 10px; align-items: end; }
+.ac-test output { display: block; font-size: 19px; font-weight: 650; color: var(--ok); margin: 6px 0; }
+.ac-test .help { margin: 4px 0 0; }
+.ac-test input[type="range"] { width: 100%; }
+@media (max-width: 760px) {
+  .ac-body { grid-template-columns: minmax(0, 1fr); }
+  .ac-view { order: -1; }
+}

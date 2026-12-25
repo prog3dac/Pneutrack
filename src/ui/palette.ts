@@ -15,7 +15,7 @@ export const DESIGNATION_PREFIX: Record<string, string> = {
   time_delay_valve: "TM", air_motor: "MP",
   shutoff_valve: "RB", lockout_valve: "SZ", quick_coupling: "IR", fixed_orifice: "UG", soft_start_valve: "AP",
   double_pilot_check: "NRD", rodless_cylinder: "C", gripper: "PZ", vacuum_ejector: "EV", suction_cup: "VT",
-  compressor: "CP", vacuum_pump: "PV", filter_regulator: "FR", air_dryer: "ES", three_way_cock: "RB",
+  compressor: "CP", vacuum_pump: "PV", filter_regulator: "FR", air_dryer: "ES", heat_exchanger: "SC", three_way_cock: "RB",
   flexible_hose: "TF", rotary_joint: "GR", manifold: "BD", sheet_reference: "RM", roller_flow_control: "RF",
   relieving_regulator: "R", piloted_regulator: "R", proportional_regulator: "RP", pressure_intensifier: "MT",
   locking_cylinder: "C", end_lock_cylinder: "C", bellows_cylinder: "C", diaphragm_cylinder: "C", pneumatic_muscle: "MU",

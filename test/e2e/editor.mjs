@@ -107,8 +107,8 @@ await page.click("#view-filter summary");
 
 // 1. palette completa, a gruppi, con ricerca
 const types = await page.locator(".palette-item[data-type]").evaluateAll((els) => els.map((e) => e.dataset.type));
-assert.equal(new Set(types).size, 74, `tipi in palette: ${[...new Set(types)]}`);
-assert.ok(types.length >= 74, "valvole già configurate");
+assert.equal(new Set(types).size, 75, `tipi in palette: ${[...new Set(types)]}`);
+assert.ok(types.length >= 75, "valvole già configurate");
 await page.fill("#palette-search", "non ritorno");
 const visible = () => page.locator(".palette-item[data-type]:visible").evaluateAll((els) => els.map((e) => e.textContent.trim()));
 assert.deepEqual(await visible(), ["Innesto rapido con non ritorno, innestato", "Innesto rapido con non ritorno, staccato",
@@ -1268,10 +1268,48 @@ await settled();
   await okProps();
   assert.equal((await get("FI1")).look, "file");
   assert.ok(await width("FI1") > before, "attacchi del file più larghi");
-  await openProps("FI1");
-  await page.selectOption(`${D} select[name="filter_kind"]`, "carbon");
-  assert.equal(await page.locator(`${D} select[name="look"]`).count(), 0, "variante che il file non disegna");
-  await okProps();
+  // configuratore del trattamento aria: variante, dati d'esempio, prova e cambio di tipo in un passo annullabile
+  const AC = '[aria-labelledby="ac-title"]';
+  const openAir = async (id) => {
+    await openProps(id);
+    await page.click(`${D} button:has-text("Configura trattamento aria…")`);
+    await page.waitForSelector(AC);
+  };
+  const applyAir = async () => {
+    await page.click(`${AC} button:has-text("Applica")`);
+    await page.waitForSelector(AC, { state: "detached" });
+    await okProps();
+    await settled();
+  };
+  await openAir("FI1");
+  assert.equal(await page.locator(`${D} select[name="filter_kind"]`).count(), 0, "la variante si sceglie nel configuratore");
+  await page.selectOption(`${AC} select[name="ac-kind"]`, "oil");
+  await page.selectOption(`${AC} select[name="ac-example"]`, "0");
+  assert.equal(await page.inputValue(`${AC} input[name="ac-flow_drop"]`), "0.07 bar");
+  await page.fill(`${AC} input[name="ac-clogging"]`, "20");
+  assert.match(await page.textContent(`${AC} .ac-test output`), /^Caduta di 0,/);
+  await page.fill(`${AC} input[name="ac-flow"]`, "boh");
+  assert.match(await page.textContent(`${AC} .ac-test output`), /Dati da correggere/);
+  await page.fill(`${AC} input[name="ac-flow"]`, "380");
+  if (shots) await page.screenshot({ path: `${shots}/configura-aria.png` });
+  await applyAir();
+  {
+    const f = await get("FI1");
+    assert.deepEqual([f.filter_kind, f.port_size, f.look], ["oil", "1/4", "file"]);
+    assert.deepEqual(f.params, { flow: "380 Nl/min", flow_drop: "0.07 bar", filtration: "0.01 µm", clogging: "20 %" });
+  }
+  await openAir("FI1");
+  await page.click(`${AC} [data-family="group"]`);
+  assert.equal(await page.inputValue(`${AC} input[name="ac-flow"]`), "", "la portata era del filtro di prima");
+  assert.equal(await page.inputValue(`${AC} input[name="ac-setpoint"]`), "6 bar");
+  await page.uncheck(`${AC} input[name="ac-gauge"]`);
+  await page.selectOption(`${AC} select[name="ac-drain"]`, "auto");
+  if (shots) await page.screenshot({ path: `${shots}/configura-gruppo.png` });
+  await applyAir();
+  assert.deepEqual([(await get("FI1")).type, (await get("FI1")).frl_parts, (await get("FI1")).filter_drain], ["frl_unit", "lub", "auto"]);
+  await page.keyboard.press("Control+z");
+  await settled();
+  assert.equal((await get("FI1")).type, "air_filter", "un solo passo di annulla");
   await openProps("R1");
   await page.selectOption(`${D} select[name="relief"]`, "yes");
   await okProps();
