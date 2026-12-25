@@ -13,6 +13,7 @@ const UNITS: Record<string, string> = {
   length: "mm (anche cm, m, in)",
   force: "N (anche kN, daN)",
   mass: "kg (anche g)",
+  speed: "mm/s (anche m/s)",
   time: "s (anche ms, min)",
   volume: "l (anche cm3, dm3, m3)",
   flow: "Nl/min (anche l/min, Nl/s, Nm3/h)",
@@ -84,6 +85,15 @@ const PARAMS: Record<string, string> = {
   temp_out:
     "Temperatura dell'aria che esce dallo scambiatore. La simulazione tiene l'aria a 20 °C: serve alla distinta e, " +
     "nel configuratore, a stimare la potenza termica.",
+  scale_min:
+    "Valore della grandezza in ingresso con cui il segnale è al minimo, per esempio 0 bar con 4 mA.",
+  scale_max:
+    "Valore della grandezza in ingresso con cui il segnale è al massimo, per esempio 10 bar con 20 mA. Oltre, il segnale " +
+    "si ferma al massimo.",
+  supply_voltage:
+    "Tensione di alimentazione dello strumento, per esempio 24 V. Serve alla distinta, non alla simulazione.",
+  accuracy:
+    "Errore massimo dichiarato a catalogo, in parte del fondo scala. Serve alla distinta: in simulazione la misura è esatta.",
   opening:
     "Apertura della vite di regolazione, da 0 % (chiuso, l'aria non passa) a 100 % (tutto aperto). " +
     "La conduttanza effettiva è apertura × C a tutta apertura: nel flusso sonico la portata è proporzionale, " +
@@ -212,6 +222,16 @@ const PARAMS: Record<string, string> = {
 
 /** Descrizioni specifiche di un tipo di componente ("tipo.nome"), prioritarie sulle generiche. */
 const TYPE_PARAMS: Record<string, string> = {
+  "differential_gauge.threshold":
+    "Differenza di pressione oltre la quale la cartuccia del filtro è da cambiare. In simulazione, quando si supera, " +
+    "compare accanto al manometro. Vuota: nessuna segnalazione.",
+  "converter.threshold":
+    "Valore della grandezza in ingresso a cui l'uscita a scambio commuta. Torna indietro quando il valore scende sotto " +
+    "la soglia meno l'isteresi.",
+  "pressure_gauge.range_max":
+    "Fondo scala dello strumento, dal catalogo. Conviene che la pressione di lavoro resti sotto tre quarti del fondo scala.",
+  "converter.hysteresis":
+    "Differenza tra il valore a cui l'uscita commuta e quello a cui torna indietro.",
   "fixed_orifice.diameter":
     "Diametro del foro dell'ugello calibrato, per esempio 0,5 mm. Se la conduttanza C è vuota, la simulazione " +
     "la ricava da qui con C ≈ 0,13 × d² dm³/(s·bar), d in mm (foro a spigolo vivo).",
@@ -403,6 +423,28 @@ const OPTIONS: Record<string, string> = {
     "(dato «Aria di rigenerazione»), il ciclo frigorifero no.",
   lub_oil:
     "Viscosità dell'olio del lubrificatore, per la distinta.",
+  converter_input:
+    "Grandezza che il convertitore legge, con la lettera del simbolo. Pressione, portata e temperatura si leggono sulla " +
+    "linea; posizione, velocità e forza dal cilindro collegato; il livello è solo grafica.",
+  converter_output:
+    "A scambio: commuta alla soglia e aziona i contatti che indicano questa sigla. Analogica o digitale: mostra il segnale, " +
+    "che non comanda il circuito elettrico.",
+  electronics:
+    "Aggiunge al simbolo la casella dell'elettronica integrata. Non cambia la simulazione.",
+  switch_logic:
+    "NA: l'uscita è attiva sopra la soglia. NC: è attiva sotto.",
+  analog_signal:
+    "Campo del segnale elettrico: va dal minimo al massimo tra inizio e fondo scala.",
+  resolution:
+    "Numero di bit dell'uscita digitale: con 12 bit la scala è divisa in 4095 passi.",
+  output_type:
+    "Stadio dell'uscita a scambio (PNP, NPN o relè), per la distinta. Non cambia la simulazione.",
+  bus:
+    "Protocollo dell'uscita digitale, per la distinta. Non cambia la simulazione.",
+  meter_kind:
+    "Il misuratore ha due attacchi e misura l'aria che lo attraversa. L'indicatore ha un solo attacco: è solo un disegno.",
+  display_unit:
+    "Unità con cui l'indicatore digitale mostra la pressione in simulazione.",
   gauge_fitted:
     "Manometro montato sul corpo del riduttore: compare nel simbolo e in simulazione mostra la pressione " +
     "regolata, a valle (porta 2). Non cambia il passaggio dell'aria.",
@@ -444,6 +486,9 @@ export const FIELD_HELP: Record<string, string> = {
     "Cilindro che preme il rullo di questo finecorsa elettrico, a fine corsa o a una quota della corsa. Si " +
     "imposta nella scheda Sensori e finecorsa del cilindro. Senza cilindro il finecorsa si aziona a mano in " +
     "simulazione.",
+  cylinder:
+    "Cilindro di cui il convertitore legge la posizione, la velocità (senza verso) o la forza delle pressioni nelle camere. " +
+    "Senza cilindro l'uscita non cambia.",
   "sensor-cam":
     "Cilindro di cui il sensore rileva il pistone, a fine corsa o a una quota dal fondello, con il suo campo " +
     "di rilevamento. Si imposta nella scheda Sensori e finecorsa del cilindro.",
@@ -509,6 +554,7 @@ export const FIELD_HELP: Record<string, string> = {
 export function paramHelp(type: string, p: ParamSpec): string {
   const base = TYPE_PARAMS[`${type}.${p.name}`] ?? PARAMS[p.name] ?? `${p.label}.`;
   const parts = [base];
+  if (p.byInput) return `${base} Si scrive nell'unità della grandezza in ingresso; se è vuoto vale il valore indicato nel campo.`;
   const unit = p.unit === "µm" ? "µm (anche mm)" : UNITS[p.share ? "share" : p.percent ? "percent" : p.dimension];
   if (unit) parts.push(`Unità: ${unit}; se scrivi solo il numero si usa l'unità principale.`);
   if (p.required) parts.push("Obbligatorio.");

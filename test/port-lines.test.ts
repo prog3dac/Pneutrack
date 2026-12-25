@@ -89,6 +89,7 @@ function variants(): ComponentData[] {
 
 /** Nel file TRATTAMENTO ARIA questi attacchi stanno sul bordo del simbolo, senza il tratto di linea. */
 const ON_EDGE = (c: ComponentData, port: string) =>
+  c.type === "converter" && c.converter_input !== "F" ||
   c.look === "file" && (c.type === "pressure_indicator" || (c.type === "relieving_regulator" && port === "3"));
 
 const EPS = 0.01;

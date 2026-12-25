@@ -19,7 +19,7 @@ export const DESIGNATION_PREFIX: Record<string, string> = {
   flexible_hose: "TF", rotary_joint: "GR", manifold: "BD", sheet_reference: "RM", roller_flow_control: "RF",
   relieving_regulator: "R", piloted_regulator: "R", proportional_regulator: "RP", pressure_intensifier: "MT",
   locking_cylinder: "C", end_lock_cylinder: "C", bellows_cylinder: "C", diaphragm_cylinder: "C", pneumatic_muscle: "MU",
-  pressure_sensor: "BP", pressure_indicator: "IN", flow_meter: "FM", differential_gauge: "M", thermometer: "TT",
+  pressure_sensor: "BP", pressure_indicator: "IN", flow_meter: "FM", converter: "B", differential_gauge: "M", thermometer: "TT",
   // circuito elettrico: sigle didattiche (S comandi, K relè, KT temporizzatori, Y bobine, B sensori, H lampade)
   electric_supply: "G", pushbutton: "S", limit_switch: "S", relay_coil: "K", timer_relay: "KT",
   relay_contact: "KA", valve_solenoid: "Y", proximity_sensor: "B", pressure_switch: "BP", signal_lamp: "H",

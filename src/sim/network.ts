@@ -10,6 +10,8 @@
 import type { CircuitDoc } from "../model/circuit";
 import { nets } from "../model/circuit";
 import { conductanceOf, cushionEnd, cushionLength, FIXED_CUSHION_OPENING, strokeReduction, workingStroke, hasPilotPort, purgeConductance, isElectricType, isManualDetent, restPosition, simParam, type Actuation, type Cam, type Component, type ValveFunction } from "../model/components";
+import { converterSetting, type ConverterInput } from "../model/converter";
+import { barFromPa } from "../model/units";
 import { boxPaths, STANDARD_BOXES, type BoxPosition } from "../model/valveBody";
 import { TUBE_CRITICAL_RATIO, tubeConductance, tubeVolume } from "../model/tubes";
 import { analyze, build, pneumaticPorts } from "../model/validation";
@@ -85,6 +87,14 @@ export interface ValveSpec {
   dominant?: "14" | "12";
   /** lati comandati all'avvio della simulazione (rubinetti e sezionatori partono aperti) */
   startCommands?: ("14" | "12")[];
+}
+
+/** Convertitore di segnale: la grandezza che legge e, per la pressione, la porta. */
+export interface ConverterSpec {
+  id: string;
+  input: ConverterInput;
+  comp: Component;
+  port?: string;
 }
 
 export interface CylinderSpec {
@@ -163,6 +173,7 @@ export interface SimNetwork {
   leaks: LeakSpec[];
   /** silenziatori e scarichi con la loro resistenza (sigle), di cui si misura l'aria che esce */
   vents: string[];
+  converters: ConverterSpec[];
 }
 
 /** Perdita del circuito: una linea che perde dai raccordi. */
@@ -286,6 +297,7 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
   // perdite delle linee: metà del foro su ciascun raccordo d'estremità, verso l'atmosfera
   const leaks: LeakSpec[] = [];
   const vents: string[] = [];
+  const converters: ConverterSpec[] = [];
   built.connections.forEach(([ra, rb], i) => {
     const d = built.leaks[i];
     if (!d) return;
@@ -565,8 +577,14 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
         break;
       }
       case "flow_meter":
-        orifices.push(orifice("1", "2", { meter: c.id }));
+        if (c.meter_kind !== "indicator") orifices.push(orifice("1", "2", { meter: c.id }));
         break;
+      case "converter": {
+        const input = c.converter_input ?? "P";
+        if (input === "F") orifices.push(orifice("1", "2", { meter: c.id }));
+        converters.push({ id: c.id, input, comp: c, ...(input === "P" ? { port: `${c.id}.1` } : {}) });
+        break;
+      }
       case "air_motor":
         orifices.push(orifice("1", "2", c.motor_kind === "one_way" ? { oneWay: true } : {}));
         break;
@@ -760,6 +778,13 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
     const c = built.components.get(sw.id)!, hyst = sw.on - sw.off;
     tune(c, "setpoint", "Pressione di intervento", "pressure", sw.on, (v) => { sw.on = v; sw.off = Math.max(0, v - hyst); });
   }
+  for (const { comp: c } of electric?.converters ?? []) {
+    // la soglia dell'uscita a scambio si regola in simulazione solo per la pressione: gli altri cursori non hanno la sua unità
+    if (c.converter_input !== "P") continue;
+    const on = converterSetting(c, "threshold");
+    tune(c, "threshold", "Soglia", "pressure", on, (v) => { c.params.threshold = barFromPa(v); },
+         [Math.min(0, on), Math.max(on, c.params.max_pressure?.si ?? DEFAULT_PRESSURE_SPAN)]);
+  }
   for (const r of electric?.relays ?? []) {
     if (r.mode !== "relay") tune(built.components.get(r.id)!, "delay", "Ritardo", "time", r.delay, (v) => { r.delay = v; });
   }
@@ -769,7 +794,7 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
     network: {
       nodeCount, fixed, baseVolume,
       orifices, valves, cylinders, portNode, temperature: 293.15,
-      electric, tunables, leaks, vents,
+      electric, tunables, leaks, vents, converters,
     },
   };
 }

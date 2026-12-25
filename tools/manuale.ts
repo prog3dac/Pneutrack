@@ -17,7 +17,7 @@ export const COMPONENTS_FILE = fileURLToPath(new URL("../docs/manuale/componenti
 const DIMENSION: Record<Dimension, string> = {
   pressure: "pressione", length: "lunghezza", area: "area", volume: "volume", force: "forza", flow: "portata (ANR)",
   conductance: "conduttanza sonica C", mass: "massa", time: "tempo", angle: "angolo", voltage: "tensione",
-  temperature: "temperatura", concentration: "concentrazione",
+  temperature: "temperatura", concentration: "concentrazione", speed: "velocità",
   dimensionless: "numero puro",
 };
 const PORT_KIND: Record<PortKind, string> = {
@@ -52,6 +52,10 @@ function params(list: ParamSpec[], defaults: Record<string, string>): string[] {
   const out = ["", "| Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |",
     "|---|---|---|---|---|---|"];
   for (const p of list) {
+    if (p.byInput) {
+      out.push(`| ${code(p.name)} | ${cell(p.label)} | quella dell'ingresso scelto | catalogo, facoltativo |  | secondo l'ingresso, vedi [calcoli.md](calcoli.md) |`);
+      continue;
+    }
     const units = p.dimension === "dimensionless" ? (p.percent ? "% (0–100 %) o frazione 0–1" : "numero") : knownUnits(p.dimension).join(", ");
     const kind = [p.group === "sim" ? "simulazione" : "catalogo", p.required ? "obbligatorio" : "facoltativo"].join(", ");
     const notes = [p.below !== undefined ? `minore di ${p.below}` : "", p.signed ? "ammette valori negativi" : ""].filter(Boolean).join("; ");

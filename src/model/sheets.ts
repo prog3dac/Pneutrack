@@ -228,6 +228,7 @@ export function duplicatePage(src: Page, id: string, name: string,
       const v = c[key];
       if (typeof v === "string" && v) c[key] = fixCam(v);
     }
+    if (typeof c.cylinder === "string") c.cylinder = fixId(c.cylinder);
     if (typeof c.relay === "string") c.relay = fixId(c.relay);
     if (typeof c.drives === "string") c.drives = fixRef(c.drives);
     // un rimando copiato con la stessa descrizione si collegherebbe da solo alle linee dell'originale:

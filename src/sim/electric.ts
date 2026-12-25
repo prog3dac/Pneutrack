@@ -14,7 +14,8 @@
 import { nets } from "../model/circuit";
 import { camPosition, camPressed } from "../model/cams";
 import { isCylinder, simParam, workingStroke, type Cam, type Component, type ContactKind } from "../model/components";
-import { electricPorts, type Built } from "../model/validation";
+import { switchOutput } from "../model/converter";
+import { electricPorts, hasSwitchOutput, type Built } from "../model/validation";
 
 /** Cosa aziona un contatto. */
 export type ContactDriver =
@@ -58,6 +59,9 @@ export interface PressureSwitchSpec {
   vacuum?: boolean;
 }
 
+/** Convertitore con l'uscita a scambio. */
+export interface SwitchConverterSpec { id: string; comp: Component }
+
 export interface ElectricNetwork {
   nodeCount: number;
   /** morsetto ("S1.13") -> nodo */
@@ -68,6 +72,7 @@ export interface ElectricNetwork {
   loads: LoadSpec[];
   relays: RelaySpec[];
   pressureSwitches: PressureSwitchSpec[];
+  converters: SwitchConverterSpec[];
   /** solenoide "V1.14" -> bobina che lo eccita */
   drives: Record<string, string>;
 }
@@ -79,6 +84,8 @@ export interface ElectricInputs {
   cylinder(id: string): { x: number; v: number } | undefined;
   /** pressione relativa [Pa] di un nodo pneumatico */
   gauge(node: number): number;
+  /** grandezza letta da un convertitore, in unità SI; undefined se non legge niente */
+  converter(id: string): number | undefined;
 }
 
 export interface ElectricSnapshot {
@@ -105,7 +112,7 @@ const LOAD_TYPES = new Set(["relay_coil", "timer_relay", "valve_solenoid", "sign
 export function compileElectric(built: Built, portNode: Record<string, number>): ElectricNetwork | null {
   const comps = [...built.components.values()];
   const terminals = electricPorts(built.components);
-  if (!terminals.length && !comps.some((c) => c.type === "pressure_switch")) return null;
+  if (!terminals.length && !comps.some((c) => c.type === "pressure_switch" || hasSwitchOutput(c))) return null;
   const groups = nets(terminals, built.connections);
   const terminalNode: Record<string, number> = {};
   groups.forEach((g, i) => g.forEach((r) => (terminalNode[r] = i)));
@@ -118,7 +125,7 @@ export function compileElectric(built: Built, portNode: Record<string, number>):
 
   const net: ElectricNetwork = {
     nodeCount: groups.length, terminalNode, plus: [], zero: [],
-    contacts: [], loads: [], relays: [], pressureSwitches: [], drives: {},
+    contacts: [], loads: [], relays: [], pressureSwitches: [], converters: [], drives: {},
   };
   for (const c of comps) {
     if (c.type === "electric_supply") {
@@ -154,6 +161,8 @@ export function compileElectric(built: Built, portNode: Record<string, number>):
       const hyst = simParam(c, "hysteresis").si;
       net.pressureSwitches.push({ id: c.id, node: portNode[`${c.id}.1`]!, on, off: Math.max(0, on - hyst),
                                   vacuum: c.switch_kind === "vacuum" });
+    } else if (hasSwitchOutput(c)) {
+      net.converters.push({ id: c.id, comp: c });
     }
   }
   return net;
@@ -173,6 +182,8 @@ export class ElectricState {
   constructor(readonly net: ElectricNetwork) {
     for (const r of net.relays) { this.switched.set(r.id, false); this.coil.set(r.id, { on: false, since: 0 }); }
     for (const p of net.pressureSwitches) this.switched.set(p.id, false);
+    // un'uscita NC è attiva finché non si legge un valore sopra la soglia
+    for (const c of net.converters) this.switched.set(c.id, c.comp.switch_logic === "nc");
     this.snap = this.solve(new Set());
   }
 
@@ -205,6 +216,10 @@ export class ElectricState {
       const g = p.vacuum ? -inputs.gauge(p.node) : inputs.gauge(p.node);
       const was = this.switched.get(p.id)!;
       this.switched.set(p.id, was ? g >= p.off : g >= p.on);
+    }
+    for (const c of this.net.converters) {
+      const value = inputs.converter(c.id);
+      if (value !== undefined) this.switched.set(c.id, switchOutput(c.comp, value, this.switched.get(c.id)!));
     }
     const actuatedNow = () => new Set(this.net.contacts.filter((c) => this.contactActuated(c, inputs)).map((c) => c.id));
     let snap = this.solve(actuatedNow());

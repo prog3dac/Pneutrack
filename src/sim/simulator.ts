@@ -207,6 +207,7 @@ export class Simulator {
       t: this.t,
       cylinder: (id) => this.cylinder(id),
       gauge: (n) => P[n]! - P_ATM,
+      converter: (id) => this.converterInput(id),
     });
   }
 
@@ -276,6 +277,33 @@ export class Simulator {
     if (i === undefined) return undefined;
     const x = this.y[this.cylOffset + 2 * i]!, v = this.y[this.cylOffset + 2 * i + 1]!;
     return { x, v, fraction: x / this.net.cylinders[i]!.stroke };
+  }
+
+  /** Forza delle pressioni nelle camere del cilindro [N], senza attriti né molla: positiva se spinge fuori lo stelo. */
+  pressureForce(id: string): number | undefined {
+    const i = this.cylIndex.get(id);
+    if (i === undefined) return undefined;
+    const c = this.net.cylinders[i]!, P = this.pressures();
+    return (P[c.capNode]! - P_ATM) * c.A1 - (P[c.rodNode]! - P_ATM) * c.A2;
+  }
+
+  /**
+   * Grandezza letta dal convertitore `id`, in unità SI (°C per la temperatura): pressione relativa, portata da 1 a 2,
+   * posizione, velocità senza verso o forza del cilindro. `undefined` se non legge niente (livello, cilindro mancante).
+   */
+  converterInput(id: string): number | undefined {
+    const c = this.net.converters.find((x) => x.id === id);
+    if (!c) return undefined;
+    const cyl = c.comp.cylinder ?? "";
+    switch (c.input) {
+      case "P": return this.gauge(c.port!) * BAR;
+      case "F": return (this.meterFlow(id) ?? 0) / 60000;
+      case "T": return this.net.temperature - 273.15;
+      case "G": return this.cylinder(cyl)?.x;
+      case "S": { const v = this.cylinder(cyl)?.v; return v === undefined ? undefined : Math.abs(v); }
+      case "W": return this.pressureForce(cyl);
+      case "L": return undefined;
+    }
   }
 
   /** Aria consumata dall'inizio della simulazione, in litri normali ANR (ISO 8778: 20 °C, 1 bar ass.). */

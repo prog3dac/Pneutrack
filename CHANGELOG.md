@@ -3,6 +3,13 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.72.0 · 2026-12-25
+
+- **Configuratore di misura, segnalazione e convertitori** (*Configura strumento…* nei dati del componente o con il tasto destro), con i simboli del file `TRATTAMENTO ARIA`: convertitori, pressostato regolabile, manometri, portata, termometro e indicatori, con una prova del segnale.
+- **Convertitore di segnale**, componente nuovo: legge pressione, portata, temperatura, posizione, velocità, forza o livello e dà un'uscita a scambio, analogica o digitale, con o senza elettronica integrata. In simulazione mostra valore e segnale; l'uscita a scambio aziona i contatti come un pressostato. Posizione, velocità e forza si leggono da un cilindro.
+- **Manometro differenziale** con la soglia di intasamento, **indicatore digitale** in bar, MPa o kPa, **indicatore di portata** con un attacco (solo disegno).
+- Nella palette il convertitore di pressione prende il posto del pressostato elettronico e del sensore di pressione. Quelli degli schemi salvati restano come sono; il configuratore li apre come convertitori con gli stessi dati.
+
 ## 0.71.0 · 2026-12-25
 
 - **Configuratore del trattamento aria** (*Configura trattamento aria…* nei dati del componente o con il tasto destro): filtri, separatori, essiccatore, raffreddatore e riscaldatore, lubrificatore e gruppi FRL in una finestra sola. Si scelgono tipo, scarico della condensa e, nei gruppi, valvola d'ingresso, manometro e lubrificatore; il simbolo è composto con i disegni del file `TRATTAMENTO ARIA` aggiornato.

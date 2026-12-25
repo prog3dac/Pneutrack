@@ -16,7 +16,7 @@ const COUNT: Record<string, number> = {
   "air_filter none": 4, "air_filter oil": 8, "air_filter absorbing": 7, "air_filter coalescing_auto": 7,
   "heat_exchanger cool": 6, "heat_exchanger heat": 6, "filter_regulator auto": 15,
   "air_filter centrifugal": 4, air_dryer: 5, "lubricator no": 4, "lubricator yes": 6, pressure_gauge: 3, differential_gauge: 4,
-  thermometer: 4, flow_meter: 5, "pressure_indicator optical": 5, "pressure_indicator digital": 6, "pressure_indicator acoustic": 6,
+  thermometer: 4, flow_meter: 5, "flow_meter indicator": 4, "pressure_indicator optical": 5, "pressure_indicator digital": 6, "pressure_indicator acoustic": 6,
   "pressure_switch mechanical": 6, "check_valve no": 4, "check_valve yes": 5, pilot_check_valve: 10, double_pilot_check: 19,
   flow_control_valve: 4, one_way_flow_control: 15, and_valve: 12, shuttle_valve: 12, quick_exhaust_valve: 21, silencer: 6,
   "quick_coupling check_one": 9, "quick_coupling check_both": 10, "quick_coupling plain": 8, relieving_regulator: 8,
@@ -75,12 +75,16 @@ describe("grafica dal file TRATTAMENTO ARIA", () => {
   });
 
   it("le composizioni usano solo tratti del foglio, più prolungamenti e cornice, con gli attacchi sulla griglia", () => {
-    expect(COMPOSED_DRAWINGS).toHaveLength(17);
+    expect(COMPOSED_DRAWINGS).toHaveLength(17 + 42);
     for (const d of COMPOSED_DRAWINGS) {
       const art = airArt(d)!;
       for (const p of art.ports) expect([p.x % 1, p.y % 1].map(Math.abs), d).toEqual([0, 0]);
       // i tratti aggiunti hanno id 0: al più due prolungamenti e una cornice
       expect(art.items.filter((i) => i.id === 0).length, d).toBeLessThanOrEqual(2);
+      if (d.startsWith("convertitore")) {
+        expect(art.items.every((i) => i.id !== 0), d).toBe(true); // solo tratti del foglio
+        continue;
+      }
       const b = bboxAll(art.items);
       for (const p of art.ports) expect(p.x === b[0] || p.x === b[2], d).toBe(true);
     }

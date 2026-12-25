@@ -7,7 +7,8 @@
  * relè (fanno parte del relè) e bobine delle elettrovalvole (fanno parte della valvola).
  */
 import type { CircuitDoc } from "./circuit";
-import { ACTUATION_SHORT, cushionEnd, TYPES, typeList, type Actuation, type ComponentData } from "./components";
+import { QUANTITIES } from "./converter";
+import { ACTUATION_SHORT, cushionEnd, optionApplies, TYPES, typeList, type Actuation, type ComponentData } from "./components";
 
 export const NOT_PARTS = new Set([
   "junction", "wire_junction", "exhaust", "pressure_source", "electric_supply", "relay_contact", "valve_solenoid",
@@ -55,6 +56,11 @@ const BOM_CHOICES: Record<string, string> = {
   "grip.external": "", "grip.internal": "presa dall'interno", "look.classic": "", "look.file": "",
   "relief.no": "", "relief.yes": "con scarico della sovrapressione",
   "frl_inlet.no": "", "frl_inlet.yes": "valvola 3/2 d'ingresso",
+  "electronics.no": "", "electronics.yes": "elettronica integrata", "output_type.none": "", "output_type.pnp": "PNP",
+  "output_type.npn": "NPN", "output_type.relay": "a relè", "bus.none": "", "bus.io_link": "IO-Link", "bus.other": "altro bus di campo",
+  ...Object.fromEntries(Object.entries(QUANTITIES).map(([k, q]) => [`converter_input.${k}`, `di ${q.label.toLowerCase()}`])),
+  "converter_output.switch": "uscita a scambio", "converter_output.analog": "uscita analogica", "converter_output.digital": "uscita digitale",
+  "meter_kind.meter": "", "meter_kind.indicator": "indicatore con un attacco", "display_unit.bar": "",
   "gauge_fitted.no": "", "gauge_fitted.yes": "con manometro",
 };
 
@@ -80,6 +86,7 @@ export function describeComponent(c: ComponentData): string {
     return c.symbol?.name?.trim() || name;
   } else {
     for (const opt of def.options ?? []) {
+      if (!optionApplies(c, opt.name)) continue;
       let v = (c as unknown as Record<string, string | undefined>)[opt.name] ?? opt.default;
       // «regolabile» solo per i fine corsa che hanno la vite
       if (opt.name === "cushioning") {

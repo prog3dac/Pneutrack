@@ -6,8 +6,10 @@
  * se trasmette pressione, `paths`; poi simbolo (ui/symbols.ts) e, se simulabile,
  * il comportamento in sim/compile.ts.
  */
-import { Quantity, UnitError, type Dimension } from "./units";
+import { MAIN_UNIT, Quantity, UnitError, type Dimension } from "./units";
 import { parseCam, type Cam } from "./cams";
+import { ANALOG_SIGNALS, converterSetting, CONVERTER_SETTINGS, hasAirInput, isConverterInput, QUANTITIES, readsCylinder,
+  type ConverterInput, type ConverterOutput } from "./converter";
 import { parseBoxes, waysOf, WAY_PORTS, type BoxItem, type BoxPosition } from "./valveBody";
 import { animIn, loadDoc, portErrors, type Item as SymbolItem, type PortItem as SymbolPort, type SymbolAnim } from "../symbol-editor/model";
 
@@ -51,6 +53,8 @@ export interface ParamSpec {
   share?: boolean;
   /** unità di un numero scritto da solo, se non è quella principale della dimensione */
   unit?: string;
+  /** dato di un convertitore: si misura nella grandezza dell'ingresso scelto, con la sua unità */
+  byInput?: boolean;
 }
 
 /** Voce della palette: un tipo con opzioni e parametri già scelti. */
@@ -68,7 +72,9 @@ export type OptionName =
   | "switch_kind"
   | "indicator_kind" | "blowoff" | "gauge_fitted" | "single_kind" | "spring_return" | "rodless_kind"
   | "look" | "cushion_fixed" | "stroke_adjust" | "grip" | "relief" | "frl_inlet"
-  | "frl_parts" | "exchange_kind" | "port_size" | "dryer_kind" | "lub_oil";
+  | "frl_parts" | "exchange_kind" | "port_size" | "dryer_kind" | "lub_oil"
+  | "converter_input" | "converter_output" | "electronics" | "switch_logic" | "analog_signal" | "resolution" | "output_type" | "bus"
+  | "meter_kind" | "display_unit";
 
 export interface OptionSpec {
   name: OptionName;
@@ -153,6 +159,27 @@ export interface ComponentData {
   dryer_kind?: string;
   /** olio del lubrificatore: "none" (non indicato), "vg22", "vg32", "vg46" */
   lub_oil?: string;
+  /** convertitore: grandezza in ingresso "P", "F", "T", "G", "S", "W" o "L" */
+  converter_input?: string;
+  /** convertitore: uscita "switch" (a scambio), "analog" o "digital" */
+  converter_output?: string;
+  /** convertitore: "yes" con la casella dell'elettronica integrata (solo grafica) */
+  electronics?: string;
+  /** uscita a scambio: "no" (attiva sopra la soglia) o "nc" (attiva sotto) */
+  switch_logic?: string;
+  /** uscita analogica: "4-20mA", "0-20mA", "0-10V", "1-5V" */
+  analog_signal?: string;
+  /** uscita digitale: bit, "8" … "16" */
+  resolution?: string;
+  /** dati per la distinta: stadio di uscita ("none", "pnp", "npn", "relay") e protocollo ("none", "io_link", "other") */
+  output_type?: string;
+  bus?: string;
+  /** convertitore di posizione, velocità o forza: la sigla del cilindro che legge */
+  cylinder?: string;
+  /** misuratore di portata: "meter" (in linea) o "indicator" (un attacco, solo disegno) */
+  meter_kind?: string;
+  /** indicatore digitale: unità mostrata, "bar", "MPa" o "kPa" */
+  display_unit?: string;
   /** comando manuale ausiliario dei solenoidi: "none", "push" (a impulso), "detent" (con arresto) */
   override?: string;
   /** pistone magnetico (per i sensori magnetici): "no" o "yes" */
@@ -249,6 +276,17 @@ export interface Component {
   port_size?: string;
   dryer_kind?: string;
   lub_oil?: string;
+  converter_input?: ConverterInput;
+  converter_output?: ConverterOutput;
+  electronics?: "no" | "yes";
+  switch_logic?: "no" | "nc";
+  analog_signal?: string;
+  resolution?: string;
+  output_type?: string;
+  bus?: string;
+  cylinder?: string;
+  meter_kind?: "meter" | "indicator";
+  display_unit?: "bar" | "MPa" | "kPa";
   override?: "none" | "push" | "detent";
   magnet?: "no" | "yes";
   single_kind?: "push" | "pull";
@@ -342,7 +380,7 @@ export interface TypeDef {
   /** non ancora proposto nella palette dell'editor (manca il simbolo) */
   hidden?: boolean;
   ports(c: Pick<Component, "function" | "actuation_14" | "actuation_12" | "contact" | "gripper_kind" | "rotary_kind" |
-    "blowoff" | "look" | "symbol">): PortSpec[];
+    "blowoff" | "look" | "symbol" | "meter_kind" | "converter_input">): PortSpec[];
   paths?(c: Component): InternalPath[];
   sources?(c: Component): Record<string, Quantity>;
 }
@@ -570,6 +608,8 @@ export function upgradeComponent(raw: ComponentData): boolean {
 export function paramApplies(c: Omit<ComponentData, "id" | "type"> & { type?: string }, name: string): boolean {
   if (c.type === "air_filter" || c.type === "frl_unit" || c.type === "filter_regulator") return airParamApplies(c, name);
   if (c.type === "proximity_sensor" && name === "position") return !!c.params?.position;
+  if (c.type === "converter") return converterDataApplies(c, name);
+  if (c.type === "flow_meter" && c.meter_kind === "indicator") return name === "max_pressure";
   const cu = c.cushioning ?? "none";
   if (name === "cushion_length") return cu !== "none";
   if (name === "cushion_opening_rod") return cushionEnd(c, "rod") === "adjustable";
@@ -577,6 +617,37 @@ export function paramApplies(c: Omit<ComponentData, "id" | "type"> & { type?: st
   if (name === "stroke_reduction") return c.stroke_adjust === "yes";
   return true;
 }
+/** Dati e scelte di un convertitore che valgono con l'ingresso e l'uscita scelti. */
+function converterDataApplies(c: { converter_input?: string; converter_output?: string }, name: string): boolean {
+  const input = isConverterInput(c.converter_input) ? c.converter_input : "P", out = c.converter_output ?? "analog";
+  switch (name) {
+    case "threshold": case "hysteresis": case "switch_logic": case "output_type": return out === "switch";
+    case "scale_min": case "scale_max": return out !== "switch";
+    case "analog_signal": return out === "analog";
+    case "resolution": case "bus": return out === "digital";
+    case "max_pressure": return hasAirInput(input);
+    case "conductance": case "critical_ratio": return input === "F";
+    case "cylinder": return readsCylinder(input);
+    default: return true;
+  }
+}
+/** L'opzione conta con le altre scelte del componente. */
+export function optionApplies(c: ComponentData, name: string): boolean {
+  if (c.type === "converter") return converterDataApplies(c, name);
+  if (name === "display_unit") return c.indicator_kind === "digital";
+  return true;
+}
+/** Grandezza di un parametro: nei convertitori soglia e scala seguono l'ingresso scelto. */
+export const paramDimension = (spec: ParamSpec, c: { converter_input?: string }): Dimension =>
+  spec.byInput ? QUANTITIES[isConverterInput(c.converter_input) ? c.converter_input : "P"].dimension : spec.dimension;
+/** Unità aggiunta a un numero scritto da solo. */
+export const paramUnit = (spec: ParamSpec, c: { converter_input?: string }): string =>
+  spec.percent ? "%" : spec.byInput ? QUANTITIES[isConverterInput(c.converter_input) ? c.converter_input : "P"].unit
+    : spec.unit ?? MAIN_UNIT[spec.dimension];
+/** Valore usato se il parametro manca. */
+export const paramDefault = (spec: ParamSpec, c: { converter_input?: string }): string | undefined =>
+  spec.byInput ? QUANTITIES[isConverterInput(c.converter_input) ? c.converter_input : "P"][spec.name as (typeof CONVERTER_SETTINGS)[number]] : spec.simDefault;
+
 /** Dati dei filtri e dei gruppi che servono solo con lo scarico automatico, la tazza della condensa o il lubrificatore. */
 function airParamApplies(c: Omit<ComponentData, "id" | "type"> & { type?: string }, name: string): boolean {
   const kind = c.type === "air_filter" ? c.filter_kind ?? "manual" : "group";
@@ -843,7 +914,7 @@ const DEFS: TypeDef[] = [
   {
     type: "pressure_gauge", label: "Manometro", category: AIR,
     doc: "Manometro: mostra la pressione della linea (in simulazione, il valore istantaneo).",
-    params: [MAX_P], defaults: { max_pressure: "10 bar" },
+    params: [p("range_max", "Fondo scala", "pressure"), MAX_P], defaults: { max_pressure: "10 bar" },
     ports: () => [port("1", "work")],
   },
   {
@@ -1481,16 +1552,19 @@ const DEFS: TypeDef[] = [
     doc: "Trasduttore di pressione con uscita analogica (per esempio 0–10 V o 4–20 mA) proporzionale alla " +
       "pressione sulla porta 1. In simulazione mostra la pressione come un manometro.",
     params: [p("range_max", "Fondo scala", "pressure", { required: true }), MAX_P],
+    // sostituito dal convertitore di pressione con uscita analogica; resta per gli schemi salvati
+    hidden: true,
     defaults: { range_max: "10 bar", max_pressure: "16 bar" },
     ports: () => [port("1", "work")],
   },
   {
     type: "pressure_indicator", label: "Indicatore di pressione", category: MEASURE,
     doc: "Indicatore che segnala la presenza di pressione sulla porta 1: ottico (si colora), digitale (display) o " +
-      "acustico. In simulazione si accende sopra la soglia.",
+      "acustico. In simulazione si accende sopra la soglia; quello digitale mostra anche il valore.",
     params: [p("threshold", "Soglia", "pressure", { group: "sim", simDefault: "1 bar" }), MAX_P],
     options: [{ name: "indicator_kind", label: "Tipo", default: "optical", choices: [
-      ["optical", "Ottico"], ["digital", "Digitale (display)"], ["acoustic", "Acustico"]] }, AIR_LOOK],
+      ["optical", "Ottico"], ["digital", "Digitale (display)"], ["acoustic", "Acustico"]] },
+      { name: "display_unit", label: "Unità mostrata", default: "bar", choices: [["bar", "bar"], ["MPa", "MPa"], ["kPa", "kPa"]] }, AIR_LOOK],
     defaults: { max_pressure: "10 bar" },
     presets: [
       { label: "Indicatore ottico", options: { indicator_kind: "optical" } },
@@ -1501,18 +1575,65 @@ const DEFS: TypeDef[] = [
   },
   {
     type: "flow_meter", label: "Misuratore di portata", category: MEASURE,
-    doc: "Flussometro in linea tra 1 e 2: in simulazione mostra la portata che lo attraversa.",
+    doc: "Flussometro in linea tra 1 e 2: in simulazione mostra la portata che lo attraversa. " +
+      "L'indicatore con un solo attacco è solo un disegno: l'aria non lo attraversa, quindi non può misurarla.",
     params: [MAX_P, conductance("3 dm3/(s·bar)"), critical("0.45")],
-    options: [AIR_LOOK],
+    options: [{ name: "meter_kind", label: "Tipo", default: "meter", choices: [
+      ["meter", "Misuratore in linea (due attacchi)"], ["indicator", "Indicatore (un attacco, solo disegno)"]] }, AIR_LOOK],
     defaults: { max_pressure: "10 bar" },
-    ports: () => [port("1", "work"), port("2", "work")],
-    paths: () => both("1", "2"),
+    presets: [
+      { label: "Misuratore di portata", options: { meter_kind: "meter" } },
+      { label: "Indicatore di portata", options: { meter_kind: "indicator" } },
+    ],
+    ports: (c) => (c.meter_kind === "indicator" ? [port("1", "work")] : [port("1", "work"), port("2", "work")]),
+    paths: (c) => (c.meter_kind === "indicator" ? [] : both("1", "2")),
+  },
+  {
+    type: "converter", label: "Convertitore di segnale", category: MEASURE,
+    doc: "Convertitore da una grandezza a un segnale elettrico. L'uscita a scambio commuta alla soglia e aziona i contatti " +
+      "che lo indicano; quelle analogica e digitale mostrano il segnale ma non comandano altri componenti. Pressione, " +
+      "portata e temperatura si leggono sulla linea; posizione, velocità e forza da un cilindro. Il livello è solo grafica.",
+    params: [
+      ...([["threshold", "Soglia"], ["hysteresis", "Isteresi"], ["scale_min", "Inizio scala"], ["scale_max", "Fondo scala"]] as const)
+        .map(([name, label]) => p(name, label, "dimensionless", { byInput: true, signed: name !== "hysteresis" })),
+      MAX_P, conductance("3 dm3/(s·bar)"), critical("0.45"), p("supply_voltage", "Alimentazione", "voltage"),
+      p("accuracy", "Precisione (del fondo scala)", "dimensionless", { percent: true, share: true })],
+    options: [
+      { name: "converter_input", label: "Grandezza in ingresso", default: "P", choices:
+        Object.entries(QUANTITIES).map(([k, q]): [string, string] => [k, `${k}: ${q.label}`]) },
+      { name: "converter_output", label: "Uscita", default: "analog", choices: [
+        ["switch", "Elettrica a scambio"], ["analog", "Elettrica analogica"], ["digital", "Elettrica digitale"]] },
+      { name: "electronics", label: "Elettronica integrata", default: "no", choices: [["no", "No"], ["yes", "Sì"]] },
+      { name: "switch_logic", label: "Logica dell'uscita", default: "no", choices: [
+        ["no", "NA (attiva sopra la soglia)"], ["nc", "NC (attiva sotto la soglia)"]] },
+      { name: "analog_signal", label: "Segnale di uscita", default: "4-20mA", choices:
+        Object.entries(ANALOG_SIGNALS).map(([k, [a, b, u]]): [string, string] => [k, `${a}–${b} ${u}`]) },
+      { name: "resolution", label: "Risoluzione", default: "12", choices: ["8", "10", "12", "14", "16"].map((n) => [n, `${n} bit`]) },
+      { name: "output_type", label: "Stadio di uscita", default: "none", choices: [
+        ["none", "Non indicato"], ["pnp", "PNP"], ["npn", "NPN"], ["relay", "Relè"]] },
+      { name: "bus", label: "Protocollo", default: "none", choices: [["none", "Non indicato"], ["io_link", "IO-Link"], ["other", "Altro bus di campo"]] },
+    ],
+    defaults: {},
+    presets: [
+      { label: "Convertitore di pressione, uscita a scambio (pressostato elettronico)", options: { converter_input: "P", converter_output: "switch" }, params: { max_pressure: "16 bar" } },
+      { label: "Convertitore di pressione, uscita analogica", options: { converter_input: "P" }, params: { max_pressure: "16 bar" } },
+      { label: "Convertitore di pressione, uscita digitale", options: { converter_input: "P", converter_output: "digital" }, params: { max_pressure: "16 bar" } },
+      { label: "Convertitore di portata", options: { converter_input: "F" }, params: { max_pressure: "16 bar" } },
+      { label: "Convertitore di temperatura", options: { converter_input: "T" }, params: { max_pressure: "16 bar" } },
+      { label: "Convertitore di posizione", options: { converter_input: "G" } },
+      { label: "Convertitore di velocità", options: { converter_input: "S" } },
+      { label: "Convertitore di forza", options: { converter_input: "W" } },
+      { label: "Convertitore di livello", options: { converter_input: "L" } },
+    ],
+    ports: (c) => (c.converter_input === "F" ? [port("1", "work"), port("2", "work")]
+      : hasAirInput(c.converter_input ?? "P") ? [port("1", "work")] : []),
+    paths: (c) => (c.converter_input === "F" ? both("1", "2") : []),
   },
   {
     type: "differential_gauge", label: "Manometro differenziale", category: MEASURE,
     doc: "Manometro differenziale: mostra la differenza di pressione tra le porte 1 e 2 (per esempio a cavallo " +
-      "di un filtro, per vedere quando è intasato).",
-    params: [MAX_P], defaults: { max_pressure: "10 bar" },
+      "di un filtro, per vedere quando è intasato). Oltre la soglia, se è indicata, in simulazione lo segnala.",
+    params: [MAX_P, p("threshold", "Soglia di intasamento", "pressure")], defaults: { max_pressure: "10 bar" },
     ports: () => [port("1", "work"), port("2", "work")],
   },
   {
@@ -1623,7 +1744,6 @@ const DEFS: TypeDef[] = [
     defaults: { setpoint: "4 bar", max_pressure: "10 bar" },
     presets: [
       { label: "Pressostato", options: { switch_kind: "mechanical" } },
-      { label: "Pressostato elettronico", options: { switch_kind: "electronic" } },
       { label: "Vacuostato", options: { switch_kind: "vacuum" }, params: { setpoint: "0.5 bar" } },
     ],
     ports: () => [port("1", "pilot")],
@@ -1775,8 +1895,9 @@ export function buildComponent(raw: ComponentData): Component {
       if (e instanceof UnitError) throw new ParameterError(`${id}.${spec.name}: ${e.message}`);
       throw e;
     }
-    if (qty.dimension !== spec.dimension) {
-      throw new ParameterError(`${id}.${spec.name}: atteso ${spec.dimension}, ricevuto ${qty.dimension} (${qty})`);
+    const dimension = paramDimension(spec, raw);
+    if (qty.dimension !== dimension) {
+      throw new ParameterError(`${id}.${spec.name}: atteso ${dimension}, ricevuto ${qty.dimension} (${qty})`);
     }
     // i parametri di simulazione come il carico possono valere zero
     const allowZero = (spec.group === "sim" && spec.dimension === "force") || spec.percent === true;
@@ -1826,6 +1947,12 @@ export function buildComponent(raw: ComponentData): Component {
   else if (comp.frl_inlet === "yes") Object.assign(comp, { frl_style: "detailed", filter_drain: "manual", frl_relief: "yes" });
   // il filtro riduttore con lo scarico automatico è quello del disegno: riduttore con scarico, senza manometro
   if (def.type === "filter_regulator" && comp.filter_drain === "auto") Object.assign(comp, { relief: "yes", gauge_fitted: "no" });
+  if (def.type === "converter") {
+    if (converterSetting(comp, "scale_max") <= converterSetting(comp, "scale_min")) {
+      throw new ParameterError(`${id}.scale_max: il fondo scala deve essere maggiore dell'inizio scala`);
+    }
+    if (raw.cylinder) comp.cylinder = String(raw.cylinder).trim();
+  }
   comp.ports = def.ports(comp);
   if (def.type !== "custom_symbol" && raw.symbol != null) {
     // «si comporta come»: un componente del catalogo disegnato con un simbolo dell'editor dei simboli.
@@ -1888,7 +2015,9 @@ const CHOICE_OPTIONS = ["contact", "operation", "timer_mode", "switch_actuation"
   "override", "magnet", "gripper_kind", "coupling", "coupling_state", "check_spring", "rotary_kind", "motor_kind",
   "filter_kind", "frl_style", "filter_drain", "frl_relief", "lub_drain", "switch_kind", "indicator_kind", "blowoff",
   "gauge_fitted", "single_kind", "spring_return", "rodless_kind", "look", "cushion_fixed", "stroke_adjust", "grip",
-  "relief", "frl_inlet", "frl_parts", "exchange_kind", "port_size", "dryer_kind", "lub_oil"] as const;
+  "relief", "frl_inlet", "frl_parts", "exchange_kind", "port_size", "dryer_kind", "lub_oil",
+  "converter_input", "converter_output", "electronics", "switch_logic", "analog_signal", "resolution", "output_type", "bus",
+  "meter_kind", "display_unit"] as const;
 /** Riferimento del finecorsa letto dal file (vedi {@link parseCam}). */
 function camOf(id: string, raw: unknown): Cam {
   const cam = parseCam(String(raw));

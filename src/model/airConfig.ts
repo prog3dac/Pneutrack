@@ -6,10 +6,9 @@
  */
 import { P_ATM } from "../solver/constants";
 import {
-  conductanceOf, hasGroupGauge, hasLubricator, paramApplies, purgeConductance, simParam, TYPES,
+  conductanceOf, hasGroupGauge, hasLubricator, paramApplies, paramUnit, purgeConductance, simParam, TYPES,
   type Component, type ComponentData, type ParamSpec,
 } from "./components";
-import { MAIN_UNIT } from "./units";
 
 export type AirFamily = "filter" | "separator" | "dryer" | "heat" | "lubricator" | "group";
 export type AirKind = "particles" | "coalescing" | "oil" | "absorbing" | "condensate" | "centrifugal"
@@ -113,9 +112,9 @@ function airTypeOf(cfg: AirConfig): string {
   return "heat_exchanger";
 }
 
-/** Un numero scritto da solo prende l'unità principale del parametro. */
-export function withUnit(spec: ParamSpec, text: string): string {
-  const v = text.trim(), unit = spec.percent ? "%" : spec.unit ?? MAIN_UNIT[spec.dimension];
+/** Un numero scritto da solo prende l'unità principale del parametro (nei convertitori, quella dell'ingresso di `c`). */
+export function withUnit(spec: ParamSpec, text: string, c: { converter_input?: string } = {}): string {
+  const v = text.trim(), unit = paramUnit(spec, c);
   return /^[-+]?[\d.,]+$/.test(v) && unit ? `${v} ${unit}` : v;
 }
 

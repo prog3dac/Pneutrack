@@ -343,8 +343,33 @@ che renderebbero instabile il calcolo.
 
 | Tipo | Modello |
 |---|---|
-| `pressure_sensor`, `pressure_indicator`, `differential_gauge`, `thermometer` | nessun effetto sul circuito: leggono le grandezze dei loro nodi |
-| `flow_meter` | orifizio 1 – 2 (C predefinita 3 dm³/(s·bar), b 0,45): legge la portata che lo attraversa, vedi §9 |
+| `pressure_gauge`, `pressure_indicator`, `differential_gauge`, `thermometer` | nessun effetto sul circuito: leggono le grandezze dei loro nodi. Il manometro differenziale segnala quando Δp raggiunge `threshold`; il termometro segna sempre 20 °C |
+| `pressure_sensor` | sensore di pressione degli schemi delle versioni precedenti: legge la porta 1. Il configuratore lo apre come `converter` |
+| `flow_meter` | orifizio 1 – 2 (C predefinita 3 dm³/(s·bar), b 0,45): legge la portata che lo attraversa, vedi §9. L'indicatore (`meter_kind: indicator`) ha un solo attacco e non misura |
+| `converter` | legge una grandezza e dà un segnale elettrico, vedi sotto. Solo con l'ingresso F agisce sul circuito, come un orifizio 1 – 2 (C predefinita 3 dm³/(s·bar), b 0,45) |
+
+**Convertitori** (`converter`). Lo strumento è ideale: nessun ritardo e nessun errore; `accuracy` serve solo alla
+distinta. Grandezza letta:
+
+| Ingresso | Valore |
+|---|---|
+| P pressione | pressione relativa della porta 1 |
+| F portata | portata da 1 a 2, come il misuratore di portata (§9) |
+| T temperatura | sempre 20 °C, la temperatura della simulazione |
+| G posizione | corsa x del cilindro indicato |
+| S velocità | \|v\| del cilindro indicato, senza verso |
+| W forza | p_A·A₁ − p_B·A₂ del cilindro indicato, con le pressioni relative delle camere: è la spinta dell'aria, senza attriti né molla, non la forza sul pezzo |
+| L livello | non si simula: solo grafica |
+
+- **Uscita a scambio**: commuta quando il valore raggiunge `threshold` e torna indietro sotto `threshold` −
+  `hysteresis`. Con la logica NC l'uscita è attiva sotto la soglia. Aziona i `relay_contact` che indicano la sua
+  sigla, come un pressostato.
+- **Uscita analogica**: lineare tra `scale_min` e `scale_max`, per esempio 4–20 mA; fuori scala si ferma ai limiti.
+- **Uscita digitale**: codice intero da 0 a 2ⁿ − 1 sulla stessa scala, con n bit (`resolution`).
+
+I segnali analogici e digitali si mostrano ma non comandano il circuito elettrico, che è solo logico (§6). Se soglia,
+isteresi o scala sono vuote valgono i dati del componente per quella grandezza (per la pressione 4 bar, 0,2 bar e
+0–10 bar).
 
 ### Simboli personalizzati
 
