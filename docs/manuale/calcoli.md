@@ -50,6 +50,15 @@ C = Qn / (p₁ · √(1 − x²)), con p₁ = 7,013 bar ass., p₂ = 6,013 bar a
 
 (`conductanceFromFlow` in `src/model/components.ts`).
 
+Nei componenti di trattamento dell'aria la caduta di pressione della prova si può scrivere (`flow_drop`,
+predefinito 1 bar): p₂ = p₁ − `flow_drop`, il resto della formula non cambia. I filtri fini e a carboni attivi
+sono spesso misurati con 0,07 bar: a parità di Qn la conduttanza è circa 3,6 volte quella della prova a 1 bar
+(con b = 0,4).
+
+**Intasamento.** Nei filtri e nei gruppi la conduttanza, scritta o ricavata, si moltiplica per
+(1 − `clogging`). È un modello semplice: la cartuccia sporca lascia passare meno aria in proporzione, b resta
+uguale. A 100 % non passa più niente.
+
 ### 2.3 Aperture
 
 Negli strozzatori la conduttanza è quella a tutta apertura moltiplicata per l'apertura (0–100 %):
@@ -256,7 +265,9 @@ apre fino a quando l'arrivo è morbido e senza ritorni.
 |---|---|
 | `pressure_source`, `compressor` | nodo a pressione imposta p_atm + `pressure` |
 | `air_reservoir` | volume `volume` aggiunto al nodo; le porte 1 e 2 sono sullo stesso nodo |
-| `air_filter`, `lubricator`, `air_dryer` | orifizio 1 → 2 (con C e b del componente) |
+| `air_filter`, `lubricator`, `air_dryer`, `heat_exchanger` | orifizio 1 → 2 (con C e b del componente, §2.2). Condensa, olio, umidità e temperatura non si simulano: l'aria resta a 20 °C anche dopo un raffreddatore o un riscaldatore |
+| `air_dryer` con `purge` | in più uno sfogo dalla porta 1 all'atmosfera, sempre aperto: C = `purge` · Qn / 7,013 bar ass., così a 6 bar esce in regime sonico la parte indicata della portata nominale e alle altre pressioni una portata proporzionale alla pressione assoluta. Senza Qn si usa la portata che la conduttanza darebbe nella prova. Nelle misure compare tra gli scarichi in atmosfera |
+| `frl_unit` con `frl_parts` | le parti cambiano solo il simbolo e il manometro: il gruppo resta un passaggio unico, sempre con lo sfogo del riduttore |
 | `pressure_regulator`, `frl_unit`, `filter_regulator` | orifizio 1 → 2 che si chiude quando la pressione a valle raggiunge `setpoint`: portata × min(1, max(0, (p_set − p₂)/0,1 bar)), solo da 1 a 2 |
 | `frl_unit` con `frl_relief` = `yes` | come il riduttore, più uno sfogo dalla porta 2 all'atmosfera (senza attacco) che apre quando la pressione a valle supera la taratura di 0,1 bar, del tutto a 0,2 bar, con la stessa conduttanza del gruppo; senza l'opzione (anche negli schemi salvati prima della 0.41.0) non c'è sfogo |
 | `pressure_regulator`, `filter_regulator` con `relief` = `yes` | come `frl_unit` con lo scarico: sfogo dalla porta 2 all'atmosfera, da 0,1 a 0,2 bar sopra la taratura, con la stessa conduttanza del riduttore (nei riduttori veri lo sfogo è spesso più piccolo: i tempi di scarico calcolati sono quindi ottimistici). Senza l'opzione, come negli schemi salvati prima della 0.70.0, non c'è sfogo |

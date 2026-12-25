@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.70.2**.
+Aggiornato alla versione **0.71.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -149,6 +149,18 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    scarico. Le varianti che il file non disegna tengono il simbolo di prima e la voce *Grafica* non compare.
    Lo scarico rapido con il simbolo nuovo ha il silenziatore incorporato, senza la porta 3. Il *gruppo FRL con
    valvola d'ingresso* ha una 3/2 manuale con arresto: in simulazione un clic la chiude e scarica l'impianto.
+   **Trattamento dell'aria.** *Configura trattamento aria…* (nei dati del componente o con il tasto destro) sceglie
+   la variante di filtri, separatori, essiccatore, scambiatori di calore, lubrificatore e gruppi FRL: a sinistra la
+   famiglia, il tipo, lo scarico della condensa e le parti del gruppo, a destra l'anteprima e gli avvisi. Sotto ci
+   sono i dati, divisi tra quelli che entrano nel calcolo e quelli per la distinta, e una **prova**: con la pressione
+   e la portata dei cursori mostra la caduta di pressione (o l'uscita del gruppo) con la formula della simulazione.
+   *Portate d'esempio* compila attacchi, grado di filtrazione, portata e caduta della prova dalle schede Festo MS6N:
+   sono esempi, per un altro costruttore vanno sostituiti. Cambiando tipo restano pressione massima e taratura; la
+   portata si svuota, perché era dell'altro pezzo. Un gruppo senza valvola, manometro e lubrificatore è un filtro
+   riduttore. La finestra usa solo il simbolo del file: in un componente di uno schema vecchio gli attacchi si
+   spostano e il riduttore prende lo scarico della sovrapressione (la finestra lo dice). Filtro con indicatore di
+   intasamento, filtro doppio e gruppo semplificato non sono nel file: tengono il simbolo di prima e si trovano nella
+   palette.
    **Sensori e finecorsa.** Nella finestra del cilindro (*Configura cilindro…*) la scheda *Sensori e
    finecorsa* elenca in una tabella gli elementi dello schema che il cilindro aziona: finecorsa elettrici,
    sensori di prossimità, valvole con comando meccanico (rullo, tastatore, leva unidirezionale, lato per
@@ -537,6 +549,7 @@ Il modello di ogni passaggio d'aria è quello della norma ISO 6358: una **condut
 |---|---|
 | C e b (ISO 6358) | `conductance` e `critical_ratio` così come sono |
 | Portata nominale Qn (Nl/min, 6 bar a monte, Δp = 1 bar) | `flow`: il programma ricava C da Qn e b (formula in [calcoli.md](calcoli.md), §2.2) |
+| Qn misurata con un'altra caduta di pressione (filtri fini: spesso Δp = 0,07 bar) | `flow` e `flow_drop`, sempre con 6 bar a monte: C si ricava con la caduta indicata. Vale per il trattamento dell'aria |
 | Coefficiente Cv | C ≈ 5 × Cv dm³/(s·bar) (conversione approssimata dei cataloghi); b ≈ 0,3 se non indicato |
 | Area efficace S (mm²) | C ≈ S / 5 dm³/(s·bar) |
 

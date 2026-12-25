@@ -9,7 +9,7 @@
 
 export type Dimension =
   | "pressure" | "length" | "area" | "volume" | "force" | "flow" | "conductance"
-  | "mass" | "time" | "angle" | "voltage" | "dimensionless";
+  | "mass" | "time" | "angle" | "voltage" | "temperature" | "concentration" | "dimensionless";
 
 export class UnitError extends Error {
   override name = "UnitError";
@@ -19,7 +19,7 @@ export class UnitError extends Error {
 const UNITS: Record<string, [Dimension, number]> = {
   Pa: ["pressure", 1], kPa: ["pressure", 1e3], MPa: ["pressure", 1e6], bar: ["pressure", 1e5],
   mbar: ["pressure", 1e2], psi: ["pressure", 6894.757293168],
-  m: ["length", 1], cm: ["length", 1e-2], mm: ["length", 1e-3], in: ["length", 0.0254],
+  m: ["length", 1], cm: ["length", 1e-2], mm: ["length", 1e-3], "µm": ["length", 1e-6], in: ["length", 0.0254],
   m2: ["area", 1], cm2: ["area", 1e-4], mm2: ["area", 1e-6],
   m3: ["volume", 1], l: ["volume", 1e-3], cm3: ["volume", 1e-6],
   N: ["force", 1], kN: ["force", 1e3], daN: ["force", 10],
@@ -30,19 +30,29 @@ const UNITS: Record<string, [Dimension, number]> = {
   s: ["time", 1], ms: ["time", 1e-3], min: ["time", 60],
   rad: ["angle", 1], deg: ["angle", Math.PI / 180],
   V: ["voltage", 1], mV: ["voltage", 1e-3], kV: ["voltage", 1e3],
+  // solo dati di catalogo: le temperature restano in gradi Celsius, senza conversioni
+  "°C": ["temperature", 1],
+  "mg/m3": ["concentration", 1e-6],
   "": ["dimensionless", 1], "%": ["dimensionless", 0.01],
 };
 
 const ALIASES: Record<string, string> = {
   "m²": "m2", "cm²": "cm2", "mm²": "mm2", "m³": "m3", "cm³": "cm3", dm3: "l", L: "l",
-  "NL/min": "Nl/min", "nl/min": "Nl/min", "l/min": "Nl/min", "Nm³/h": "Nm3/h", "°": "deg",
+  "NL/min": "Nl/min", "nl/min": "Nl/min", "l/min": "Nl/min", "Nm³/h": "Nm3/h", "°": "deg", um: "µm", "μm": "µm", "mg/m³": "mg/m3",
   "dm³/(s·bar)": "dm3/(s·bar)", "dm3/(s*bar)": "dm3/(s·bar)", "dm3/s/bar": "dm3/(s·bar)",
   "l/(s·bar)": "dm3/(s·bar)", "l/(s*bar)": "dm3/(s·bar)", "Nl/(s·bar)": "dm3/(s·bar)",
 };
 
+/** Unità principale di ogni dimensione: quella aggiunta quando si scrive solo un numero. */
+export const MAIN_UNIT: Record<Dimension, string> = {
+  pressure: "bar", length: "mm", area: "cm2", volume: "cm3", force: "N", flow: "Nl/min",
+  conductance: "dm3/(s·bar)", mass: "kg", time: "s", angle: "deg", voltage: "V", temperature: "°C", concentration: "mg/m3",
+  dimensionless: "",
+};
+
 export const SI_UNIT: Record<Dimension, string> = {
   pressure: "Pa", length: "m", area: "m2", volume: "m3", force: "N", flow: "Nm3/s",
-  conductance: "m3/(s·Pa)", mass: "kg", time: "s", angle: "rad", voltage: "V", dimensionless: "",
+  conductance: "m3/(s·Pa)", mass: "kg", time: "s", angle: "rad", voltage: "V", temperature: "°C", concentration: "kg/m3", dimensionless: "",
 };
 
 const QTY_RE = /^\s*([-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][-+]?\d+)?)\s*(.*?)\s*$/;

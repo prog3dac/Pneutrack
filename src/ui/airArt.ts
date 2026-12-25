@@ -1,5 +1,5 @@
 /**
- * Grafica dei componenti senza configuratore (trattamento dell'aria, non ritorno, regolazione, misura, innesti)
+ * Grafica dei componenti pneumatici che non sono valvole né attuatori (trattamento dell'aria, non ritorno, regolazione, misura, innesti)
  * presa dal file dell'editor dei simboli `TRATTAMENTO ARIA` (src/assets/simboli/TRATTAMENTO_ARIA.json).
  *
  * Il file è un foglio di simboli disegnati in M. Per ogni variante la tabella dice in quale riquadro del foglio
@@ -7,7 +7,8 @@
  * sono, solo traslati; dove un tratto finisce tra due nodi della griglia si aggiunge il prolungamento fino al nodo.
  */
 import raw from "../assets/simboli/TRATTAMENTO_ARIA.json";
-import type { ComponentData, OptionName } from "../model/components";
+import { CONFIGURABLE_AIR } from "../model/airConfig";
+import { hasLubricator, type ComponentData, type OptionName } from "../model/components";
 import { parseSymbol } from "../symbol-editor/library";
 import { bbox, mapItem, type Item } from "../symbol-editor/model";
 
@@ -40,16 +41,21 @@ const coupling = (x: number): Drawing =>
   ({ area: [x - 0.75, 45, x + 0.75, 54], at: [x, 49], ports: { 1: [0, -4, "u"], 2: [0, 5, "d"] } });
 
 const DRAWINGS = {
-  air_reservoir: { area: [-166, -45, -154, -41], at: [-160, -43], ports: { 1: [-6, 0, "l"], 2: [6, 0, "r"] } },
+  air_reservoir: { area: [-156, -58, -144, -54], at: [-150, -56], ports: { 1: [-6, 0, "l"], 2: [6, 0, "r"] } },
   "air_filter manual": treatment(-30, -32.828, -25.25),
   "air_filter auto": treatment(-21, -23.828, -16.25),
-  "air_filter coalescing": treatment(-3, -5.828, 1.75),
-  "air_filter separator": treatment(-12, -14.828, -7.25),
-  "air_filter centrifugal": treatment(29, 26.172, 31.828),
-  air_dryer: treatment(36, 33.172, 38.828),
-  // nel foglio i due nomi sono scambiati: con lo scarico è quello con il tratto dal vertice inferiore (X12290)
-  "lubricator no": treatment(52, 49.172, 54.828),
-  "lubricator yes": treatment(43, 40.172, 47.75),
+  "air_filter none": treatment(-37, -39.828, -34.172),
+  "air_filter oil": treatment(-12, -14.828, -7.25),
+  "air_filter absorbing": treatment(-3, -5.828, 1.75),
+  "air_filter coalescing": treatment(15, 12.172, 19.75),
+  "air_filter coalescing_auto": treatment(24, 21.172, 28.75),
+  "air_filter separator": treatment(6, 3.172, 10.75),
+  "air_filter centrifugal": treatment(47, 44.172, 49.828),
+  "heat_exchanger cool": treatment(33, 30.172, 35.828),
+  "heat_exchanger heat": treatment(40, 37.172, 42.828),
+  air_dryer: treatment(54, 51.172, 56.828),
+  "lubricator no": treatment(70, 67.172, 72.828),
+  "lubricator yes": treatment(61, 58.172, 65.75),
   pressure_gauge: { area: [-112, -8, -108, -2], at: [-110, -4], ports: { 1: [0, 2, "d"] } },
   differential_gauge: { area: [-112, -0.75, -108, 5], at: [-110, 3], ports: { 1: [-1, 2, "d"], 2: [1, 2, "d"] } },
   thermometer: { area: [-112, 6, -108, 12], at: [-110, 10], ports: { 1: [0, 2, "d"] } },
@@ -57,7 +63,7 @@ const DRAWINGS = {
   "pressure_indicator optical": indicator(-31),
   "pressure_indicator digital": indicator(-41),
   "pressure_indicator acoustic": indicator(-36),
-  "pressure_switch mechanical": { area: [-116, -46.5, -108.5, -42], at: [-112, -44], ports: { 1: [-4, 0, "l"] } },
+  "pressure_switch mechanical": { area: [-114, 12.5, -106.5, 17], at: [-110, 15], ports: { 1: [-4, 0, "l"] } },
   "check_valve no": { area: [-79, -47.25, -77, -42], at: [-78, -45], ports: { 1: [0, 3, "d"], 2: [0, -3, "u"] },
     extra: [line(0, -3, 0, -2.25)] },
   "check_valve yes": { area: [-79, -40, -77, -32], at: [-78, -36], ports: { 1: [0, 4, "d"], 2: [0, -4, "u"] } },
@@ -76,31 +82,80 @@ const DRAWINGS = {
   "quick_coupling check_one": coupling(-74),
   "quick_coupling check_both": coupling(-82),
   "quick_coupling plain": coupling(-78),
-  relieving_regulator: { area: [-33, -36, -24.5, -28], at: [-29, -32],
+  relieving_regulator: { area: [-33, -31, -24.5, -23], at: [-29, -27],
     ports: { 1: [-1, 4, "d"], 2: [-1, -4, "u"], 3: [1, 3, "d"] } },
-  pressure_regulator: { area: [-33, -36, -24.5, -28], at: [-30, -32], ports: { 1: [0, 4, "d"], 2: [0, -4, "u"] } },
-  piloted_regulator: { area: [-33, -46, -24, -38], at: [-30, -42],
+  pressure_regulator: { area: [-33, -31, -24.5, -23], at: [-30, -27], ports: { 1: [0, 4, "d"], 2: [0, -4, "u"] } },
+  piloted_regulator: { area: [-33, -41, -24, -33], at: [-30, -37],
     ports: { 1: [0, 4, "d"], 2: [0, -4, "u"], 12: [6, 4, "d"] } },
-  relief_valve: { area: [-34, -16, -25.5, -8], at: [-30, -12], ports: { 1: [0, 4, "d"], 3: [0, -4, "u"] } },
+  relief_valve: { area: [-34, -11, -25.5, -3], at: [-30, -7], ports: { 1: [0, 4, "d"], 3: [0, -4, "u"] } },
   // la cornice continua non è nel foglio: un componente con due funzioni (ISO 1219-1 5.9, X12150)
   filter_regulator: { area: [-64, -79.5, -46.5, -69.25], at: [-55, -74], ports: { 1: [-9, 0, "l"], 2: [9, 0, "r"] },
+    extra: [line(8.5, 0, 9, 0), frame(-8, -6, 16, 10)] },
+  "filter_regulator auto": { area: [-64, -69.6, -46.5, -59.25], at: [-55, -64], ports: { 1: [-9, 0, "l"], 2: [9, 0, "r"] },
     extra: [line(8.5, 0, 9, 0), frame(-8, -6, 16, 10)] },
   // il gruppo del foglio ha la valvola 3/2 d'ingresso; quello senza è la parte a valle, con la cornice accorciata
   "frl_unit inlet": { area: [-100, -76, -69, -61], at: [-84, -67], ports: { 1: [-16, 0, "l"], 2: [15, 0, "r"] } },
   frl_unit: { area: [-94, -75.9, -69, -61.1], at: [-81, -67], ports: { 1: [-13, 0, "l"], 2: [12, 0, "r"] },
     extra: [frame(-13, -9, 25, 15, "2.4 0.3 0.1 0.3")] },
 } satisfies Record<string, Drawing>;
-export type AirDrawing = keyof typeof DRAWINGS;
-export const AIR_DRAWINGS = Object.keys(DRAWINGS) as AirDrawing[];
+type SheetDrawing = keyof typeof DRAWINGS;
+
+/**
+ * Disegni composti nel configuratore: tratti del foglio, indicati con il loro id, di più disegni accostati. Ogni pezzo
+ * si trasla dal suo punto `at` all'origine comune, come i disegni interi; si aggiungono solo prolungamenti e cornici.
+ */
+interface Piece { at: XY; ids: number[] }
+const RHOMB: Piece = { at: [-160, 6], ids: [1308, 1309, 1310] };
+const AUTO_DRAIN: Piece = { at: [-160, -21], ids: [1333, 1338, 1339] };
+/** Pezzi dei gruppi: origine sul lato sinistro del filtro, sull'asse. */
+const GROUP = {
+  inlet: { at: [-94, -67], ids: [614, 623, 624, 625, 628, 1713, 1714, 1718, 1719, 1720, 1722, 1723, 1724, 1725, 1726, 1730, 1731] },
+  stub: { at: [-94, -67], ids: [1721] },
+  manual: { at: [-94, -67], ids: [1689, 1690, 1692, 1693, 1694] },
+  // dal filtro riduttore con scarico automatico: il rombo è alla stessa distanza dal lato sinistro
+  auto: { at: [-64, -64], ids: [1682, 1683, 1685, 1686, 1687, 1688] },
+  regulator: { at: [-94, -67], ids: [1695, 1696, 1697, 1698, 1699, 1700, 1701] },
+  gauge: { at: [-94, -67], ids: [1709, 1710, 1711, 1712] },
+  lubricator: { at: [-94, -67], ids: [1705, 1706, 1707, 1708] },
+  outlet: { at: [-94, -67], ids: [1707] },
+} satisfies Record<string, Piece>;
+interface Composed { pieces: Piece[]; ports: Drawing["ports"]; extra: Item[]; shift: number }
+
+function group(auto: boolean, inlet: boolean, gauge: boolean, lub: boolean): Composed {
+  const pieces: Piece[] = [GROUP.stub, auto ? GROUP.auto : GROUP.manual, GROUP.regulator, lub ? GROUP.lubricator : GROUP.outlet];
+  if (inlet) pieces.push(GROUP.inlet);
+  if (gauge) pieces.push(GROUP.gauge);
+  // con il lubrificatore gli attacchi sono quelli dei gruppi interi; senza, il centro è a metà
+  const x0 = inlet ? -6 : 0, x1 = lub ? 25 : 20, shift = lub ? (inlet ? 10 : 13) : (inlet ? 7 : 10);
+  // filtro riduttore con manometro: un corpo solo, cornice continua (ISO 1219-1 5.9); più apparecchi: tratto e punto (5.10)
+  const extra = [frame(x0, -9, x1 - x0, 15, inlet || lub ? "2.4 0.3 0.1 0.3" : false)];
+  if (!lub) extra.push(line(17.5, 0, 20, 0));
+  return { pieces, shift, extra: extra.map((i) => mapItem(i, (x, y) => [x - shift, y])),
+    ports: { 1: [x0 - shift, 0, "l"], 2: [x1 - shift, 0, "r"] } };
+}
+const COMPOSED: Record<string, Composed> = {
+  "air_filter separator_auto": { pieces: [RHOMB, AUTO_DRAIN], shift: 0,
+    ports: { 1: [-5, 0, "l"], 2: [5, 0, "r"] }, extra: [line(-5, 0, -4.75, 0), line(4.75, 0, 5, 0)] },
+};
+const groupKey = (auto: boolean, inlet: boolean, parts: string) => `gruppo ${auto ? "auto" : "manual"} ${parts}${inlet ? " inlet" : ""}`;
+for (const auto of [false, true]) for (const inlet of [false, true]) for (const parts of ["full", "gauge", "lub", "base"]) {
+  COMPOSED[groupKey(auto, inlet, parts)] = group(auto, inlet, parts === "full" || parts === "gauge", parts === "full" || parts === "lub");
+}
+/** Nome di un disegno: una voce del foglio o una composizione. */
+export type AirDrawing = SheetDrawing | (string & {});
+export const AIR_DRAWINGS = Object.keys(DRAWINGS) as SheetDrawing[];
+export const COMPOSED_DRAWINGS = Object.keys(COMPOSED);
 
 /** Con gli attacchi dove erano: il disegno del file vale anche per gli schemi già salvati. */
 const SAME_PORTS = new Set<AirDrawing>(["pressure_gauge", "differential_gauge", "thermometer", "check_valve no", "flow_control_valve"]);
 /** Varianti che esistono solo con il disegno del file (riduttori con sfogo, gruppo con la valvola d'ingresso). */
-const ONLY_FILE = new Set<AirDrawing>(["pressure_regulator", "filter_regulator", "piloted_regulator", "frl_unit inlet"]);
+const ONLY_FILE = new Set<AirDrawing>(["pressure_regulator", "filter_regulator", "filter_regulator auto", "piloted_regulator", "frl_unit inlet",
+  "air_filter none", "air_filter oil", "air_filter absorbing", "air_filter coalescing_auto", "heat_exchanger cool", "heat_exchanger heat",
+  ...COMPOSED_DRAWINGS]);
 
 /** Disegno del foglio per il componente con le sue opzioni; null se il foglio non ha quella variante. */
 export function airDrawing(c: ComponentData): AirDrawing | null {
-  const known = (key: string): AirDrawing | null => (key in DRAWINGS ? (key as AirDrawing) : null);
+  const known = (key: string): AirDrawing | null => (key in DRAWINGS || key in COMPOSED ? key : null);
   switch (c.type) {
     case "air_filter": return known(`air_filter ${c.filter_kind ?? "manual"}`);
     case "lubricator": return known(`lubricator ${c.lub_drain ?? "no"}`);
@@ -108,10 +163,14 @@ export function airDrawing(c: ComponentData): AirDrawing | null {
     case "pressure_switch": return known(`pressure_switch ${c.switch_kind ?? "mechanical"}`);
     case "check_valve": return known(`check_valve ${c.check_spring ?? "no"}`);
     case "quick_coupling": return c.coupling_state === "uncoupled" ? known(`quick_coupling ${c.coupling ?? "check_one"}`) : null;
-    case "pressure_regulator":
-    case "filter_regulator": return c.relief === "yes" && c.gauge_fitted !== "yes" ? c.type : null;
+    case "heat_exchanger": return known(`heat_exchanger ${c.exchange_kind ?? "cool"}`);
+    case "filter_regulator":
+      if (c.filter_drain === "auto") return "filter_regulator auto";
+      return c.relief === "yes" && c.gauge_fitted !== "yes" ? c.type : null;
+    case "pressure_regulator": return c.relief === "yes" && c.gauge_fitted !== "yes" ? c.type : null;
     case "piloted_regulator": return c.relief === "yes" ? c.type : null;
     case "frl_unit":
+      if (c.frl_parts && c.frl_parts !== "standard") return known(groupKey(c.filter_drain === "auto", c.frl_inlet === "yes", c.frl_parts));
       if (c.frl_inlet === "yes") return "frl_unit inlet";
       return c.frl_style !== "simplified" && c.filter_drain !== "auto" && c.frl_relief === "yes" ? "frl_unit" : null;
     default: return known(c.type);
@@ -124,11 +183,21 @@ export function usesAirArt(c: ComponentData): boolean {
   return !!d && (SAME_PORTS.has(d) || ONLY_FILE.has(d) || c.look === "file");
 }
 
+/** Opzioni che nel trattamento dell'aria sceglie il configuratore. */
+const VARIANT = new Set<OptionName>(["filter_kind", "lub_drain", "exchange_kind", "frl_inlet", "frl_style", "filter_drain", "frl_relief", "frl_parts", "look"]);
 /**
  * Opzioni da mostrare nei dati del componente: la grafica solo dove c'è una scelta; nel gruppo FRL con la valvola
- * d'ingresso filtro e riduttore sono quelli del disegno.
+ * d'ingresso filtro e riduttore sono quelli del disegno. Le varianti del trattamento aria disegnate con il file si
+ * scelgono nel configuratore; i componenti con il simbolo delle versioni precedenti tengono qui le loro scelte.
  */
 export function optionShown(c: ComponentData, name: OptionName): boolean {
+  if (c.type === "frl_unit" && name === "lub_oil") return hasLubricator(c);
+  if (name === "frl_parts") return false;
+  if (c.type === "filter_regulator") {
+    if (name === "filter_drain") return false;
+    if (c.filter_drain === "auto" && (name === "relief" || name === "gauge_fitted")) return false;
+  }
+  if (CONFIGURABLE_AIR.has(c.type) && VARIANT.has(name) && usesAirArt(c)) return false;
   if (c.type === "frl_unit" && c.frl_inlet === "yes" && ["frl_style", "filter_drain", "frl_relief", "look"].includes(name)) return false;
   if (name !== "look") return true;
   const d = airDrawing(c);
@@ -139,8 +208,15 @@ const SOURCE = parseSymbol((raw as { symbol?: unknown }).symbol ?? raw, "symbol"
 const inside = (b: Rect4, a: Rect4, e = 0.05) => b[0] >= a[0] - e && b[1] >= a[1] - e && b[2] <= a[2] + e && b[3] <= a[3] + e;
 
 /** I tratti di un disegno come sono nel foglio (senza i testi). */
-export const sheetItems = (d: AirDrawing): Item[] =>
+export const sheetItems = (d: SheetDrawing): Item[] =>
   (SOURCE?.items ?? []).filter((i) => i.t !== "text" && i.t !== "port" && inside(bbox(i), DRAWINGS[d].area));
+
+const moved = (it: Item, dx: number, dy: number): Item => mapItem(it, (x, y) => [x + dx, y + dy]);
+/** Tratti di un pezzo, dall'origine comune della composizione. */
+const pieceItems = (p: Piece, shift: number): Item[] => {
+  const ids = new Set(p.ids);
+  return (SOURCE?.items ?? []).filter((i) => ids.has(i.id)).map((i) => moved(i, -p.at[0] - shift, -p.at[1]));
+};
 
 export interface AirPort { name: string; x: number; y: number; dir: XY }
 /** Disegno in M con l'origine nel centro del componente. */
@@ -159,21 +235,26 @@ const BOX = 4;
 
 /** Disegno del componente; `open` sposta la valvola d'ingresso del gruppo FRL, che nel foglio è chiusa. */
 export function airArt(d: AirDrawing, open = false): AirArt | null {
-  const src: Drawing = DRAWINGS[d], [cx, cy] = src.at;
-  let items = sheetItems(d).map((it) => mapItem(it, (x, y) => [x - cx, y - cy]));
+  const composed = COMPOSED[d], sheet = d in DRAWINGS ? (d as SheetDrawing) : null;
+  if (!composed && !sheet) return null;
+  const src: Pick<Drawing, "ports" | "extra"> = composed ?? DRAWINGS[sheet!];
+  let items = composed ? composed.pieces.flatMap((p) => pieceItems(p, composed.shift))
+    : sheetItems(sheet!).map((it) => moved(it, -DRAWINGS[sheet!].at[0], -DRAWINGS[sheet!].at[1]));
   if (!items.length) return null;
   let valve: Item[] | undefined;
-  if (d === "frl_unit inlet") {
-    const mobile = new Set(items.filter((it) => inside(bbox(it), [-14, -8.5, -10, 5.6])));
+  if (d.endsWith(" inlet")) {
+    // le due caselle con molla e comando stanno nei 4M prima del filtro, 2M dopo l'attacco 1
+    const x = src.ports[1]![0] + 2;
+    const mobile = new Set(items.filter((it) => inside(bbox(it), [x, -8.5, x + BOX, 5.6])));
     items = items.map((it) => {
       if (!mobile.has(it)) return it;
-      const moved = open ? mapItem(it, (x, y) => [x, y + BOX]) : it;
-      (valve ??= []).push(moved);
-      return moved;
+      const at = open ? moved(it, 0, BOX) : it;
+      (valve ??= []).push(at);
+      return at;
     });
   }
   let gauge: AirArt["gauge"];
-  if (d.startsWith("frl_unit")) {
+  if (d.startsWith("frl_unit") || d.startsWith("gruppo")) {
     const dial = items.find((it) => it.t === "circle" && it.r === 2);
     if (dial?.t === "circle") {
       const { x, y, r } = dial;

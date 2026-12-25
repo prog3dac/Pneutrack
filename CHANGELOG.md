@@ -3,6 +3,15 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.71.0 · 2026-12-25
+
+- **Configuratore del trattamento aria** (*Configura trattamento aria…* nei dati del componente o con il tasto destro): filtri, separatori, essiccatore, raffreddatore e riscaldatore, lubrificatore e gruppi FRL in una finestra sola. Si scelgono tipo, scarico della condensa e, nei gruppi, valvola d'ingresso, manometro e lubrificatore; il simbolo è composto con i disegni del file `TRATTAMENTO ARIA` aggiornato.
+- **Varianti nuove:** filtro senza scarico, disoleatore, assorbente a carboni attivi, a coalescenza e separatore con scarico automatico, filtro riduttore con scarico automatico, raffreddatore e riscaldatore.
+- **Portata nominale con la sua prova:** il dato *Caduta di pressione della prova di Qn* dice con quanti bar il catalogo l'ha misurata (1 bar se è vuoto). Nei filtri fini è spesso 0,07 bar: senza, la conduttanza risultava circa 3,6 volte troppo piccola.
+- **Intasamento** della cartuccia (riduce la conduttanza) e **aria di rigenerazione** dell'essiccatore (esce sempre in atmosfera e si conta tra gli scarichi). Vuoti valgono zero.
+- **Dati di catalogo nuovi** per la distinta: attacchi, grado di filtrazione, olio residuo, condensa separata, punto di rugiada, temperature, portata minima e olio del lubrificatore. Nella finestra ci sono portate d'esempio Festo MS6N e una prova della caduta di pressione.
+- Gli schemi salvati si aprono uguali, con gli stessi attacchi e la stessa simulazione. Il filtro con scarico manuale e quello a coalescenza che usavano già il simbolo del file prendono il disegno ritoccato.
+
 ## 0.70.2 · 2026-12-24
 
 - **Linee dello schema spesse 0,1M** come vuole la ISO 1219-1 (8.1.1): simboli, collegamenti e fili elettrici. Prima erano 0,16M (0,12M i fili). Nella stampa e nel PDF anche le linee in pressione sono 0,1M. Restano più spesse le linee con un tubo, che seguono il diametro, e a schermo quelle in pressione.

@@ -17,6 +17,7 @@ export const COMPONENTS_FILE = fileURLToPath(new URL("../docs/manuale/componenti
 const DIMENSION: Record<Dimension, string> = {
   pressure: "pressione", length: "lunghezza", area: "area", volume: "volume", force: "forza", flow: "portata (ANR)",
   conductance: "conduttanza sonica C", mass: "massa", time: "tempo", angle: "angolo", voltage: "tensione",
+  temperature: "temperatura", concentration: "concentrazione",
   dimensionless: "numero puro",
 };
 const PORT_KIND: Record<PortKind, string> = {

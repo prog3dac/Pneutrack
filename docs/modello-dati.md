@@ -37,12 +37,13 @@ percentuale (`"35 %"`) oppure come frazione (`0.35`); vanno da 0 a 100 %.
 | Alimentazione e trattamento aria | `pressure_source` | Alimentazione | 1 | `pressure`, `flow`? |
 | | `air_reservoir` | Serbatoio | 1, 2 (stesso volume; 2 può restare tappata) | `volume` |
 | | `compressor` | Compressore (come un'alimentazione) | 1 | `pressure`, `flow`? |
-| | `air_filter` | Filtro | 1 → 2 | `filter_kind` (`manual`, `auto`, `coalescing`, `carbon`, `separator`, `centrifugal`, `indicator`, `double`) |
+| | `air_filter` | Filtro | 1 → 2 | `filter_kind` (`none`, `manual`, `auto`, `oil`, `absorbing`, `coalescing`, `coalescing_auto`, `separator`, `separator_auto`, `centrifugal`, `carbon`, `indicator`, `double`), `clogging`? |
 | | `lubricator` | Lubrificatore | 1 → 2 | `lub_drain` (`no`, `yes`) |
 | | `frl_unit` | Gruppo FRL | 1 → 2 | `setpoint`, `frl_style` (`detailed`, `simplified`) |
 | | `pressure_regulator` | Riduttore di pressione | 1 → 2 | `setpoint` |
 | | `filter_regulator` | Filtro riduttore | 1 → 2 | `setpoint` |
-| | `air_dryer` | Essiccatore | 1 → 2 | |
+| | `air_dryer` | Essiccatore | 1 → 2 | `dryer_kind`, `purge`? |
+| | `heat_exchanger` | Scambiatore di calore | 1 → 2 | `exchange_kind` (`cool`, `heat`) |
 | | `pressure_gauge` | Manometro | 1 | |
 | | `silencer`, `exhaust`, `plug` | Silenziatore, scarico in atmosfera, tappo | 1 | |
 | | `junction` | Punto di connessione: più linee unite nello stesso punto (raccordo a T o a croce) | 1 | può restare scollegata |
@@ -496,6 +497,14 @@ cambia gli schemi già fatti.
   sovrapressione in atmosfera; con `yes` e senza manometro il simbolo è quello del file.
 - `frl_inlet` (`frl_unit`): `no` (se manca) o `yes`, valvola 3/2 manuale d'ingresso. Con `yes` valgono sempre
   `frl_style` `detailed`, `filter_drain` `manual`, `frl_relief` `yes`.
+- `frl_parts` (`frl_unit`): `standard` (se manca: il gruppo delle versioni precedenti) oppure la composizione del
+  configuratore, `full`, `gauge` (senza lubrificatore), `lub` (senza manometro), `base`. Se non è `standard` il simbolo è
+  quello del file, `frl_relief` vale sempre `yes` e lo scarico della condensa si sceglie anche con la valvola d'ingresso.
+- `filter_drain` (`filter_regulator`): `manual` (se manca) o `auto`; con `auto` valgono `relief` `yes` e nessun manometro.
+- `filter_kind`: `carbon`, `indicator` e `double` hanno solo il simbolo delle versioni precedenti; `absorbing` è il filtro a
+  carboni attivi del file.
+- `flow_drop`: caduta di pressione della prova di `flow` (1 bar se manca), nei componenti di trattamento dell'aria.
+- `port_size`, `dryer_kind`, `lub_oil`: dati per la distinta, `none` se mancano.
 - `cushion_fixed`: fine corsa con ammortizzo non regolabile, `none` (se manca), `both`, `cap`, `rod`; vale solo per
   i lati presenti in `cushioning`.
 - `double_acting_cylinder`: `stroke_adjust` `yes` o `no` (se manca) e parametro `stroke_reduction`.
