@@ -40,3 +40,5 @@ jobs:
           npm run e2e:simboli -- http://127.0.0.1:4173/Pneutrack/
           npm run e2e:pwa -- http://127.0.0.1:4173/Pneutrack/
           npm run e2e:cartella -- http://127.0.0.1:4173/Pneutrack/
+          npm run e2e:schede -- http://127.0.0.1:4173/Pneutrack/
+          npm run e2e:segni -- http://127.0.0.1:4173/Pneutrack/

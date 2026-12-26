@@ -57,6 +57,19 @@ describe("editor dei simboli: elementi della ISO 1219-1, sezione 8", () => {
   });
 });
 
+describe("editor dei simboli: tratteggio letto da file", () => {
+  const read = (dash: unknown) => loadDoc({ items: [{ t: "line", id: 1, pts: [[0, 0], [3, 3]], dash }] });
+  it("tiene i tratteggi numerici", () => {
+    for (const d of ["1.2 0.3", "2.4 0.3 0.1 0.3", "1,0.5", ".5 .2", true, false]) expect(read(d).items[0]).toMatchObject({ dash: d });
+  });
+  it("un testo qualsiasi diventa il tratteggio predefinito e non arriva nella pagina", () => {
+    const d = read('1"/><image href="x" onerror="alert(1)"/>');
+    expect(d.items[0]).toMatchObject({ dash: true });
+    expect(svgString(d)).not.toContain("onerror");
+    expect(read("").items[0]).toMatchObject({ dash: false });
+  });
+});
+
 describe("editor dei simboli: modello", () => {
   it("aggiunge forme con id nuovi, anche i testi", () => {
     const d = emptyDoc();

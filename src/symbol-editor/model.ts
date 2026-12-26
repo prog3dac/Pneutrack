@@ -538,7 +538,7 @@ export function shapeSvg(it: Item, sw: number, col: string, hit = false): string
   const st = hit
     ? `stroke="rgba(0,0,0,0.001)" stroke-width="0.7" pointer-events="stroke"`
     : solid ? `stroke="none"`
-    : `stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"${da ? ` stroke-dasharray="${da}"` : ""}`;
+    : `stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"${da ? ` stroke-dasharray="${esc(da)}"` : ""}`;
   const fl = (f: Fill) => (hit ? "rgba(0,0,0,0.001)" : f === "solid" ? col : "none");
   switch (it.t) {
     case "line": return `<polyline ${st} fill="none" points="${P(it.pts)}"/>`;
@@ -605,7 +605,9 @@ const num = (v: unknown, d = 0): number => (typeof v === "number" && Number.isFi
 const ptsOf = (v: unknown): Pt[] | null =>
   Array.isArray(v) && v.length >= 2 && v.every((p) => Array.isArray(p) && p.length >= 2 && p.every((c) => typeof c === "number" && Number.isFinite(c)))
     ? (v as number[][]).map(pt) : null;
-const dashIn = (v: unknown): Dash => (typeof v === "string" || typeof v === "boolean" ? v : false);
+/** tratteggio da file: solo numeri (finisce in un attributo SVG); un testo non valido diventa il tratteggio predefinito */
+const DASH_FILE = /^\s*\d*\.?\d+(?:[\s,]+\d*\.?\d+)*\s*$/;
+const dashIn = (v: unknown): Dash => (typeof v === "string" ? (DASH_FILE.test(v) ? v : v.trim() !== "") : v === true);
 const fillIn = (v: unknown): Fill => (v === "solid" ? "solid" : "none");
 
 /** una forma letta da file, o null se non è una forma grafica (es. le porte della prima versione) */

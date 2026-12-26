@@ -11,7 +11,7 @@
     { "id": "S2", "type": "directional_valve", "label": "Finecorsa avanti", "function": "3/2", "actuation_14": "mechanical", "actuation_12": "spring", "cam_14": "C1+", "params": { "max_pressure": "10 bar" } },
     { "id": "AND1", "type": "and_valve", "params": { "max_pressure": "10 bar" } },
     { "id": "V1", "type": "directional_valve", "label": "5/2 bistabile", "function": "5/2", "actuation_14": "pilot", "actuation_12": "pilot", "params": { "max_pressure": "10 bar" } },
-    { "id": "RF1", "type": "one_way_flow_control", "label": "Velocità in uscita", "params": { "max_pressure": "10 bar", "conductance": "0.15 dm3/(s·bar)" } },
+    { "id": "RF1", "type": "one_way_flow_control", "label": "Velocità di rientro", "params": { "max_pressure": "10 bar", "conductance": "0.15 dm3/(s·bar)" } },
     { "id": "C1", "type": "double_acting_cylinder", "params": { "bore": "32 mm", "stroke": "100 mm", "rod": "12 mm", "max_pressure": "10 bar" } },
     { "id": "M1", "type": "pressure_gauge", "params": { "max_pressure": "10 bar" } }
   ],
@@ -36,12 +36,12 @@
     "FRL1": { "x": -230, "y": 360, "rot": 0 },
     "SB1": { "x": -360, "y": 400, "rot": 0 },
     "S0": { "x": -160, "y": 230, "rot": 0 },
-    "S1": { "x": 20, "y": 230, "rot": 0, "label": [0, 48] },
-    "S2": { "x": 340, "y": 230, "rot": 0 },
+    "S1": { "x": 20, "y": 230, "rot": 0, "label": [-62, 48] },
+    "S2": { "x": 340, "y": 230, "rot": 0, "label": [-62, 48] },
     "AND1": { "x": -60, "y": 110, "rot": 0 },
     "V1": { "x": 120, "y": 30, "rot": 0 },
-    "RF1": { "x": 70, "y": -90, "rot": 0, "label": [-110, 22] },
+    "RF1": { "x": 130, "y": -90, "rot": 2 },
     "C1": { "x": 120, "y": -200, "rot": 0 },
-    "M1": { "x": -10, "y": -110, "rot": 0 }
+    "M1": { "x": -10, "y": -210, "rot": 0 }
   }
 }

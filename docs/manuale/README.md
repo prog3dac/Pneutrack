@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.72.0**.
+Aggiornato alla versione **0.75.1**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -217,6 +217,11 @@ nome…* (`Ctrl+Maiusc+S`) crea un nuovo progetto con il nome scelto: da lì si 
 progetto di prima resta com'era all'ultimo salvataggio. Il nome del progetto aperto non si può riusare
 (basta *Salva*); il nome di un altro progetto sì, ma non lo sostituisce: se ne crea un secondo e la finestra
 lo dice.
+
+**Lo stesso progetto in due schede.** Se il progetto è aperto anche in un'altra scheda, quella senza modifiche in
+corso si aggiorna da sola. Se invece è cambiato in entrambe (o su un altro computer, con la cartella di lavoro),
+Pneutrack non sovrascrive niente e chiede: *Salva la mia come copia* tiene entrambe le versioni, *Apri l'altra versione*
+carica quella salvata (con *Ctrl+Z* si torna alla propria), *Sovrascrivi con la mia* tiene solo la propria.
 
 I file di Pneutrack hanno l'estensione **`.pneutrack`** (il contenuto è JSON). *Esporta file .pneutrack* scarica lo
 schema aperto; *Importa file…* apre i `.pneutrack` e anche i file delle versioni precedenti (`.pneu.json`,
@@ -576,6 +581,7 @@ del tipo (elencato in [componenti.md](componenti.md)).
 | `load` | forza esterna costante che si oppone all'uscita; per un carico che cambia lungo la corsa si usa il profilo di forza |
 | `friction` | attrito delle guarnizioni a camere scariche (cataloghi: qualche newton per gli alesaggi piccoli) |
 | `static_friction` | attrito di primo distacco, se il catalogo lo dà (di solito 1,5–2 volte quello dinamico) |
+| `dead_volume` | volume morto di ogni camera (scheda tecnica; se manca area della camera × 6 mm): conta nel consumo d'aria |
 | `mounting_angle` | angolo dell'asse del cilindro rispetto all'orizzontale |
 | `cushion_length` | lunghezza dell'ammortizzo pneumatico (scheda tecnica; se manca ≈ 0,6 × alesaggio) |
 | `stroke_reduction` | corsa regolabile: di quanto la vite sul fondello accorcia la corsa (campo di regolazione della scheda) |

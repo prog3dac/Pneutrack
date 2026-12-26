@@ -1,11 +1,12 @@
 // Lettore del manuale d'uso dentro l'app.
 import { describe, expect, it } from "vitest";
 import { inline, MANUAL_PARTS, renderManual, slug } from "../src/ui/manual";
+import { MANUAL_TEXT } from "../src/ui/manualText";
 
 describe("manuale nell'app", () => {
   it("contiene le tre parti del manuale", () => {
     expect(MANUAL_PARTS.map((p) => p.file)).toEqual(["README.md", "calcoli.md", "componenti.md"]);
-    for (const p of MANUAL_PARTS) expect(p.text.length).toBeGreaterThan(1000);
+    for (const p of MANUAL_PARTS) expect(MANUAL_TEXT[p.file]!.length).toBeGreaterThan(1000);
   });
 
   it("trasforma titoli, tabelle, elenchi e codice", () => {
@@ -32,9 +33,9 @@ describe("manuale nell'app", () => {
   });
 
   it("ogni collegamento interno del manuale porta a un titolo o a un'ancora che esiste", () => {
-    const ids = new Map(MANUAL_PARTS.map((p) => [p.file, new Set([...renderManual(p.text).matchAll(/id="([^"]+)"/g)].map((m) => m[1]))]));
+    const ids = new Map(MANUAL_PARTS.map((p) => [p.file, new Set([...renderManual(MANUAL_TEXT[p.file]!).matchAll(/id="([^"]+)"/g)].map((m) => m[1]))]));
     for (const p of MANUAL_PARTS) {
-      for (const m of renderManual(p.text).matchAll(/data-manual-part="([^"]*)" data-manual-anchor="([^"]*)"/g)) {
+      for (const m of renderManual(MANUAL_TEXT[p.file]!).matchAll(/data-manual-part="([^"]*)" data-manual-anchor="([^"]*)"/g)) {
         const file = m[1] || p.file, anchor = m[2]!;
         expect(ids.has(file), `${p.file} → ${file}`).toBe(true);
         if (anchor) expect(ids.get(file)!.has(anchor), `${p.file} → ${file}#${anchor}`).toBe(true);

@@ -30,6 +30,7 @@ describe("valvole a tre posizioni 3/3 e 4/3", () => {
     s.advance(0.6);
     expect(s.cylinder("C1")!.fraction).toBe(1);
     s.setCommand("V1", "14", false);
+    s.advance(0.02); // tempo di commutazione
     expect(s.valvePosition("V1")).toBe("0");
   });
   it("la 4/3 a centri in scarico scarica i due utilizzi", () => {
@@ -63,8 +64,10 @@ describe("nuovi comandi", () => {
     const s = sim(doc([P, { id: "V1", type: "directional_valve", function: "3/2", actuation_14: "proportional",
       actuation_12: "spring_air_return" }, tank("SB1")], [["P.1", "V1.1"], ["V1.2", "SB1.1"]]));
     s.setCommand("V1", "14", true);
+    s.advance(0.02); // tempo di commutazione
     expect(s.valvePosition("V1")).toBe("14");
     s.setCommand("V1", "14", false);
+    s.advance(0.02);
     expect(s.valvePosition("V1")).toBe("12");
   });
 });

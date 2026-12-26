@@ -517,6 +517,7 @@ Valvola distributrice n/m con comandi sui lati 14 e 12.
 | `flow` | Portata nominale Qn | portata (ANR) (Nl/min, Nl/s, Nm3/h, Nm3/s) | catalogo, facoltativo |  | — |
 | `conductance` | Conduttanza C | conduttanza sonica C (dm3/(s·bar), m3/(s·Pa)) | simulazione, facoltativo |  | 1.5 dm3/(s·bar) |
 | `critical_ratio` | Rapporto critico b (minore di 1) | numero puro (numero) | simulazione, facoltativo |  | 0.35 |
+| `switching_time` | Tempo di commutazione | tempo (s, ms, min) | simulazione, facoltativo |  | 10 ms; 0 con soli comandi manuali o meccanici |
 
 **Voci della palette**: 3/2 NC a pulsante; 3/2 NC a rullo (finecorsa); 3/2 NC a solenoide; 3/2 NC pilotata; 3/2 NA a pulsante; 2/2 a pulsante (intercettazione); 5/2 monostabile a solenoide; 5/2 monostabile elettropneumatica; 5/2 monostabile pilotata; 5/2 bistabile pneumatica; 5/2 bistabile elettrica; 5/2 bistabile elettropneumatica; 5/2 elettropneumatica, ritorno pneumatico; 5/2 elettropneumatica, pilota esterno; 5/2 elettropneumatica con comando manuale ausiliario; 5/2 a leva con arresto; 3/2 NC a pedale; 3/2 NC a tastatore; 3/2 NC a rullo unidirezionale; 5/3 centri chiusi; 5/3 centri in scarico; 5/3 centri in pressione; 3/3 centro chiuso; 4/3 centri chiusi a leva; 4/3 centri in scarico; 5/2 a pulsante a tirare e spingere; 5/3 a selettore rotativo; 3/2 NC a chiave; 5/3 proporzionale.
 
@@ -892,6 +893,7 @@ Cilindro a semplice effetto. In spinta l'aria in A fa uscire lo stelo e la molla
 | `friction` | Attrito | forza (N, kN, daN) | simulazione, facoltativo |  | 5 N |
 | `static_friction` | Attrito statico (di primo distacco) | forza (N, kN, daN) | simulazione, facoltativo |  | uguale all'attrito |
 | `mounting_angle` | Angolo di montaggio (ammette valori negativi) | angolo (rad, deg) | simulazione, facoltativo |  | 0 deg |
+| `dead_volume` | Volume morto di ogni camera | volume (m3, l, cm3) | simulazione, facoltativo |  | area della camera × 6 mm |
 | `spring_force` | Forza molla | forza (N, kN, daN) | simulazione, facoltativo |  | 15 N |
 
 **Voci della palette**: Cilindro semplice effetto; Cilindro semplice effetto in trazione.
@@ -924,6 +926,7 @@ Cilindro a doppio effetto. A: camera fondello (uscita), B: camera stelo (rientro
 | `friction` | Attrito | forza (N, kN, daN) | simulazione, facoltativo |  | 5 N |
 | `static_friction` | Attrito statico (di primo distacco) | forza (N, kN, daN) | simulazione, facoltativo |  | uguale all'attrito |
 | `mounting_angle` | Angolo di montaggio (ammette valori negativi) | angolo (rad, deg) | simulazione, facoltativo |  | 0 deg |
+| `dead_volume` | Volume morto di ogni camera | volume (m3, l, cm3) | simulazione, facoltativo |  | area della camera × 6 mm |
 | `stroke_reduction` | Riduzione della corsa dal fondello | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo |  | 0 mm |
 | `cushion_length` | Lunghezza ammortizzo | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo |  | ≈ 0,6 × alesaggio |
 | `cushion_opening_rod` | Apertura vite ammortizzo in uscita (testata) | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 30 % |
@@ -958,6 +961,7 @@ Cilindro a doppio effetto con stelo passante: stessa area e stessa forza nei due
 | `friction` | Attrito | forza (N, kN, daN) | simulazione, facoltativo |  | 5 N |
 | `static_friction` | Attrito statico (di primo distacco) | forza (N, kN, daN) | simulazione, facoltativo |  | uguale all'attrito |
 | `mounting_angle` | Angolo di montaggio (ammette valori negativi) | angolo (rad, deg) | simulazione, facoltativo |  | 0 deg |
+| `dead_volume` | Volume morto di ogni camera | volume (m3, l, cm3) | simulazione, facoltativo |  | area della camera × 6 mm |
 | `rod2` | Diametro del secondo stelo | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo |  | uguale allo stelo |
 | `cushion_length` | Lunghezza ammortizzo | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo |  | ≈ 0,6 × alesaggio |
 | `cushion_opening_rod` | Apertura vite ammortizzo in uscita (testata) | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 30 % |
@@ -990,6 +994,7 @@ Cilindro a doppio effetto senza stelo: il pistone trascina un carrello che corre
 | `friction` | Attrito | forza (N, kN, daN) | simulazione, facoltativo |  | 5 N |
 | `static_friction` | Attrito statico (di primo distacco) | forza (N, kN, daN) | simulazione, facoltativo |  | uguale all'attrito |
 | `mounting_angle` | Angolo di montaggio (ammette valori negativi) | angolo (rad, deg) | simulazione, facoltativo |  | 0 deg |
+| `dead_volume` | Volume morto di ogni camera | volume (m3, l, cm3) | simulazione, facoltativo |  | area della camera × 6 mm |
 | `cushion_length` | Lunghezza ammortizzo | lunghezza (m, cm, mm, µm, in) | catalogo, facoltativo |  | ≈ 0,6 × alesaggio |
 | `cushion_opening_rod` | Apertura vite ammortizzo in uscita (testata) | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 30 % |
 | `cushion_opening_cap` | Apertura vite ammortizzo in rientro (fondello) | numero puro (% (0–100 %) o frazione 0–1) | simulazione, facoltativo |  | 30 % |
@@ -1021,6 +1026,7 @@ Pinza a griffe parallele. A afferra il pezzo, B lo rilascia; nella pinza a sempl
 | `load` | Carico | forza (N, kN, daN) | simulazione, facoltativo |  | 0 N |
 | `friction` | Attrito | forza (N, kN, daN) | simulazione, facoltativo |  | 2 N |
 | `spring_force` | Forza molla | forza (N, kN, daN) | simulazione, facoltativo |  | 10 N |
+| `dead_volume` | Volume morto di ogni camera | volume (m3, l, cm3) | simulazione, facoltativo |  | area della camera × 6 mm |
 
 **Voci della palette**: Pinza a doppio effetto; Pinza a semplice effetto.
 
@@ -1048,6 +1054,7 @@ Cilindro a doppio effetto con l'unità di bloccaggio sullo stelo: senza pression
 | `friction` | Attrito | forza (N, kN, daN) | simulazione, facoltativo |  | 5 N |
 | `static_friction` | Attrito statico (di primo distacco) | forza (N, kN, daN) | simulazione, facoltativo |  | uguale all'attrito |
 | `mounting_angle` | Angolo di montaggio (ammette valori negativi) | angolo (rad, deg) | simulazione, facoltativo |  | 0 deg |
+| `dead_volume` | Volume morto di ogni camera | volume (m3, l, cm3) | simulazione, facoltativo |  | area della camera × 6 mm |
 | `unlock_pressure` | Pressione di sblocco | pressione (Pa, kPa, MPa, bar, mbar, psi) | simulazione, facoltativo |  | 3 bar |
 
 <a id="end-lock-cylinder"></a>
@@ -1074,6 +1081,7 @@ Cilindro a doppio effetto con l'arresto meccanico in posizione di riposo: rientr
 | `friction` | Attrito | forza (N, kN, daN) | simulazione, facoltativo |  | 5 N |
 | `static_friction` | Attrito statico (di primo distacco) | forza (N, kN, daN) | simulazione, facoltativo |  | uguale all'attrito |
 | `mounting_angle` | Angolo di montaggio (ammette valori negativi) | angolo (rad, deg) | simulazione, facoltativo |  | 0 deg |
+| `dead_volume` | Volume morto di ogni camera | volume (m3, l, cm3) | simulazione, facoltativo |  | area della camera × 6 mm |
 | `unlock_pressure` | Pressione di sblocco | pressione (Pa, kPa, MPa, bar, mbar, psi) | simulazione, facoltativo |  | 3 bar |
 
 <a id="bellows-cylinder"></a>
@@ -1095,6 +1103,7 @@ Attuatore a soffietto a semplice effetto: si allunga con la porta A in pressione
 | `friction` | Attrito | forza (N, kN, daN) | simulazione, facoltativo |  | 1 N |
 | `spring_force` | Forza di ritorno | forza (N, kN, daN) | simulazione, facoltativo |  | 30 N |
 | `mounting_angle` | Angolo di montaggio (ammette valori negativi) | angolo (rad, deg) | simulazione, facoltativo |  | 0 deg |
+| `dead_volume` | Volume morto di ogni camera | volume (m3, l, cm3) | simulazione, facoltativo |  | area della camera × 6 mm |
 
 <a id="diaphragm-cylinder"></a>
 
@@ -1115,6 +1124,7 @@ Cilindro a membrana a semplice effetto con ritorno a molla: corsa breve, senza a
 | `friction` | Attrito | forza (N, kN, daN) | simulazione, facoltativo |  | 1 N |
 | `spring_force` | Forza molla | forza (N, kN, daN) | simulazione, facoltativo |  | 30 N |
 | `mounting_angle` | Angolo di montaggio (ammette valori negativi) | angolo (rad, deg) | simulazione, facoltativo |  | 0 deg |
+| `dead_volume` | Volume morto di ogni camera | volume (m3, l, cm3) | simulazione, facoltativo |  | area della camera × 6 mm |
 
 <a id="pneumatic-muscle"></a>
 
@@ -1135,6 +1145,7 @@ Muscolo pneumatico: con la porta A in pressione si accorcia e tira; scaricato to
 | `friction` | Attrito | forza (N, kN, daN) | simulazione, facoltativo |  | 1 N |
 | `spring_force` | Forza di ritorno | forza (N, kN, daN) | simulazione, facoltativo |  | 20 N |
 | `mounting_angle` | Angolo di montaggio (ammette valori negativi) | angolo (rad, deg) | simulazione, facoltativo |  | 0 deg |
+| `dead_volume` | Volume morto di ogni camera | volume (m3, l, cm3) | simulazione, facoltativo |  | area della camera × 6 mm |
 
 <a id="rotary-actuator"></a>
 
@@ -1159,6 +1170,7 @@ Attuatore rotante ad angolo limitato (pignone e cremagliera), a doppio effetto o
 | `load` | Carico sul raggio primitivo | forza (N, kN, daN) | simulazione, facoltativo |  | 0 N |
 | `friction` | Attrito | forza (N, kN, daN) | simulazione, facoltativo |  | 5 N |
 | `spring_force` | Forza molla (semplice effetto) | forza (N, kN, daN) | simulazione, facoltativo |  | 30 N |
+| `dead_volume` | Volume morto di ogni camera | volume (m3, l, cm3) | simulazione, facoltativo |  | 10 % del volume per corsa |
 
 **Voci della palette**: Attuatore rotante a doppio effetto; Attuatore rotante a semplice effetto.
 

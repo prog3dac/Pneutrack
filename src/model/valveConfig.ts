@@ -7,7 +7,7 @@
  * posizione iniziale di una monostabile…) si tolgono, così il componente resta valido.
  */
 import {
-  initialChoices, isBistable, isElectric, isManual, isManualDetent, naturalRestPosition, isMechanical, isReturn, pilotedOf, STANDARD_FUNCTIONS, type Actuation, type ComponentData,
+  initialChoices, isElectric, isManual, isManualDetent, naturalRestPosition, isMechanical, isReturn, pilotedOf, STANDARD_FUNCTIONS, type Actuation, type ComponentData,
   type Piloted,
 } from "./components";
 import {

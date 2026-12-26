@@ -15,7 +15,7 @@
  * in un file .pneu.
  */
 import { FILE_EXT, fileBaseName, stripFileExt, type CircuitDoc } from "../model/circuit";
-import type { Project, ProjectSummary, Store } from "./storage";
+import { checkBase, ConflictError, type Project, type ProjectSummary, type Store } from "./storage";
 
 export const WORKSPACE_FILE = "pneutrack-cartella.json";
 export const WORKSPACE_FORMAT = "pneutrack/workspace";
@@ -137,7 +137,6 @@ export class FolderStore implements Store {
   label: string;
   readonly readOnly: boolean;
   private cache = new Map<string, { lastModified: number; project: Project | null }>();
-  private entries: Entry[] = [];
 
   constructor(readonly root: DirEntry, readonly info: WorkspaceInfo) {
     this.readOnly = info.version > WORKSPACE_VERSION;
@@ -173,7 +172,6 @@ export class FolderStore implements Store {
       if (ids.has(e.project.id)) e.project = { ...e.project, id: FILE_ID + e.file };
       ids.add(e.project.id);
     }
-    this.entries = out;
     return out;
   }
 
@@ -190,12 +188,14 @@ export class FolderStore implements Store {
     return structuredClone(e.project);
   }
 
-  async put(project: Project): Promise<Project> {
+  async put(project: Project, base?: string): Promise<Project> {
     if (this.readOnly) throw new Error("cartella creata da una versione più nuova di Pneutrack: aggiorna l'app");
     return withLock(async () => {
       const dir = await this.dir();
       const all = await this.scan();
-      const old = all.find((e) => e.project.id === project.id)?.file;
+      const stored = all.find((e) => e.project.id === project.id);
+      checkBase(stored?.project, base);
+      const old = stored?.file;
       const name = freeFileName(project.name, all.map((e) => e.file).filter((f) => f !== old), old);
       await writeText(dir, name, projectFile(project));
       if (old && old.toLowerCase() !== name.toLowerCase()) await dir.removeEntry(old); // rinominato
@@ -264,6 +264,8 @@ export async function copyToFolder(from: Store, to: Store, done: SyncedMap = {})
 export class WorkspaceStore implements Store {
   kind = "folder" as const;
   warning = "";
+  /** per i progetti salvati nel browser perché la cartella non rispondeva: la versione rimasta nella cartella */
+  private readonly inFolder = new Map<string, string | undefined>();
   constructor(readonly folder: FolderStore, readonly browser: Store,
               private synced: SyncedMap, private saveSynced: (m: SyncedMap) => void) {}
   get label() { return this.folder.label; }
@@ -275,15 +277,18 @@ export class WorkspaceStore implements Store {
       try { return await this.browser.get(id); } catch { throw err; }
     }
   }
-  async put(p: Project) {
+  async put(p: Project, base?: string) {
+    const from = base !== undefined && this.inFolder.has(p.id) ? this.inFolder.get(p.id) : base;
     try {
-      await this.folder.put(p);
+      await this.folder.put(p, from);
     } catch (err) {
-      if (this.folder.readOnly) throw err;
+      if (this.folder.readOnly || err instanceof ConflictError) throw err;
+      if (!this.inFolder.has(p.id)) this.inFolder.set(p.id, base);
       await this.browser.put(p);
       this.warning = `salvato nel browser: la cartella «${this.name}» non risponde (${(err as Error).message || "errore"})`;
       return p;
     }
+    this.inFolder.delete(p.id);
     this.synced[p.id] = p.updatedAt;
     this.saveSynced(this.synced);
     if (this.warning) { this.warning = ""; await this.sync(); }

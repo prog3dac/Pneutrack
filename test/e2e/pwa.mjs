@@ -69,6 +69,13 @@ await page.waitForFunction(() => document.body.dataset.sim === "on");
 await page.click('[data-act="mode-draw"]');
 const [pdf] = await Promise.all([page.waitForEvent("download", { timeout: 30000 }), page.click('.tb-right [data-act="pdf"]')]);
 assert.match(pdf.suggestedFilename(), /\.pdf$/);
+// manuale e novità si caricano a parte: devono esserci anche senza rete
+await page.evaluate(() => document.querySelector('[data-act="manual"]').click());
+await page.locator("#manual-body", { hasText: "Convenzioni" }).waitFor();
+await page.keyboard.press("Escape");
+await page.click("#app-version");
+await page.locator("#news-body", { hasText: "(in uso)" }).waitFor();
+await page.keyboard.press("Escape");
 await context.setOffline(false);
 
 assert.deepEqual(errors, [], "errori JavaScript nella pagina");

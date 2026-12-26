@@ -1,9 +1,9 @@
 // Editor di schemi pneumatici: stato, disegno SVG, interazioni e simulazione.
 // Tutto gira nel browser: modello, validazione e solutore sono moduli TypeScript.
 import {
-  blockOf, extractFragment, insertFragment, mergeBlock, parseFragment, pruneBlocks, splitBlock, type Fragment,
+  blockOf, extractFragment, insertFragment, mergeBlock, pruneBlocks, splitBlock,
 } from "../model/blocks";
-import { emptyCircuit, FILE_EXT, FILE_MIME, fileBaseName, stripFileExt, type CircuitDoc, type ConnectionData } from "../model/circuit";
+import { checkVersion, emptyCircuit, FILE_EXT, FILE_MIME, fileBaseName, readCircuitFile, stripFileExt, type CircuitDoc, type ConnectionData } from "../model/circuit";
 import {
   defaultPageName, duplicatePage, joinPages, mergedCircuit, newPageId, pageOfComponent, REFERENCE_TYPES,
   referenceTargets, referenceText, splitPages, type Page, type ReferenceTarget,
@@ -20,28 +20,28 @@ import { applyPart, partByCode, partsFor } from "../model/parts";
 import { dissolveJunction, isJunctionType, joinConnection, JUNCTION, JUNCTION_PORT, splitConnection, WIRE_JUNCTION } from "../model/junctions";
 import { touching, touchingPairs, type PlacedPort } from "../model/direct";
 import {
-  CYLINDER_SERIES, seriesOf, STANDARD_BORES, STANDARD_RODS, STANDARD_STROKES, toMm,
+  CYLINDER_SERIES, seriesOf, toMm,
 } from "../model/cylinders";
 import { workingStroke,
   ACTUATION_SHORT, buildComponent, cylinderInfo, isCylinder, isElectric, isLatching, isManual, isManualDetent, isMechanical, isMomentary, isElectricType, isOnePosition, typeList,
   type Actuation, type ComponentData, type ParamSpec, type TypeDef,
-  hasGroupGauge, paramApplies, paramDefault, paramUnit, upgradeComponent,
+  paramApplies, paramDefault, paramUnit, upgradeComponent,
 } from "../model/components";
-import { commonTubeField, editTube, parseLeak, parseScale, parseTube, sameTube, TUBE_SIZES, tubeConductance, tubeLabel, tubeVolume, type Tube, type TubeData, type TubeEdit } from "../model/tubes";
+import { commonTubeField, editTube, parseScale, sameTube, TUBE_SIZES, tubeConductance, tubeLabel, tubeVolume, type Tube, type TubeData, type TubeEdit } from "../model/tubes";
 import { CONFIGURABLE_AIR } from "../model/airConfig";
-import { inputText, signalText } from "../model/converter";
 import { isMeasureConfigurable } from "../model/measureConfig";
-import { fmtG, MAIN_UNIT, Quantity, type Dimension } from "../model/units";
+import { Quantity } from "../model/units";
 import { analyze, hasSwitchOutput, type Analysis } from "../model/validation";
 import { orificeConductance } from "../solver/flow";
-import { compileSim, lineLeakKey, type Tunable, type TunableKind, type ValveSpec } from "../sim/network";
+import { compileSim, lineLeakKey, type Tunable, type ValveSpec } from "../sim/network";
 import { Simulator } from "../sim/simulator";
 import { Recorder } from "../sim/recorder";
 import { strokes, summarize } from "../sim/measures";
 import { diagramHeight, fmt as fmtNum, renderDiagram, type DiagramMode } from "./diagram";
 import { BAR, P_ATM } from "../solver/constants";
-import { APP_VERSION, parseChangelog } from "./changelog";
-import { MANUAL_PARTS, renderManual } from "./manual";
+import { APP_VERSION } from "./changelog";
+import { closeManual, initManual, openManual } from "./manualDialog";
+import { closeNews, initNews, openNews } from "./news";
 import { bomToPdf, sheetSvg, svgsToPdf } from "./pdf";
 import { BOM_HEADERS, billOfMaterials, bomCells, bomCsv, describeComponent } from "../model/bom";
 import { dxfBytes, sheetsToDxf } from "./dxf";
@@ -50,7 +50,7 @@ import {
   sheetScale, sheetSizeMm, smallestFormat, textFactor, TITLE_BLOCK, unitsPerMm,
   type Orientation, type Rect, type SheetData, type SheetFormat,
 } from "../model/sheet";
-import { BrowserStore, exportFile, newProjectId, openStore, type ProjectSummary, type Store } from "./storage";
+import { BrowserStore, ConflictError, exportFile, newProjectId, openStore, projectFromStorageEvent, type Project, type ProjectSummary, type Store } from "./storage";
 import {
   connectWorkspace, forgetWorkspace, pickWorkspace, savedWorkspace, workspacePermission, workspaceSupported,
   type DirEntry,
@@ -58,7 +58,7 @@ import {
 import { announceLibrary, keepLibrariesInSync, LibrarySync } from "./libraries";
 import { saveAsStatus } from "./saveAs";
 import { FIELD_HELP, optionHelp, paramHelp } from "./help";
-import { drawnBox, geometry, placedBox, rotate, thumbnail, type Dir, type SymbolState } from "./symbols";
+import { drawnBox, geometry, placedBox, rotate, thumbnail, type SymbolState } from "./symbols";
 import { openValveDialog } from "./valveDialog";
 import { optionShown } from "./airArt";
 import { openAirDialog } from "./airDialog";
@@ -74,26 +74,19 @@ import { initPwa } from "./pwa";
 import { applyFloatIcons, schemaBarHtml, schemaCommands, updateSchemaBar, type SchemaCmdState } from "./cmdbar";
 import { designationPrefix, paletteCategories, paletteItems } from "./palette";
 import { COMPONENT_LIBRARY_KEY, componentSymbol, readComponents as symbolLibrary, splitLegacyArchive } from "../symbol-editor/library";
-import { aimAt, EXIT, lineEnds, polylineCrossesBox, routePoints, sideExit, simplifyPolyline, straightenBends, type PortPoint, type RouteEnd } from "../model/route";
+import { lineEnds, polylineCrossesBox, routePoints, sideExit, simplifyPolyline, straightenBends, type PortPoint } from "../model/route";
+import { GRID, snap, type Pt, ptsAttr, route, nearestSegment, aim, tubeOf, leakOf, leakMark, splitRef, roundRectPath, ANN_PAD, PRESSURE_BANDS, pressureBand, leakSwatch } from "./drawing";
+import { $, svg, viewport, target, el, svgTitle } from "./dom";
+import { fmtBar, fmtFlow, hasIntegratedGauge, gaugeScale, converterReading, GAUGE_TYPES, rotaryAngle } from "./readings";
+import { field, heading, button, segmented, fieldBox, fmtMm, standardList, percentText, behaviourChoices, PREF_UNIT, EXAMPLE_VALUE, NO_ISO_SIZES } from "./fields";
+import { VIEW_OPTIONS, VIEW_KEY, show } from "./viewOptions";
+import { CLIP_KEY, CLIP_FORMAT, type Clip, parseClip, storedClip, editingText } from "./clipboard";
+import { LIBRARY_KEY, blockLibrary, saveLibrary, VALVE_LIBRARY_KEY, valveLibrary } from "./savedItems";
+import { TUNE_UNIT, tuneText, tuneParam, tuneKey } from "./tuning";
 
-const GRID = 10;
-const SVGNS = "http://www.w3.org/2000/svg";
 const STORAGE_KEY = "pneutrack.autosave.v1"; // bozza non ancora salvata come progetto
 const SESSION_KEY = "pneutrack.session.v1"; // ultimo progetto aperto
 const AUTOSAVE_MS = 1200;
-
-
-/** componenti che mostrano la pressione della porta 1 accanto al simbolo, in simulazione */
-const GAUGE_TYPES = new Set(["pressure_gauge", "air_reservoir", "pressure_sensor"]);
-/** cilindri senza le misure ISO 15552 di alesaggio e stelo */
-const NO_ISO_SIZES = new Set(["rodless_cylinder", "bellows_cylinder", "diaphragm_cylinder"]);
-
-/** unità aggiunta quando si scrive solo un numero */
-const PREF_UNIT = MAIN_UNIT;
-const EXAMPLE_VALUE: Partial<Record<Dimension, string>> = {
-  pressure: "6 bar", length: "32 mm", flow: "500 Nl/min", angle: "90 deg", force: "10 N",
-  mass: "1 kg", conductance: "1 dm3/(s·bar)", dimensionless: "0.35",
-};
 
 const EXAMPLES = Object.entries(
   import.meta.glob<CircuitDoc>("../examples/*.json", { eager: true, import: "default" }),
@@ -126,11 +119,6 @@ let view = { x: 0, y: 0, k: 1 };
 /** vista (spostamento e zoom) di ogni foglio, per ritrovarla tornandoci */
 const pageViews = new Map<string, { x: number; y: number; k: number }>();
 const history: { past: string[]; future: string[] } = { past: [], future: [] };
-
-const $ = <T extends Element = HTMLElement>(sel: string) => document.querySelector(sel) as T;
-const svg = $<SVGSVGElement>("#canvas");
-const viewport = $<SVGGElement>("#viewport");
-const target = (e: Event) => e.target as Element;
 
 /** barra dei comandi con icona sotto l'intestazione; i pulsanti sul foglio prendono le stesse icone */
 const barCommands = schemaCommands((id) => runBarCommand(id));
@@ -277,7 +265,6 @@ function toWorld(evt: { clientX: number; clientY: number }) {
   const r = svg.getBoundingClientRect();
   return { x: (evt.clientX - r.left - view.x) / view.k, y: (evt.clientY - r.top - view.y) / view.k };
 }
-const snap = (v: number) => Math.round(v / GRID) * GRID;
 
 function portWorld(compId: string, portName: string): PortPoint | null {
   const comp = byId(compId);
@@ -290,28 +277,7 @@ function portWorld(compId: string, portName: string): PortPoint | null {
   return { x: l.x + rx, y: l.y + ry, dir: rotate([m * p.dir[0], p.dir[1]], l.rot || 0) };
 }
 
-type Pt = [number, number];
-
-const ptsAttr = (pts: Pt[]) => pts.map((p) => p.join(",")).join(" ");
-const route = (a: PortPoint, b: RouteEnd, bends?: Pt[]) =>
-  ptsAttr(routePoints(a, b, bends).pts);
-
-/** Indice del tratto di `pts` più vicino al punto (x, y). */
-function nearestSegment(pts: Pt[], x: number, y: number) {
-  let best = 0, bestD = Infinity;
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const [x1, y1] = pts[i]!, [x2, y2] = pts[i + 1]!;
-    const dx = x2 - x1, dy = y2 - y1, len2 = dx * dx + dy * dy;
-    const t = len2 ? Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / len2)) : 0;
-    const d = Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy));
-    if (d < bestD) { bestD = d; best = i; }
-  }
-  return best;
-}
-
 const isJunction = (id: string) => isJunctionType(byId(id)?.type);
-
-const aim = aimAt;
 
 /** Linee il cui percorso attraversa il rettangolo. */
 function linesCrossing(box: { x: number; y: number; w: number; h: number }): number[] {
@@ -364,38 +330,6 @@ function straightenLines(ids?: Iterable<string>, maxJog = GRID): number {
   return n;
 }
 
-/** Tubo valido di un collegamento, o null. */
-function tubeOf(c: ConnectionData): Tube | null {
-  try { return parseTube(c.tube, "linea"); } catch { return null; }
-}
-/** Perdita della linea: diametro equivalente [m], o null se a tenuta o non valida. */
-function leakOf(c: ConnectionData): number | null {
-  try { return parseLeak(c.leak, "linea"); } catch { return null; }
-}
-/** sopra questa portata [Nl/min] una perdita si vede «soffiare» sullo schema */
-const LEAK_VISIBLE = 0.5;
-/**
- * Segno della perdita a metà linea: il triangolo dello scarico in atmosfera, staccato dalla linea, con la
- * punta verso di essa. In simulazione, quando la perdita soffia, il segno pulsa.
- */
-function leakMark(path: [number, number][], d: number, flow: number | undefined): SVGElement {
-  const segs = path.slice(1).map((p, i) => [path[i]!, p] as const);
-  const len = (a: readonly number[], b: readonly number[]) => Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!);
-  let half = segs.reduce((t, [a, b]) => t + len(a, b), 0) / 2;
-  let [a, b] = segs[0] ?? [[0, 0], [0, 1]];
-  for (const sg of segs) { const l = len(sg[0], sg[1]); if (half <= l) { [a, b] = sg; break; } half -= l; }
-  const l = len(a, b) || 1, tx = (b[0]! - a[0]!) / l, ty = (b[1]! - a[1]!) / l;
-  const mx = a[0]! + tx * half, my = a[1]! + ty * half;
-  // lato: sopra le linee orizzontali, a destra di quelle verticali
-  const nx = ty === 0 ? 0 : 1, ny = ty === 0 ? -1 : 0;
-  const at = (s: number, t: number) => `${mx + nx * s + tx * t},${my + ny * s + ty * t}`;
-  const on = flow !== undefined && flow > LEAK_VISIBLE;
-  const g = el("g", { class: `leak-mark${on ? " leaking" : ""}` });
-  g.append(el("polyline", { points: `${at(0, 0)} ${at(5, 0)}` }));
-  g.append(el("polygon", { points: `${at(5, 0)} ${at(13, 5)} ${at(13, -5)}` }));
-  g.append(svgTitle(`Perdita Ø${fmtNum(d * 1000, 2)} mm` + (flow !== undefined ? ` · ${fmtNum(flow, 1)} Nl/min` : "")));
-  return g;
-}
 /** Le porte di tutti i componenti del foglio, nella loro posizione sullo schema. */
 function placedPorts(): PlacedPort[] {
   const out: PlacedPort[] = [];
@@ -438,18 +372,6 @@ let lastTube: TubeData | null = null;
 
 // --- disegno -----------------------------------------------------------------
 
-function el(tag: string, attrs: Record<string, string | number> = {}, html = "") {
-  const e = document.createElementNS(SVGNS, tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
-  if (html) e.innerHTML = html;
-  return e;
-}
-function svgTitle(text: string) {
-  const t = el("title");
-  t.textContent = text;
-  return t;
-}
-
 const issuesFor = (compId: string) => analysis.issues.filter((i) => i.component === compId);
 const portIssue = (ref: string) =>
   analysis.issues.find((i) => i.code === "UNCONNECTED_PORT" && i.ports.includes(ref));
@@ -459,36 +381,6 @@ function connectedPorts() {
   return s;
 }
 const portKind = (compId: string, name: string) => (analysis.ports[compId] || []).find((p) => p.name === name)?.kind;
-
-function splitRef(ref: string): [string, string] {
-  const i = ref.lastIndexOf(".");
-  return [ref.slice(0, i), ref.slice(i + 1)];
-}
-const fmtBar = (bar: number) => `${bar.toFixed(bar < 10 ? 2 : 1).replace(".", ",")} bar`;
-/** portata del misuratore [Nl/min]: il segno meno quando l'aria va da 2 verso 1 */
-const fmtFlow = (q: number) => {
-  const a = Math.abs(q) < 0.05 ? 0 : q;
-  return `${a.toFixed(Math.abs(a) < 100 ? 1 : 0).replace(".", ",").replace(/^-/, "−")} Nl/min`;
-};
-
-/** Gruppi con il manometro sul corpo: FRL e, con l'opzione, riduttore e filtro riduttore (leggono la porta 2). */
-const hasIntegratedGauge = (comp: ComponentData) => (comp.type === "frl_unit" && hasGroupGauge(comp)) ||
-  ((comp.type === "pressure_regulator" || comp.type === "filter_regulator") && comp.gauge_fitted === "yes");
-/** Fondo scala del manometro integrato [bar]: 10 bar, o il massimo del campo di regolazione se è più alto. */
-function gaugeScale(comp: ComponentData): number {
-  try {
-    const max = comp.params?.setpoint_max ? Quantity.coerce(comp.params.setpoint_max).to("bar") : 0;
-    return max > 10 ? 16 : 10;
-  } catch { return 10; }
-}
-
-/** Cosa legge e cosa dà un convertitore in questo istante, per l'etichetta e le misure. */
-function converterReading(s: Simulator, comp: ComponentData): string[] {
-  const c = s.net.converters.find((x) => x.id === comp.id), value = s.converterInput(comp.id);
-  if (!c || value === undefined) return [];
-  const out = hasSwitchOutput(comp) ? (s.electricState()?.switched.has(comp.id) ? "uscita attiva" : "uscita non attiva") : signalText(c.comp, value);
-  return [inputText(c.input, value), out];
-}
 
 /** Stato grafico di un componente durante la simulazione. */
 function symbolState(comp: ComponentData): SymbolState | undefined {
@@ -808,14 +700,6 @@ function renderBlocks() {
   }
 }
 
-const ANN_PAD = 4;
-/** Percorso di un rettangolo con gli angoli arrotondati (archi, che il DXF spezza in segmenti). */
-function roundRectPath(x: number, y: number, w: number, h: number, r: number) {
-  r = Math.max(0, Math.min(r, w / 2, h / 2));
-  return `M${x + r},${y} H${x + w - r} A${r},${r} 0 0 1 ${x + w},${y + r} V${y + h - r} A${r},${r} 0 0 1 ${x + w - r},${y + h}` +
-    ` H${x + r} A${r},${r} 0 0 1 ${x},${y + h - r} V${y + r} A${r},${r} 0 0 1 ${x + r},${y} Z`;
-}
-
 /** Testi e forme: le forme sotto le linee, i testi sopra ai simboli; maniglie della selezione in cima. */
 function renderAnnotations() {
   const under = $("#annotations"), over = $("#annotations-top"), handles = $("#ann-handles");
@@ -963,20 +847,8 @@ function renderAnnotations() {
 
 const PALETTE_KEY = "pneutrack.palette.v1"; // categorie chiuse
 
-/** Fasce di pressione per il colore delle linee (bar relativi). */
-const PRESSURE_BANDS: { upTo: number; cls: string; label: string }[] = [
-  { upTo: 2, cls: "p1", label: "fino a 2 bar" },
-  { upTo: 4, cls: "p2", label: "2–4 bar" },
-  { upTo: 6, cls: "p3", label: "4–6 bar" },
-  { upTo: 8, cls: "p4", label: "6–8 bar" },
-  { upTo: Infinity, cls: "p5", label: "oltre 8 bar" },
-];
-const pressureBand = (bar: number) => PRESSURE_BANDS.find((b) => bar <= b.upTo)!.cls;
 const LEGEND_KEY = "pneutrack.legend.v1"; // "closed" se richiusa
 
-/** voce della legenda per le perdite: il triangolo dello scarico staccato dalla linea */
-const leakSwatch = `<li><svg width="28" height="14" aria-hidden="true"><line x1="1" y1="11" x2="27" y2="11" class="lg-none"/>` +
-  `<g class="leak-mark"><polyline points="14,11 14,8"/><polygon points="14,8 10,2 18,2"/></g></svg><span>perdita d'aria</span></li>`;
 /** lo schema aperto ha linee con la perdita */
 const hasLeaks = () => doc.connections.some((c) => leakOf(c));
 
@@ -1267,24 +1139,7 @@ function fitSheetToDrawing() {
 }
 
 // --- filtri di visualizzazione --------------------------------------------------
-/** Cosa mostrare nell'area di lavoro (solo visualizzazione: lo schema non cambia). */
-const VIEW_OPTIONS = [
-  { key: "ids", label: "Sigle dei componenti", group: "Testi", def: true },
-  { key: "desc", label: "Descrizioni", group: "Testi", def: true },
-  { key: "values", label: "Valori in simulazione (corsa, pressione, portata, tempo)", group: "Testi", def: true },
-  { key: "ports", label: "Numeri delle porte", group: "Testi", def: true },
-  { key: "cams", label: "Sigle dei finecorsa", group: "Testi", def: true },
-  { key: "tubes", label: "Misure di tutti i tubi", group: "Testi", def: false },
-  { key: "dots", label: "Punti di collegamento", group: "Elementi", def: true },
-  { key: "blocks", label: "Riquadri dei blocchi", group: "Elementi", def: true },
-  { key: "pilot", label: "Linee di pilotaggio", group: "Elementi", def: true },
-  { key: "exhaust", label: "Linee di scarico", group: "Elementi", def: true },
-  { key: "grid", label: "Griglia", group: "Elementi", def: true },
-  { key: "legend", label: "Legenda", group: "Elementi", def: true },
-] as const;
-type ViewKey = typeof VIEW_OPTIONS[number]["key"];
-const VIEW_KEY = "pneutrack.view.v1";
-const show = Object.fromEntries(VIEW_OPTIONS.map((o) => [o.key, o.def])) as Record<ViewKey, boolean>;
+
 try { Object.assign(show, JSON.parse(localStorage.getItem(VIEW_KEY) || "{}")); } catch { /* predefiniti */ }
 
 function applyView() {
@@ -1604,30 +1459,6 @@ function renderPalette() {
     }
     if (!q) { wasOpen.forEach((open, g) => (g.open = open)); wasOpen.clear(); }
   });
-}
-
-/** Campo con etichetta; `help` è la descrizione mostrata al passaggio del mouse. */
-function field(label: string, input: HTMLElement, help = "") {
-  const wrap = document.createElement("label");
-  wrap.className = "field";
-  const span = document.createElement("span");
-  span.textContent = label;
-  if (help) {
-    wrap.title = help;
-    wrap.classList.add("has-help");
-    const i = document.createElement("i");
-    i.className = "help-mark"; i.textContent = "?"; i.setAttribute("aria-hidden", "true");
-    span.append(" ", i);
-    input.setAttribute("aria-description", help);
-  }
-  wrap.append(span, input);
-  return wrap;
-}
-function heading(panel: HTMLElement, text: string, level: "h2" | "h3" | "h4" = "h3") {
-  const h = document.createElement(level);
-  h.textContent = text;
-  panel.append(h);
-  return h;
 }
 
 /** «· foglio 2» per un componente che non è sul foglio aperto. */
@@ -2030,16 +1861,6 @@ function cylinderSizeField(comp: ComponentData) {
   return field("Misura standard", sel, FIELD_HELP["cylinder-size"]);
 }
 
-function button(text: string, onClick: () => void, key = "", act = "", cls = "") {
-  const b = document.createElement("button");
-  b.textContent = text;
-  if (key) b.title = key;
-  if (act) b.dataset.blockAct = act;
-  if (cls) b.className = cls;
-  b.addEventListener("click", onClick);
-  return b;
-}
-
 /** Pannello di un blocco: nome, descrizione, componenti e comandi. */
 function renderBlockPanel(panel: HTMLElement, title: HTMLElement, id: string) {
   const b = doc.blocks!.find((x) => x.id === id)!;
@@ -2087,35 +1908,6 @@ function renderBlockPanel(panel: HTMLElement, title: HTMLElement, id: string) {
   help.textContent = "Trascina il blocco per spostarlo con le sue linee. Un secondo clic su un componente lo " +
     "seleziona da solo. La libreria rende il blocco disponibile nella palette in tutti i progetti di questo browser.";
   panel.append(help);
-}
-
-/** Pulsanti a scelta singola (segmentati). */
-function segmented<T>(options: [T, string, string?][], current: T, onPick: (v: T) => void, name = "") {
-  const box = document.createElement("div");
-  box.className = "seg";
-  box.setAttribute("role", "group");
-  if (name) box.dataset.name = name;
-  for (const [value, text, tip] of options) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = text;
-    if (tip) b.title = tip;
-    b.setAttribute("aria-pressed", String(value === current));
-    b.addEventListener("click", () => onPick(value));
-    box.append(b);
-  }
-  return box;
-}
-
-/** Campo con etichetta che non è un <label> (per gruppi di pulsanti). */
-function fieldBox(label: string, content: HTMLElement, help = "") {
-  const wrap = document.createElement("div");
-  wrap.className = "field";
-  const span = document.createElement("span");
-  span.textContent = label;
-  if (help) wrap.title = help;
-  wrap.append(span, content);
-  return wrap;
 }
 
 /** Pannello di un testo o di una forma: contenuto, stile della linea, disposizione. */
@@ -2302,33 +2094,6 @@ function renderAnnPanel(panel: HTMLElement, title: HTMLElement, id: string) {
     : a.kind === "text" ? "Doppio clic sul testo nel foglio per scriverlo qui. R ruota di 90°."
     : "Trascina il bordo per spostare, le maniglie per ridimensionare.";
   panel.append(help);
-}
-const fmtMm = (v: number) => String(v).replace(".", ",");
-
-/** Suggerimenti per i campi di alesaggio, stelo e corsa (si può sempre scrivere un altro valore). */
-const STANDARD_LISTS: Record<string, number[]> = { bore: STANDARD_BORES, rod: STANDARD_RODS, stroke: STANDARD_STROKES };
-function standardList(name: string): string | null {
-  const values = STANDARD_LISTS[name];
-  if (!values) return null;
-  const id = `std-${name}`;
-  if (!document.getElementById(id)) {
-    const dl = document.createElement("datalist");
-    dl.id = id;
-    for (const v of values) {
-      const o = document.createElement("option");
-      o.value = `${v} mm`;
-      dl.append(o);
-    }
-    document.body.append(dl);
-  }
-  return id;
-}
-
-/** Un'apertura scritta nel file come frazione (0.3) si mostra in percentuale (30 %). */
-function percentText(raw: string | undefined): string {
-  if (raw == null || raw === "") return "";
-  const t = raw.trim();
-  return /^[-+]?[\d.,]+$/.test(t) ? `${fmtG(parseFloat(t.replace(",", ".")) * 100)} %` : raw;
 }
 
 function paramInput(comp: ComponentData, p: ParamSpec) {
@@ -2518,21 +2283,6 @@ function renderProperties() {
       <li>Rotella: zoom · <kbd>Spazio</kbd>+trascina o tasto centrale: sposta la vista</li></ul>`;
     panel.append(help);
   }
-}
-
-/** Dati di un componente: sigla, descrizione, opzioni, configuratori, parametri, porte e valori teorici. */
-/** `more` riceve i parametri da catalogo e di simulazione (nella finestra è la colonna di destra). */
-/**
- * Voci della palette che un simbolo personalizzato può imitare: componenti pneumatici con esattamente le porte
- * del disegno (stessi numeri). Il simbolo prende la simulazione del componente scelto («si comporta come»).
- */
-function behaviourChoices(comp: ComponentData) {
-  const drawn = (comp.symbol?.items ?? []).filter((i): i is { t: "port"; name: string } =>
-    !!i && typeof i === "object" && (i as { t?: unknown }).t === "port").map((p) => String(p.name)).sort().join();
-  return paletteItems(catalog).filter((it) => {
-    if (it.type.domain === "electric" || it.type.type === "custom_symbol") return false;
-    try { return buildComponent({ ...it.data, id: "X" }).ports.map((p) => p.name).sort().join() === drawn; } catch { return false; }
-  });
 }
 
 /** Campi del simbolo personalizzato: con che cosa si simula, o di nuovo solo grafica. */
@@ -3443,13 +3193,6 @@ function duplicateSelection() {
 }
 
 // --- appunti: copia, taglia, incolla ------------------------------------------------
-const CLIP_KEY = "pneutrack.clipboard.v1"; // ultima copia, condivisa tra progetti e schede
-const CLIP_FORMAT = "pneutrack/clipboard";
-/**
- * Appunti: componenti (frammento) e annotazioni. `origin` è l'angolo dei componenti, o delle sole
- * annotazioni se non ci sono componenti; le annotazioni sono scritte rispetto a `origin`.
- */
-interface Clip { format: typeof CLIP_FORMAT; block: boolean; origin: [number, number]; fragment: Fragment | null; anns?: AnnotationData[] }
 
 /** Copia staccata della selezione (null se non c'è niente da copiare). */
 function makeClip(): Clip | null {
@@ -3506,22 +3249,6 @@ function insertClip(clip: Clip, at: { x: number; y: number }) {
 let clipPastes = 0; // incolla ripetuti senza puntatore sul foglio: ogni copia scala di 40
 let pointerWorld: { x: number; y: number } | null = null; // ultimo punto del puntatore sul foglio
 
-function parseClip(text: string | null | undefined): Clip | null {
-  if (!text) return null;
-  try {
-    const raw = JSON.parse(text) as Partial<Clip>;
-    if (raw?.format !== CLIP_FORMAT) return null;
-    const fragment = parseFragment(raw.fragment);
-    const anns = normalizeAnnotations(raw.anns);
-    if (!fragment && !anns.length) return null;
-    const o = Array.isArray(raw.origin) && raw.origin.length === 2 ? raw.origin as [number, number] : [0, 0] as [number, number];
-    return { format: CLIP_FORMAT, block: !!raw.block && !!fragment, origin: o, fragment, ...(anns.length ? { anns } : {}) };
-  } catch { return null; }
-}
-function storedClip(): Clip | null {
-  try { return parseClip(localStorage.getItem(CLIP_KEY)); } catch { return null; }
-}
-
 /** Copia la selezione negli appunti dell'app (e restituisce il testo per quelli del sistema). */
 function copySelection(): string | null {
   const clip = makeClip();
@@ -3557,7 +3284,6 @@ function pasteClip(clip: Clip | null = storedClip()) {
 }
 
 // gli eventi copy/cut/paste passano anche dagli appunti del sistema: si copia tra schede e browser
-const editingText = () => !!(document.activeElement?.closest("input, select, textarea"));
 document.addEventListener("copy", (e) => {
   if (editingText() || window.getSelection()?.toString()) return;
   const text = copySelection();
@@ -3594,16 +3320,7 @@ function splitSelection() {
 }
 
 // --- libreria dei blocchi (nel browser, per riusarli in ogni progetto) ------------
-const LIBRARY_KEY = "pneutrack.blocks.v1";
-function blockLibrary(): Fragment[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(LIBRARY_KEY) || "[]");
-    return Array.isArray(raw) ? raw.map(parseFragment).filter((f): f is Fragment => !!f) : [];
-  } catch { return []; }
-}
-function saveLibrary(list: Fragment[]) {
-  try { localStorage.setItem(LIBRARY_KEY, JSON.stringify(list)); return true; } catch { return false; }
-}
+
 function saveBlockToLibrary(blockId: string) {
   const b = doc.blocks?.find((x) => x.id === blockId);
   if (!b) return;
@@ -3631,16 +3348,7 @@ function removeLibraryBlock(index: number) {
 }
 
 // --- libreria «Le mie valvole» (nel browser, come i blocchi) -------------------------------
-const VALVE_LIBRARY_KEY = "pneutrack.valves.v1";
-interface SavedValve { name: string; data: Partial<ComponentData> }
-function valveLibrary(): SavedValve[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(VALVE_LIBRARY_KEY) || "[]");
-    if (!Array.isArray(raw)) return [];
-    return raw.filter((v): v is SavedValve => !!v && typeof v.name === "string" && !!v.data && typeof v.data === "object")
-      .filter((v) => { try { buildComponent({ ...v.data, id: "V", type: "directional_valve" }); return true; } catch { return false; } });
-  } catch { return []; }
-}
+
 function saveValveToLibrary(name: string, data: ComponentData) {
   const list = valveLibrary().filter((v) => v.name !== name);
   list.push({ name, data: valveTemplate(data) });
@@ -4133,13 +3841,6 @@ function renderSimPanel() {
   updateSimPanel();
 }
 
-/** Angolo raggiunto da un attuatore rotante, in gradi. */
-function rotaryAngle(comp: ComponentData, fraction: number, digits: number): string {
-  let angle = 90;
-  try { angle = Quantity.parse(comp.params?.angle ?? "90 deg").si * 180 / Math.PI; } catch { /* già segnalato */ }
-  return `${(fraction * angle).toFixed(digits).replace(".", ",")}°`;
-}
-
 function updateSimPanel() {
   if (!sim) return;
   const s = sim.s;
@@ -4245,22 +3946,6 @@ function updateSimPanel() {
 
 let tunerSeq = 0;
 const tunablesOf = (id: string): Tunable[] => sim?.s.net.tunables.filter((t) => t.id === id) ?? [];
-/** unità mostrata dai cursori: bar, % e secondi */
-const TUNE_UNIT: Record<TunableKind, { k: number; unit: string; digits: number }> = {
-  pressure: { k: 1 / BAR, unit: "bar", digits: 1 },
-  opening: { k: 100, unit: "%", digits: 0 },
-  time: { k: 1, unit: "s", digits: 1 },
-};
-const tuneText = (t: Tunable, v = t.value) => {
-  const u = TUNE_UNIT[t.kind];
-  return `${(v * u.k).toFixed(u.digits).replace(".", ",")} ${u.unit}`;
-};
-/** valore da scrivere nello schema: "6.5 bar", "35 %", "2.5 s" */
-const tuneParam = (t: Tunable) => {
-  const u = TUNE_UNIT[t.kind];
-  return `${+(t.value * u.k).toFixed(u.digits + 1)} ${u.unit}`;
-};
-const tuneKey = (t: Tunable) => `${t.id}|${t.param}`;
 const tuneByKey = (key: string) => {
   const [id, param] = key.split("|") as [string, string];
   return sim?.s.tunable(id, param);
@@ -5741,6 +5426,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("#bom-dialog").hidden) { closeBom(); return; }
   if (e.key === "Escape" && !$("#export-dialog").hidden) { closeExportScope(null); return; }
   if (e.key === "Escape" && !$("#saveas-dialog").hidden) { closeSaveAs(); return; }
+  if (e.key === "Escape" && !$("#conflict-dialog").hidden) { closeConflict(); return; }
   if (e.key === "Escape" && sheetMenuFor >= 0) { closeSheetMenu(); return; }
   if (e.key === "Escape" && ctxMenu) { closeCtxMenu(); return; }
   if (!typing && (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) && $("#export-dialog").hidden && !propsDlg) {
@@ -5870,7 +5556,13 @@ function setProjectName(name: string) {
 function loadDoc(data: Partial<CircuitDoc>, { fit = true } = {}) {
   stopSim();
   const before = snapshot();
-  setPages(data);
+  const open = { pages, active, doc, selection };
+  try {
+    setPages(data);
+  } catch (err) { // uno schema che non si legge lascia aperto quello di prima
+    ({ pages, active, doc, selection } = open);
+    throw err;
+  }
   commit(before);
   if (fit) fitView();
 }
@@ -5880,7 +5572,8 @@ function loadDoc(data: Partial<CircuitDoc>, { fit = true } = {}) {
 let store: Store | null = null;
 let project: { id: string; createdAt: string } | null = null; // progetto aperto, null per una bozza
 let savedSnapshot: string | null = null; // stato dell'ultimo salvataggio
-let saveState: "idle" | "saving" | "saved" | "error" = "idle";
+let saveState: "idle" | "saving" | "saved" | "error" | "conflict" = "idle";
+let askedPersist = false;
 let saveError = "";
 let lastSavedAt: string | null = null;
 let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -5906,7 +5599,8 @@ function projectChanged() {
     remember(STORAGE_KEY, fileJson());
   } else if (isDirty()) {
     clearTimeout(autosaveTimer);
-    autosaveTimer = setTimeout(() => saveProject(), AUTOSAVE_MS);
+    // con un conflitto aperto decide l'utente: niente salvataggi automatici
+    if (saveState !== "conflict") autosaveTimer = setTimeout(() => saveProject(), AUTOSAVE_MS);
   }
   renderSaveState();
 }
@@ -5920,6 +5614,8 @@ function renderSaveState() {
     cls = "draft";
   } else if (saveState === "saving") {
     text = "Salvataggio…"; cls = "saving";
+  } else if (saveState === "conflict") {
+    text = "Non salvato: modificato in un'altra scheda"; cls = "error";
   } else if (saveState === "error") {
     text = `Non salvato: ${saveError}`; cls = "error";
   } else if (isDirty()) {
@@ -5936,15 +5632,17 @@ function renderSaveState() {
 
 /**
  * Salva il progetto. `asNew`: nuovo progetto (Salva con nome), con il nome `name` se c'è; il progetto aperto
- * diventa quello nuovo e quello di prima resta com'era all'ultimo salvataggio.
+ * diventa quello nuovo e quello di prima resta com'era all'ultimo salvataggio. Se un'altra scheda ha salvato il
+ * progetto nel frattempo non scrive e chiede cosa fare; `force` sovrascrive, `ask: false` non apre la finestra.
  */
-async function saveProject({ asNew = false, silent = false, name = "" } = {}) {
+async function saveProject({ asNew = false, silent = false, name = "", force = false, ask = true } = {}) {
   clearTimeout(autosaveTimer);
   if (!store) return;
   if (saving) { await saving; if (!asNew && !isDirty()) return; }
   const now = new Date().toISOString();
   if (!project || asNew) {
     project = { id: newProjectId(), createdAt: now };
+    lastSavedAt = null;
     if (name) setProjectName(name);
     else if (asNew && doc.name) setProjectName(doc.name.endsWith(" (copia)") ? doc.name : `${doc.name} (copia)`);
   }
@@ -5954,7 +5652,8 @@ async function saveProject({ asNew = false, silent = false, name = "" } = {}) {
                    updatedAt: now, circuit: JSON.parse(snap) as CircuitDoc };
   saveState = "saving";
   renderSaveState();
-  saving = store.put(record).then(() => {
+  saving = store.put(record, force ? undefined : lastSavedAt ?? undefined).then(() => {
+    keepStorage();
     savedSnapshot = snap;
     lastSavedAt = now;
     saveState = "saved";
@@ -5962,6 +5661,11 @@ async function saveProject({ asNew = false, silent = false, name = "" } = {}) {
     remember(STORAGE_KEY, null);
     if (!silent && asNew) toast(`Salvato come «${record.name}»`);
   }).catch((err: Error) => {
+    if (err instanceof ConflictError) {
+      saveState = "conflict";
+      if (ask) openConflict();
+      return;
+    }
     saveState = "error";
     saveError = err.message || "errore";
     toast(`Salvataggio non riuscito: ${saveError}`);
@@ -5970,11 +5674,83 @@ async function saveProject({ asNew = false, silent = false, name = "" } = {}) {
   if (!projectsDialogHidden()) refreshProjectList();
 }
 
+/** Chiede al browser di non cancellare i progetti quando manca spazio (una volta, dopo il primo salvataggio). */
+function keepStorage() {
+  if (askedPersist || !store || store.kind === "cloud" || store.kind === "memory") return;
+  askedPersist = true;
+  void navigator.storage?.persisted?.().then((ok) => ok || navigator.storage.persist()).catch(() => {});
+}
+
+/**
+ * Salva prima di passare a un altro schema. Se un'altra scheda ha cambiato il progetto, le modifiche di questa
+ * diventano un progetto a parte. False se non si riesce a salvare: lo schema aperto non va lasciato.
+ */
+async function saveBeforeLeaving(): Promise<boolean> {
+  if (!project || !isDirty()) return true;
+  await saveProject({ ask: false });
+  if (saveState === "conflict") {
+    closeConflict();
+    await saveProject({ asNew: true, silent: true, name: conflictCopyName() });
+    if (!isDirty()) toast(`Le modifiche di questa scheda sono nel progetto «${doc.name}»`);
+  }
+  return !isDirty();
+}
+
+// --- progetto cambiato in un'altra scheda ---------------------------------------------------
+
+const conflictCopyName = () => `${doc.name || "Senza nome"} (altra scheda)`;
+function openConflict() { $("#conflict-dialog").hidden = false; $("#conflict-dialog [data-cact=copy]").focus(); }
+function closeConflict() { $("#conflict-dialog").hidden = true; }
+$("#conflict-dialog").addEventListener("click", async (e) => {
+  const act = target(e).closest<HTMLElement>("[data-cact]")?.dataset.cact;
+  if (!act) return;
+  closeConflict();
+  if (act === "copy") {
+    await saveProject({ asNew: true, silent: true, name: conflictCopyName() });
+    if (saveState === "saved") toast(`Salvato come «${doc.name}». Il progetto dell'altra scheda resta com'è`);
+  } else if (act === "overwrite") {
+    await saveProject({ force: true });
+  } else if (act === "reload" && project && store) {
+    try {
+      showSaved(await store.get(project.id));
+      toast("Aperta la versione dell'altra scheda (Ctrl+Z per tornare alla tua)");
+    } catch (err) {
+      toast(`Impossibile aprire il progetto: ${(err as Error).message}`);
+    }
+  }
+});
+
+/** Mostra la versione salvata altrove del progetto aperto, senza spostare la vista. */
+function showSaved(p: Project) {
+  checkVersion(p.circuit.version);
+  clearTimeout(autosaveTimer);
+  const open = project;
+  project = null; // il caricamento non deve far partire un salvataggio
+  try { loadDoc(p.circuit, { fit: false }); } finally { project = open; }
+  remember(STORAGE_KEY, null);
+  savedSnapshot = fileJson();
+  lastSavedAt = p.updatedAt;
+  saveState = "saved";
+  renderStatus();
+}
+
+addEventListener("storage", (e) => {
+  const p = store?.kind === "browser" ? projectFromStorageEvent(e) : null;
+  if (!p || p.id !== project?.id || p.updatedAt === lastSavedAt) return;
+  // con modifiche in corso o la simulazione accesa non si tocca nulla: se serve, chiede il prossimo salvataggio
+  if (isDirty() || saving || sim || document.querySelector(".props-dialog")) return;
+  try {
+    showSaved(p);
+    toast("Schema aggiornato: l'hai modificato in un'altra scheda");
+  } catch { /* scritto da una versione più nuova: resta la copia aperta */ }
+});
+
 async function openProject(id: string) {
-  if (project && isDirty()) await saveProject();
+  if (!(await saveBeforeLeaving())) return;
   const kept = await keepDraft();
   try {
     const p = await store!.get(id);
+    checkVersion(p.circuit.version); // un progetto di una versione più nuova non si apre: salvandolo si perderebbero dati
     clearTimeout(autosaveTimer);
     project = null; // il caricamento non deve finire nel progetto precedente
     loadDoc(p.circuit);
@@ -6004,16 +5780,23 @@ async function keepDraft(): Promise<string> {
   return project && saveState === "saved" ? doc.name : "";
 }
 
-async function newDocument(data: Partial<CircuitDoc> = emptyCircuit(), message = "Nuovo schema") {
-  if (project && isDirty()) await saveProject();
+async function newDocument(data: Partial<CircuitDoc> = emptyCircuit(), message = "Nuovo schema"): Promise<boolean> {
+  if (!(await saveBeforeLeaving())) return false;
   const kept = await keepDraft();
+  const before = { project, savedSnapshot, saveState };
   project = null;
   savedSnapshot = null;
   saveState = "idle";
+  try {
+    loadDoc(data);
+  } catch (err) { // lo schema di prima è ancora aperto: resta collegato al suo progetto
+    ({ project, savedSnapshot, saveState } = before);
+    throw err;
+  }
   remember(SESSION_KEY, null);
-  loadDoc(data);
   draftBase = fileJson();
   toast(kept ? `${message}. La bozza di prima è tra i progetti: «${kept}»` : `${message} (Ctrl+Z per tornare indietro)`);
+  return true;
 }
 
 /**
@@ -6181,15 +5964,16 @@ $<HTMLInputElement>("#file-input").addEventListener("change", async (e) => {
   if (file) await openFile(file);
 });
 
+function parseJson(text: string): unknown {
+  try { return JSON.parse(text); } catch { throw new Error("non è un file di Pneutrack leggibile"); }
+}
+
 /** Apre un file .pneutrack (o i vecchi .pneu.json e .json: progetto o schema): da «Importa file…» o dal sistema con l'app installata. */
 async function openFile(file: File) {
   try {
-    const data = JSON.parse(await file.text());
-    const circuit = data.circuit && data.circuit.components ? data.circuit : data; // progetto o schema
-    if (circuit.format && circuit.format !== "pneutrack/circuit") throw new Error("formato non riconosciuto");
-    if (!Array.isArray(circuit.components)) throw new Error("il file non contiene uno schema");
+    const circuit = readCircuitFile(parseJson(await file.text())); // progetto o schema, controllato prima di aprirlo
     if (!circuit.name) circuit.name = stripFileExt(file.name);
-    await newDocument(circuit, `Importato ${file.name}`);
+    if (!(await newDocument(circuit, `Importato ${file.name}`))) return;
     await saveProject({ silent: true });
     closeProjects();
   } catch (err) {
@@ -6236,7 +6020,7 @@ async function confirmSaveAs() {
   if (!saveAsCheck().ok) return;
   const name = $<HTMLInputElement>("#saveas-name").value.trim();
   closeSaveAs();
-  if (project && isDirty()) await saveProject(); // il progetto di prima tiene le ultime modifiche
+  if (project && isDirty()) await saveProject({ ask: false }); // il progetto di prima tiene le ultime modifiche
   stopSim();
   await saveProject({ asNew: true, name });
 }
@@ -6455,7 +6239,7 @@ async function useWorkspace(h: DirEntry, quiet = false) {
 async function chooseWorkspace() {
   if (!workspaceSupported()) return toast("La cartella di lavoro si usa con Chrome o Edge su computer");
   try {
-    if (project && isDirty()) await saveProject();
+    if (!(await saveBeforeLeaving())) return;
     const h = await pickWorkspace();
     if (!h) return;
     if ((await workspacePermission(h, true)) !== "granted") return toast("Senza permesso di scrittura la cartella non si può usare");
@@ -6470,7 +6254,7 @@ async function reconnectWorkspace() {
   if (!h) return;
   try {
     if ((await workspacePermission(h, true)) !== "granted") return toast("Permesso non concesso: per ora si salva nel browser");
-    if (project && isDirty()) await saveProject();
+    if (!(await saveBeforeLeaving())) return;
     await useWorkspace(h, true);
     if (!project) await reopenLastProject();
   } catch (err) {
@@ -6482,13 +6266,13 @@ async function reconnectWorkspace() {
 async function leaveWorkspace() {
   if (store?.kind !== "folder") return;
   const name = (store as unknown as { name: string }).name;
-  if (project && isDirty()) await saveProject();
+  if (!(await saveBeforeLeaving())) return;
   await forgetWorkspace().catch(() => {});
   stopLibraries?.();
   stopLibraries = null;
   store = (store as unknown as { browser: Store }).browser;
   document.body.dataset.store = store.kind;
-  if (project) { savedSnapshot = null; await saveProject({ silent: true }); } // il progetto aperto resta anche nel browser
+  if (project) { savedSnapshot = null; await saveProject({ silent: true, force: true }); } // il progetto aperto resta anche nel browser
   renderWorkspaceUi();
   renderStatus();
   refreshProjectList();
@@ -6601,59 +6385,6 @@ $("#toolbar").addEventListener("click", (e) => {
   }
 });
 
-// --- versione dell'app e novità -------------------------------------------------
-const VERSION_KEY = "pneutrack.version.v1"; // ultima versione di cui l'utente ha visto le novità
-
-function openNews() {
-  const body = $("#news-body");
-  body.replaceChildren();
-  for (const r of parseChangelog()) {
-    const h = document.createElement("h3");
-    h.textContent = `Versione ${r.version}` + (r.version === APP_VERSION ? " (in uso)" : "");
-    const d = document.createElement("span");
-    d.className = "news-date";
-    d.textContent = r.date;
-    h.append(" ", d);
-    const ul = document.createElement("ul");
-    for (const n of r.notes) {
-      const li = document.createElement("li");
-      li.textContent = n;
-      ul.append(li);
-    }
-    body.append(h, ul);
-  }
-  $("#news-dialog").hidden = false;
-  try { localStorage.setItem(VERSION_KEY, APP_VERSION); } catch { /* nessuna memoria */ }
-}
-function closeNews() { $("#news-dialog").hidden = true; }
-
-// --- manuale d'uso ------------------------------------------------------------------
-let manualPart = MANUAL_PARTS[0]!.file;
-const manualHtml = new Map<string, string>();
-
-/** Apre il manuale sulla parte `file` (se manca, l'ultima letta) e scorre fino all'ancora. */
-function openManual(file = manualPart, anchor = "") {
-  const part = MANUAL_PARTS.find((p) => p.file === file) ?? MANUAL_PARTS[0]!;
-  manualPart = part.file;
-  const tabs = $("#manual-tabs");
-  tabs.replaceChildren(...MANUAL_PARTS.map((p) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = p.title;
-    b.dataset.manualPart = p.file;
-    b.setAttribute("role", "tab");
-    b.setAttribute("aria-selected", String(p.file === part.file));
-    return b;
-  }));
-  const body = $("#manual-body");
-  if (!manualHtml.has(part.file)) manualHtml.set(part.file, renderManual(part.text));
-  body.innerHTML = manualHtml.get(part.file)!;
-  $("#manual-dialog").hidden = false;
-  const el = anchor ? body.querySelector<HTMLElement>(`[id="${CSS.escape(anchor)}"]`) : null;
-  if (el) el.scrollIntoView({ block: "start" }); else body.scrollTop = 0;
-}
-function closeManual() { $("#manual-dialog").hidden = true; }
-
 // --- distinta componenti --------------------------------------------------------------
 /** foglio di ogni sigla per la distinta (solo con più fogli) */
 const bomSheetOf = () => (pages.length > 1 ? (id: string) => pageOfComponent(pages, id) + 1 || undefined : undefined);
@@ -6719,24 +6450,8 @@ $("#bom-on-sheet").addEventListener("change", () => {
   if (on && !doc.sheet) fitSheetToDrawing();
   mutate(() => { if (!doc.sheet) return; if (on) doc.sheet.bom = true; else delete doc.sheet.bom; });
 });
-$("#manual-dialog").addEventListener("click", (e) => {
-  const t = target(e);
-  if (t.id === "manual-dialog" || t.closest("[data-mact=close]")) { closeManual(); return; }
-  const link = t.closest<HTMLElement>("[data-manual-part], [data-manual-anchor]");
-  if (!link) return;
-  e.preventDefault();
-  openManual(link.dataset.manualPart || manualPart, link.dataset.manualAnchor ?? "");
-});
-$("#news-dialog").addEventListener("click", (e) => {
-  if (target(e).id === "news-dialog" || target(e).closest("[data-nact=close]")) closeNews();
-});
-$("#app-version").textContent = `v${APP_VERSION}`;
-// dopo un aggiornamento mostra le novità una volta; al primo avvio no
-try {
-  const seen = localStorage.getItem(VERSION_KEY);
-  if (seen && seen !== APP_VERSION) openNews();
-  else if (!seen) localStorage.setItem(VERSION_KEY, APP_VERSION);
-} catch { /* nessuna memoria */ }
+initManual();
+initNews();
 
 $<HTMLSelectElement>("#examples").addEventListener("change", async (e) => {
   const sel = e.target as HTMLSelectElement;
@@ -6813,6 +6528,7 @@ async function reopenLastProject() {
   if (lastId) {
     try {
       const p = await store.get(lastId);
+      checkVersion(p.circuit.version);
       setPages(p.circuit);
       project = { id: p.id, createdAt: p.createdAt };
       savedSnapshot = fileJson();

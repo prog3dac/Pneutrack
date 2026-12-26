@@ -13,7 +13,7 @@ installazione). Disegna lo schema, guarda la validazione in tempo reale e premi 
 animarlo.
 
 > Stato: editor su più fogli, archivio dei progetti, validazione in tempo reale e simulazione di tutti i
-> 73 tipi di componenti del catalogo (trattamento aria, serbatoi, valvole distributrici e logiche,
+> 75 tipi di componenti del catalogo (trattamento aria, serbatoi, valvole distributrici e logiche,
 > regolatori, finecorsa, temporizzatori, cilindri, attuatori rotanti, motori e vuoto), più il circuito
 > elettrico di comando a 24 V (pulsanti, relè, temporizzatori, bobine, finecorsa, sensori, pressostati)
 > simulato insieme alla parte pneumatica. Diagramma delle fasi, misure di consumo, esportazione in PDF,

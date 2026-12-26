@@ -3,7 +3,7 @@
   --panel: #ffffff;
   --border: #dde1e6;
   --text: #1d2430;
-  --muted: #647083;
+  --muted: #5a6577;
   --accent: #2563eb;
   --accent-soft: #dbe6fd;
   --sheet: #ffffff;
@@ -231,6 +231,8 @@ button.link:hover { text-decoration: underline; }
 .symbol .dashdot { stroke-dasharray: 9 3 2 3; }
 .symbol .hatch { fill: var(--grid); }
 .symbol text { fill: var(--ink); font-size: 14px; text-anchor: middle; }
+/* le scritte accanto al simbolo partono dal loro punto: centrate finirebbero sopra il disegno */
+.symbol text[text-anchor="start"] { text-anchor: start; }
 
 .component { cursor: move; }
 .component .halo { fill: transparent; stroke: none; }
@@ -641,6 +643,7 @@ button.icon { border: 0; font-size: 16px; padding: 4px 8px; }
 .saveas-name { width: 100%; box-sizing: border-box; padding: 7px 9px; font-size: 14px; }
 .saveas-note { min-height: 1.3em; margin: 6px 0 10px; color: var(--warning); font-size: 12.5px; }
 .saveas-bar { justify-content: flex-end; margin: 0; }
+.conflict-bar { margin: 0; }
 .export-choices button { text-align: left; padding: 9px 12px; }
 
 /* app installabile: istruzioni e avviso di versione nuova */

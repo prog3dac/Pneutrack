@@ -1399,10 +1399,10 @@ function coilGeometry(comp: ComponentData, state?: SymbolState): Geometry {
   let svg = line(0, -E, 0, -8) + line(0, 8, 0, E) + rect(-12, -8, 24, 16, `body coil${on}`);
   if (comp.type === "valve_solenoid") svg += line(-12, 8, 12, -8);
   if (comp.type === "timer_relay") {
-    // ritardato all'eccitazione: casella piena; alla diseccitazione: casella con la croce
+    // IEC 60617: ritardato all'eccitazione, casella con la croce (S00312); alla diseccitazione, casella piena (S00311)
     svg += comp.timer_mode === "off_delay"
-      ? rect(-24, -8, 12, 16, "body") + line(-24, -8, -12, 8) + line(-24, 8, -12, -8)
-      : rect(-24, -8, 12, 16, "fill");
+      ? rect(-24, -8, 12, 16, "fill")
+      : rect(-24, -8, 12, 16, "body") + line(-24, -8, -12, 8) + line(-24, 8, -12, -8);
   }
   if (comp.type === "valve_solenoid") svg += sideText(15, 4, comp.drives);
   return { w: 52, h: 2 * E, ports: { A1: eTop(), A2: eBottom() }, svg };
@@ -1429,7 +1429,7 @@ function proximityGeometry(comp: ComponentData, state?: SymbolState): Geometry {
   const svg = line(0, -E, 0, -16) + line(0, 16, 0, E) + line(14, 0, 30, 0) +
     rect(-14, -16, 28, 32, `body coil${on}`) + diamond(0, 0, 9) + line(-4, 0, 4, 0) +
     (comp.sensor_kind === "reed" || !comp.sensor_kind ? "" : line(-4, 4, 4, 4)) +
-    sideText(-14, -20, comp.cam ? camLabel(comp.cam) : "");
+    sideText(-32, -20, comp.cam ? camLabel(comp.cam) : "");
   return { w: 64, h: 2 * E, ports: { BN: eTop(), BU: eBottom(), BK: { x: 30, y: 0, dir: right } }, svg };
 }
 
@@ -1458,7 +1458,29 @@ function rod2Height(comp: ComponentData): number {
   }
 }
 
+/** disegni già calcolati: dipendono solo dai dati del componente e dal suo stato */
+const drawn = new Map<string, Geometry>();
+/** quanti disegni si tengono; oltre, escono i più vecchi (la corsa di un cilindro ne fa uno per fotogramma) */
+const DRAWN_MAX = 600;
+
+/**
+ * Disegno e porte di un componente. Lo stesso disegno serve molte volte per fotogramma (porte, linee, contorno):
+ * si calcola una volta sola. Chi lo riceve non lo modifica.
+ */
 export function geometry(comp: ComponentData, state?: SymbolState): Geometry {
+  const key = JSON.stringify(state ? [comp, state] : [comp]);
+  let g = drawn.get(key);
+  if (g) {
+    drawn.delete(key); // torna tra gli ultimi usati
+  } else {
+    g = computeGeometry(comp, state);
+    if (drawn.size >= DRAWN_MAX) drawn.delete(drawn.keys().next().value!);
+  }
+  drawn.set(key, g);
+  return g;
+}
+
+function computeGeometry(comp: ComponentData, state?: SymbolState): Geometry {
   if (comp.symbol && comp.type !== "custom_symbol") return customLook(comp, state);
   return catalogGeometry(comp, state);
 }

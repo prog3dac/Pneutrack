@@ -1,7 +1,7 @@
 // Modello, unità e validazione (portati dai test Python originali).
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { fileBaseName, nets, normalizeCircuit, parseRef, CircuitError, type CircuitDoc } from "../src/model/circuit";
+import { fileBaseName, nets, normalizeCircuit, parseRef, CircuitError, type CircuitDoc, readCircuitFile } from "../src/model/circuit";
 import {
   buildComponent, cylinderInfo, internalPaths, ParameterError, typeList, type ComponentData,
 } from "../src/model/components";
@@ -299,5 +299,24 @@ describe("nome del file esportato", () => {
     expect(fileBaseName("Pressa / banco 1")).toBe("Pressa_banco_1");
     expect(fileBaseName("  ")).toBe("schema");
     expect(fileBaseName(undefined)).toBe("schema");
+  });
+});
+
+describe("lettura di un file importato", () => {
+  const ok = { format: "pneutrack/circuit", version: 1, name: "A", components: [{ id: "P", type: "pressure_source" }], connections: [{ from: "P.1", to: "V.1" }] };
+  it("accetta schemi, progetti e file senza versione", () => {
+    expect(readCircuitFile(ok)).toBe(ok);
+    expect(readCircuitFile({ format: "pneutrack/project", version: 1, circuit: ok })).toBe(ok);
+    expect(readCircuitFile({ components: [] })).toEqual({ components: [] });
+  });
+  it("rifiuta le versioni più nuove, dello schema e del progetto", () => {
+    expect(() => readCircuitFile({ ...ok, version: 2 })).toThrow(/versione più nuova/);
+    expect(() => readCircuitFile({ version: 2, circuit: ok })).toThrow(/versione più nuova/);
+  });
+  it("rifiuta componenti e collegamenti rovinati", () => {
+    for (const bad of [null, [1], "x", { ...ok, format: "altro" }, { ...ok, components: [null] }, { ...ok, components: [{ type: "t" }] },
+      { ...ok, connections: [null] }, { ...ok, connections: [{ from: "P.1" }] }, { ...ok, connections: {} }]) {
+      expect(() => readCircuitFile(bad), JSON.stringify(bad)).toThrow(CircuitError);
+    }
   });
 });

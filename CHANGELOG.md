@@ -3,6 +3,42 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.75.1 · 2026-12-26
+
+- **Schemi grandi più fluidi in simulazione:** il disegno di ogni fotogramma costa circa la metà. Con 10 cilindri l'animazione resta a 60 immagini al secondo.
+- **Avvio più leggero:** il manuale e le novità si caricano solo quando si aprono (anche senza rete, con l'app installata). Il file principale passa da 672 a 393 kB.
+
+## 0.75.0 · 2026-12-26
+
+- **I risultati degli schemi già salvati cambiano un po':** i file si aprono uguali, ma tempi e consumo sono più vicini a quelli reali. Negli esempi il consumo sale del 7-19 % e i cicli automatici durano il 19-31 % in più.
+- **Consumo d'aria corretto.** L'aria nelle camere resta a temperatura ambiente (modello isotermo): il consumo è quello dell'aria che le riempie davvero. Prima era tra il 6 e il 20 % troppo basso, a parità di volumi.
+- **Tempo di commutazione delle valvole**, dato nuovo: 10 ms con comandi elettrici o pneumatici, zero con soli comandi manuali o meccanici. Un impulso più corto non fa commutare la valvola. Una valvola che si pilota da sola non scatta più migliaia di volte al secondo.
+- **Volume morto delle camere**, dato nuovo dei cilindri: se è vuoto cresce con l'area del pistone. Prima era 5 cm³ per tutti, troppo per un Ø10 e poco per un Ø160.
+- **Novità:** il grassetto si vede come tale; prima comparivano gli asterischi.
+
+## 0.74.0 · 2026-12-26
+
+- **Pressioni e portate giuste anche con componenti di grande portata.** Con un filtro da 4100 Nl/min e la linea chiusa l'app mostrava 7,63 bar invece di 8 e un consumo a riposo di 2943 Nl/min che non c'era. Ora mostra 8 bar e zero. Un riduttore tarato a 6 bar a riposo segna 6,00.
+- **Simulazione circa 10 volte più veloce:** anche gli schemi con 20 cilindri girano senza rallentare.
+- **Lo stelo fermo resta fermo:** se la forza non supera l'attrito non scivola più lentamente.
+- I tempi di corsa e il consumo degli schemi che già funzionavano bene restano gli stessi (differenze sotto lo 0,5 %).
+
+## 0.73.0 · 2026-12-26
+
+- **Lo stesso progetto in due schede non perde più modifiche.** Una scheda senza modifiche in corso si aggiorna da sola quando l'altra salva. Se il progetto è cambiato in entrambe, Pneutrack chiede se salvare una copia, aprire l'altra versione o sovrascriverla. Vale anche per la cartella di lavoro usata da due computer.
+- Se il salvataggio non riesce (per esempio memoria piena), aprire un altro progetto non fa più perdere quello aperto.
+- Pneutrack chiede al browser di non cancellare i progetti quando manca spazio.
+
+## 0.72.1 · 2026-12-26
+
+- **Simboli dei temporizzatori corretti (IEC 60617):** la croce è il ritardo all'eccitazione, la casella piena il ritardo alla diseccitazione. Prima erano scambiati. La simulazione era giusta e non cambia; gli schemi salvati mostrano il simbolo corretto quando si aprono. Le stampe e i PDF già fatti con un temporizzatore vanno rifatti.
+- **File importati controllati prima di aprirli:** un file rovinato o salvato con una versione più nuova dà un messaggio e lascia aperto lo schema di prima.
+- **Scritte accanto ai simboli elettrici** (tensione, colore della lampada, relè, finecorsa) non finiscono più sopra il disegno.
+- **Esempi riordinati:** linee e sigle non si sovrappongono. Nel ciclo automatico il regolatore RF1 si chiama «Velocità di rientro», la corsa che regola davvero.
+- **Consumo d'aria** contato anche quando l'alimentazione parte da 0 bar e si alza durante la simulazione.
+- Editor dei simboli: un file con un tratteggio non valido non può più inserire codice nella pagina.
+- Testi secondari più scuri, e descrizioni di attuatore rotante, misuratore di portata e pistone magnetico uguali ai disegni.
+
 ## 0.72.0 · 2026-12-25
 
 - **Configuratore di misura, segnalazione e convertitori** (*Configura strumento…* nei dati del componente o con il tasto destro), con i simboli del file `TRATTAMENTO ARIA`: convertitori, pressostato regolabile, manometri, portata, termometro e indicatori, con una prova del segnale.

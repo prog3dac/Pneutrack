@@ -80,7 +80,8 @@ assert.equal(await page.evaluate(() => window.pneutrack.store), expectedStore);
 // 0. versione dell'app, novità e legenda delle linee
 assert.match(await page.textContent("#app-version"), /^v\d+\.\d+\.\d+$/);
 await page.click("#app-version");
-assert.match(await page.textContent("#news-body"), /\(in uso\)/);
+await page.locator("#news-body", { hasText: "(in uso)" }).waitFor();
+assert.doesNotMatch(await page.textContent("#news-body"), /\*\*/);
 await page.keyboard.press("Escape");
 assert.ok(await page.locator("#news-dialog").isHidden());
 assert.equal(await page.locator("#legend li").count(), 10);
@@ -88,12 +89,12 @@ assert.equal(await page.locator("#legend li").count(), 10);
 // manuale d'uso: dal menu File, con le tre parti e i collegamenti tra le parti
 await page.click("#file-menu summary");
 await page.click('[data-act="manual"]');
-assert.match(await page.textContent("#manual-body"), /Convenzioni/);
+await page.locator("#manual-body", { hasText: "Convenzioni" }).waitFor();
 assert.equal(await page.locator("#manual-tabs button").count(), 3);
 await page.click('#manual-tabs button[data-manual-part="calcoli.md"]');
-assert.match(await page.textContent("#manual-body"), /ISO 6358/);
+await page.locator("#manual-body", { hasText: "ISO 6358" }).waitFor();
 await page.click('#manual-tabs button[data-manual-part="componenti.md"]');
-assert.match(await page.textContent("#manual-body"), /double_acting_cylinder/);
+await page.locator("#manual-body", { hasText: "double_acting_cylinder" }).waitFor();
 await page.keyboard.press("Escape");
 assert.ok(await page.locator("#manual-dialog").isHidden());
 
@@ -1842,6 +1843,20 @@ await settled();
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#components")).outlineStyle), "none",
     "nessuna cornice del browser attorno a tutti i simboli");
   if (shots) await page.screenshot({ path: `${shots}/simbolo-decentrato.png` });
+}
+
+// un file di una versione più nuova o rovinato non sostituisce lo schema aperto
+{
+  const before = await page.evaluate(() => JSON.stringify(window.pneutrack.file));
+  const file = (data) => ({ name: "prova.pneutrack", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)) });
+  for (const [data, message] of [
+    [{ format: "pneutrack/circuit", version: 2, components: [] }, /versione più nuova/],
+    [{ format: "pneutrack/circuit", version: 1, components: [], connections: [null] }, /collegamento 1 non è valido/],
+  ]) {
+    await page.setInputFiles("#file-input", file(data));
+    await page.waitForFunction((m) => new RegExp(m).test(document.querySelector("#toast").textContent), message.source);
+    assert.equal(await page.evaluate(() => JSON.stringify(window.pneutrack.file)), before, "lo schema aperto resta com'era");
+  }
 }
 
 assert.deepEqual(errors, [], "errori JavaScript nella pagina");

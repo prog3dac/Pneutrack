@@ -240,6 +240,20 @@
       </div>
     </div>
   </div>
+  <div id="conflict-dialog" class="overlay" hidden>
+    <div class="dialog narrow" role="dialog" aria-modal="true" aria-labelledby="conflict-title">
+      <header>
+        <h2 id="conflict-title">Progetto modificato altrove</h2>
+        <button data-cact="close" class="icon" aria-label="Chiudi">✕</button>
+      </header>
+      <p class="store-label">Questo progetto è stato salvato da un'altra scheda o da un altro computer mentre lo modificavi qui. Le tue modifiche non sono ancora salvate.</p>
+      <div class="dialog-bar conflict-bar">
+        <button data-cact="copy" class="primary" title="Le due versioni restano entrambe">Salva la mia come copia</button>
+        <button data-cact="reload" title="Le tue modifiche si recuperano con Ctrl+Z">Apri l'altra versione</button>
+        <button data-cact="overwrite" title="L'altra versione si perde">Sovrascrivi con la mia</button>
+      </div>
+    </div>
+  </div>
   <div id="install-dialog" class="overlay" hidden>
     <div class="dialog narrow" role="dialog" aria-modal="true" aria-labelledby="install-title">
       <header>

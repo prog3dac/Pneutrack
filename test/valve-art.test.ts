@@ -47,7 +47,7 @@ describe("grafica delle valvole dal file VALVOLE", () => {
       { t: "line", id: 2, pts: [[3, 4], [3, 3]], dash: false },
       { t: "line", id: 3, pts: [[2.5, 3], [3.5, 3]], dash: false },
     ];
-    expect(readCell(items, 4, 4, ports)).toEqual([["a", "1", "2"], ["x", "3"]]);
+    expect(readCell(items, 4, ports)).toEqual([["a", "1", "2"], ["x", "3"]]);
   });
 
   it("compone ogni comando di Pneutrack; quelli senza disegno nel file lo dicono", () => {

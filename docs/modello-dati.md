@@ -160,6 +160,10 @@ Nei cilindri `static_friction` è l'attrito di primo distacco (se manca, uguale 
 velocità quasi nulla l'attrito vale quello statico e oltre circa 1 cm/s scende a quello dinamico
 (curva di Stribeck). `mounting_angle` è l'inclinazione: 0° orizzontale, 90° stelo verso l'alto,
 −90° verso il basso; la simulazione aggiunge `mass × g × sin(angolo)` contro l'uscita dello stelo.
+`dead_volume` è il volume morto di ogni camera (se manca, area della camera × 6 mm).
+
+Nelle valvole distributrici `switching_time` è il tempo tra il comando e il cambio di casella; se manca vale 10 ms,
+o 0 con soli comandi manuali o meccanici. Zero è un valore valido.
 
 ### Libreria da catalogo
 
@@ -396,9 +400,9 @@ console.log(report.ok, report.pressures["C1.A"]?.text); // true "6 bar"
 `compileSim(doc)` (`src/sim/network.ts`) trasforma uno schema valido in una rete a parametri
 concentrati: ogni rete di porte è un volume con una pressione, valvole, riduttori e strozzatori sono
 orifizi ISO 6358 (conduttanza C, rapporto critico b), i cilindri sono masse con attrito.
-`Simulator` (`src/sim/simulator.ts`) la integra con passi RK4 fissi (20 µs) e lascia cambiare i
-comandi delle valvole mentre gira. Nel caso base (orifizi, volumi, cilindro con attrito coulombiano e
-viscoso) le equazioni sono quelle del prototipo in `src/solver`, con cui `test/sim.test.ts` confronta i
+`Simulator` (`src/sim/simulator.ts`) la integra a passi fissi di 0,1 ms, con le pressioni
+implicite (`src/sim/pressure.ts`), e lascia cambiare i comandi delle valvole mentre gira. Nel caso base (orifizi, volumi, cilindro con attrito coulombiano e
+viscoso, con `exponent: κ`) le equazioni sono quelle del prototipo in `src/solver`, con cui `test/sim.test.ts` confronta i
 risultati; attrito di primo distacco, ammortizzo, peso, bloccaggio e consumo d'aria esistono solo in `src/sim`.
 
 ### Simulazione del circuito elettrico

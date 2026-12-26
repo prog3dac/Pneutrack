@@ -161,6 +161,11 @@ dei problemi.
 | GitHub Pages, `npm run dev` o un altro hosting | memoria del browser (`localStorage`), solo su quel dispositivo e quel browser: usare *Esporta* per le copie o per passare a un altro computer |
 | Pagina pubblicata su claude.ai | database della pagina, sezione privata di ogni utente (`data/users/<id>`) |
 
+Ogni salvataggio controlla che nell'archivio ci sia ancora la versione da cui si è partiti (`updatedAt`): se un'altra
+scheda o un altro computer ha salvato nel frattempo, non scrive e chiede cosa fare (`ConflictError` in
+`src/ui/storage.ts`). Nella memoria del browser una scheda senza modifiche in corso si aggiorna da sola. Dopo il primo
+salvataggio l'app chiede al browser l'archiviazione permanente (`navigator.storage.persist`).
+
 Un progetto è `{"id", "name", "createdAt", "updatedAt", "circuit"}`, dove `circuit` è lo schema. Nella
 cartella di lavoro il file ha in più `"format": "pneutrack/project", "version": 1`; la cartella ha il file
 `pneutrack-cartella.json` (`pneutrack/workspace`, versione 1). Il riferimento alla cartella è in IndexedDB
@@ -312,6 +317,8 @@ vedere i colori.
 | `src/ui/symbols.ts` | simboli in stile ISO 1219, posizione delle porte, stato animato |
 | `src/symbol-editor/` | editor dei simboli grafici (`editor-simboli.html`, solo grafica): modello del disegno in M con le porte, le 178 figure della ISO 1219-1 sezione 8, simboli e componenti (`library.ts`: i componenti sono la palette *I miei componenti*; file `.sbltrack`/`.cmptrack` in `ui/libraries.ts`), interfaccia |
 | `src/ui/app.ts` | stato, disegno, interazioni, annulla/ripeti, progetti, simulazione |
+| `src/ui/dom.ts`, `drawing.ts`, `readings.ts`, `fields.ts`, `viewOptions.ts`, `clipboard.ts`, `savedItems.ts`, `tuning.ts` | parti di `app.ts` che non dipendono dal suo stato: elementi della pagina, linee, letture, campi delle finestre, filtri di vista, appunti, librerie, regolazioni |
+| `src/ui/news.ts`, `src/ui/manualDialog.ts` | finestre *Novità* e *Manuale*; i testi (`changelogText.ts`, `manualText.ts`) si caricano alla prima apertura |
 | `src/ui/storage.ts` | archivio dei progetti (database della pagina, browser, memoria) |
 | `src/ui/workspace.ts` | cartella di lavoro: progetti in file `.pneutrack`, copia dal browser, permesso |
 | `src/ui/savefile.ts` | salvataggio dei file esportati con la finestra del sistema dalla cartella di lavoro (`Esportazioni`, `Simboli`) |
