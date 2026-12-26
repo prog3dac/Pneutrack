@@ -21,3 +21,10 @@ export function parseChangelog(text: string = CHANGELOG): Release[] {
     return { version, date, notes };
   });
 }
+
+/** Pezzi di una nota: testo normale, **grassetto** o `codice`. */
+export function noteParts(note: string): { tag: "b" | "code" | null; text: string }[] {
+  return note.split(/(\*\*.+?\*\*|`[^`]+`)/).filter(Boolean).map((s) =>
+    /^\*\*.+\*\*$/.test(s) ? { tag: "b", text: s.slice(2, -2) }
+      : /^`.+`$/.test(s) ? { tag: "code", text: s.slice(1, -1) } : { tag: null, text: s });
+}

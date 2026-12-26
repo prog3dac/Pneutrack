@@ -43,6 +43,8 @@ export interface ParamSpec {
   group: "catalog" | "sim";
   /** valore usato dalla simulazione se il parametro manca */
   simDefault?: string;
+  /** vale anche zero (oltre alle forze di simulazione e alle percentuali) */
+  zero?: boolean;
   /** limite superiore escluso, nella stessa dimensione (es. b < 1) */
   below?: number;
   /** percentuale da 0 a 100 %: nell'editor un numero senza unità vale in % (nei file 0,3 vale 30 %) */
@@ -546,6 +548,10 @@ export const isBistable = (c: { function?: string; actuation_14?: string; actuat
   !isThreePosition(c.function ?? "5/2") && !isReturn((c.actuation_14 ?? "solenoid") as Actuation) &&
   !isReturn((c.actuation_12 ?? "spring") as Actuation);
 
+/** Volume tra pistone e testata a fine corsa più i canali interni; predefinito in `src/sim/network.ts` (DEAD_LENGTH). */
+const DEAD_VOLUME = p("dead_volume", "Volume morto di ogni camera", "volume",
+  { group: "sim", simDefault: "area della camera × 6 mm" });
+
 const cylinderParams: ParamSpec[] = [
   p("bore", "Alesaggio", "length", { required: true }),
   p("stroke", "Corsa", "length", { required: true }),
@@ -557,6 +563,7 @@ const cylinderParams: ParamSpec[] = [
   p("friction", "Attrito", "force", { group: "sim", simDefault: "5 N" }),
   p("static_friction", "Attrito statico (di primo distacco)", "force", { group: "sim", simDefault: "uguale all'attrito" }),
   p("mounting_angle", "Angolo di montaggio", "angle", { group: "sim", simDefault: "0 deg", signed: true }),
+  DEAD_VOLUME,
 ];
 
 /** Vite sul fondello che accorcia la corsa (`stroke_adjust`). */
@@ -1064,7 +1071,9 @@ const DEFS: TypeDef[] = [
   {
     type: "directional_valve", label: "Valvola distributrice", category: DIRECTIONAL,
     doc: "Valvola distributrice n/m con comandi sui lati 14 e 12.",
-    params: [MAX_P, MIN_P, FLOW, conductance("1.5 dm3/(s·bar)"), critical("0.35")],
+    params: [MAX_P, MIN_P, FLOW, conductance("1.5 dm3/(s·bar)"), critical("0.35"),
+             p("switching_time", "Tempo di commutazione", "time",
+               { group: "sim", simDefault: "10 ms; 0 con soli comandi manuali o meccanici", zero: true })],
     options: [
       { name: "function", label: "Funzione", default: "5/2",
         choices: [["2/2", "2/2"], ["3/2", "3/2"], ["3/3", "3/3 centro chiuso"], ["4/2", "4/2"],
@@ -1392,7 +1401,7 @@ const DEFS: TypeDef[] = [
              p("mass", "Massa mobile", "mass", { group: "sim", simDefault: "0.1 kg" }),
              p("load", "Carico", "force", { group: "sim", simDefault: "0 N" }),
              p("friction", "Attrito", "force", { group: "sim", simDefault: "2 N" }),
-             p("spring_force", "Forza molla", "force", { group: "sim", simDefault: "10 N" })],
+             p("spring_force", "Forza molla", "force", { group: "sim", simDefault: "10 N" }), DEAD_VOLUME],
     options: [
       { name: "gripper_kind", label: "Tipo", default: "double", choices: [
         ["double", "Doppio effetto"], ["single", "Semplice effetto (ritorno a molla)"]] },
@@ -1440,7 +1449,7 @@ const DEFS: TypeDef[] = [
              p("load", "Carico", "force", { group: "sim", simDefault: "0 N" }),
              p("friction", "Attrito", "force", { group: "sim", simDefault: "1 N" }),
              p("spring_force", "Forza di ritorno", "force", { group: "sim", simDefault: "30 N" }),
-             p("mounting_angle", "Angolo di montaggio", "angle", { group: "sim", simDefault: "0 deg", signed: true })],
+             p("mounting_angle", "Angolo di montaggio", "angle", { group: "sim", simDefault: "0 deg", signed: true }), DEAD_VOLUME],
     defaults: { bore: "80 mm", stroke: "40 mm", max_pressure: "8 bar" },
     actuator: true,
     ports: () => [port("A", "work")],
@@ -1454,7 +1463,7 @@ const DEFS: TypeDef[] = [
              p("load", "Carico", "force", { group: "sim", simDefault: "0 N" }),
              p("friction", "Attrito", "force", { group: "sim", simDefault: "1 N" }),
              p("spring_force", "Forza molla", "force", { group: "sim", simDefault: "30 N" }),
-             p("mounting_angle", "Angolo di montaggio", "angle", { group: "sim", simDefault: "0 deg", signed: true })],
+             p("mounting_angle", "Angolo di montaggio", "angle", { group: "sim", simDefault: "0 deg", signed: true }), DEAD_VOLUME],
     defaults: { bore: "60 mm", stroke: "10 mm", max_pressure: "8 bar" },
     actuator: true,
     ports: () => [port("A", "work")],
@@ -1469,7 +1478,7 @@ const DEFS: TypeDef[] = [
              p("load", "Carico", "force", { group: "sim", simDefault: "0 N" }),
              p("friction", "Attrito", "force", { group: "sim", simDefault: "1 N" }),
              p("spring_force", "Forza di ritorno", "force", { group: "sim", simDefault: "20 N" }),
-             p("mounting_angle", "Angolo di montaggio", "angle", { group: "sim", simDefault: "0 deg", signed: true })],
+             p("mounting_angle", "Angolo di montaggio", "angle", { group: "sim", simDefault: "0 deg", signed: true }), DEAD_VOLUME],
     defaults: { bore: "20 mm", stroke: "25 mm", max_pressure: "6 bar" },
     actuator: true,
     ports: () => [port("A", "work")],
@@ -1483,7 +1492,8 @@ const DEFS: TypeDef[] = [
              p("mass", "Massa equivalente sul raggio primitivo", "mass", { group: "sim", simDefault: "0.5 kg" }),
              p("load", "Carico sul raggio primitivo", "force", { group: "sim", simDefault: "0 N" }),
              p("friction", "Attrito", "force", { group: "sim", simDefault: "5 N" }),
-             p("spring_force", "Forza molla (semplice effetto)", "force", { group: "sim", simDefault: "30 N" })],
+             p("spring_force", "Forza molla (semplice effetto)", "force", { group: "sim", simDefault: "30 N" }),
+             p("dead_volume", "Volume morto di ogni camera", "volume", { group: "sim", simDefault: "10 % del volume per corsa" })],
     options: [{ name: "rotary_kind", label: "Tipo", default: "double", choices: [
       ["double", "Doppio effetto"], ["single", "Semplice effetto (richiamo a molla)"]] }, lookOption],
     defaults: { angle: "90 deg", max_pressure: "10 bar" },
@@ -1900,7 +1910,7 @@ export function buildComponent(raw: ComponentData): Component {
       throw new ParameterError(`${id}.${spec.name}: atteso ${dimension}, ricevuto ${qty.dimension} (${qty})`);
     }
     // i parametri di simulazione come il carico possono valere zero
-    const allowZero = (spec.group === "sim" && spec.dimension === "force") || spec.percent === true;
+    const allowZero = (spec.group === "sim" && spec.dimension === "force") || spec.percent === true || spec.zero === true;
     if (spec.signed) {
       if (!Number.isFinite(qty.si)) throw new ParameterError(`${id}.${spec.name}: valore non valido (${qty})`);
     } else if (allowZero ? qty.si < 0 : qty.si <= 0) {

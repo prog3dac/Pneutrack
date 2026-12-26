@@ -4,7 +4,7 @@
  * cilindri con due mezzi impulsi di forza, prima e dopo lo spostamento, e l'attrito implicito.
  *
  * Equazioni dei nodi e dei cilindri:
- *   dp/dt = κRT/V · ṁ − κ p/V · dV/dt
+ *   dp/dt = nRT/V · ṁ − n p/V · dV/dt   (n = 1: aria a temperatura ambiente, `SimNetwork.exponent`)
  *   m ẍ = p_A A1 − p_B A2 − p_atm (A1 − A2) − carico − attrito − molla
  *
  * Il caso base (orifizi, volumi, cilindro con attrito coulombiano e viscoso) coincide con il prototipo in
@@ -12,7 +12,7 @@
  * attrito di primo distacco, ammortizzo, peso, bloccaggio, arresto a fine corsa né consumo d'aria: quelli
  * esistono solo qui.
  */
-import { BAR, KAPPA, P_ATM, R_AIR, RHO_ANR } from "../solver/constants";
+import { BAR, P_ATM, R_AIR, RHO_ANR } from "../solver/constants";
 import { camPressed } from "../model/cams";
 import type { CylinderSpec, Orifice, Position, SimNetwork, Tunable, ValveSpec } from "./network";
 import { PressureSolver } from "./pressure";
@@ -104,6 +104,8 @@ export class Simulator {
   private readonly RT: number;
   /** posizione corrente di ogni valvola */
   readonly positions: Position[];
+  /** cambi di casella in corso: casella di arrivo e istante del comando, per valvola */
+  private readonly moving = new Map<number, { to: Position; since: number }>();
   /** comandi esterni (pulsante premuto, solenoide eccitato) per lato */
   private readonly commands = new Map<string, boolean>();
   /** comandi manuali ausiliari dei solenoidi azionati, per lato */
@@ -459,8 +461,23 @@ export class Simulator {
         else if (this.returns(v, "14", P)) pos = "14";
         // bistabile (o ritorno pneumatico senz'aria): resta dov'è
       }
-      this.positions[i] = pos;
+      this.positions[i] = this.shift(i, pos, v.switching);
     });
+  }
+
+  /**
+   * Casella della valvola `i` comandata verso `to`: cambia dopo il tempo di commutazione. Se il comando finisce prima,
+   * la valvola resta dov'era.
+   */
+  private shift(i: number, to: Position, time: number): Position {
+    const now = this.positions[i]!;
+    if (to === now) { this.moving.delete(i); return now; }
+    if (time <= 0) return to;
+    const m = this.moving.get(i);
+    if (m?.to !== to) { this.moving.set(i, { to, since: this.t }); return now; }
+    if (this.t - m.since < time - 1e-9) return now;
+    this.moving.delete(i);
+    return to;
   }
 
   /** Volume di ogni nodo [m³] con i cilindri nella posizione attuale, scritto in `out`. */
@@ -510,9 +527,10 @@ export class Simulator {
   /** Pressioni dopo `h` secondi con i volumi `next`; se il calcolo non converge divide il passo. */
   private exchange(h: number, next: Float64Array, depth = 0): void {
     const { P, volume, target, gain, conductance, net, solver } = this;
+    const exponent = net.exponent;
     for (let n = 0; n < P.length; n++) {
-      target[n] = P[n]! * (volume[n]! / next[n]!) ** KAPPA;
-      gain[n] = (KAPPA * this.RT * h) / next[n]!;
+      target[n] = P[n]! * (volume[n]! / next[n]!) ** exponent;
+      gain[n] = (exponent * this.RT * h) / next[n]!;
     }
     for (let k = 0; k < conductance.length; k++) conductance[k] = this.conductanceOf(net.orifices[k]!);
     const solved = solver.step(P, target, gain, conductance);

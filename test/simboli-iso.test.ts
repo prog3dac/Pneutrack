@@ -28,10 +28,12 @@ describe("comando manuale ausiliario", () => {
   it("aziona la valvola senza eccitare il solenoide", () => {
     const s = sim(d("push"));
     s.setOverride("V1", "14", true);
+    s.advance(0.02); // tempo di commutazione
     expect(s.valvePosition("V1")).toBe("14");
     s.advance(0.5);
     expect(s.cylinder("C1")!.fraction).toBe(1);
     s.setOverride("V1", "14", false);
+    s.advance(0.02);
     expect(s.valvePosition("V1")).toBe("12");
   });
   it("senza opzione il comando manuale non fa nulla", () => {

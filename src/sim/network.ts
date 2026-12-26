@@ -9,7 +9,7 @@
  */
 import type { CircuitDoc } from "../model/circuit";
 import { nets } from "../model/circuit";
-import { conductanceOf, cushionEnd, cushionLength, FIXED_CUSHION_OPENING, strokeReduction, workingStroke, hasPilotPort, purgeConductance, isElectricType, isManualDetent, restPosition, simParam, type Actuation, type Cam, type Component, type ValveFunction } from "../model/components";
+import { conductanceOf, cushionEnd, cushionLength, FIXED_CUSHION_OPENING, strokeReduction, workingStroke, hasPilotPort, purgeConductance, isElectric, isElectricType, isPilot, isManualDetent, restPosition, simParam, type Actuation, type Cam, type Component, type ValveFunction } from "../model/components";
 import { converterSetting, type ConverterInput } from "../model/converter";
 import { barFromPa } from "../model/units";
 import { boxPaths, STANDARD_BOXES, type BoxPosition } from "../model/valveBody";
@@ -73,6 +73,8 @@ export interface ValveSpec {
   /** pressione relativa di commutazione dei pilotaggi [Pa] */
   pilotThreshold: number;
   initial: Position;
+  /** tempo tra il comando e il cambio di casella [s] */
+  switching: number;
   /** temporizzatore: il pilotaggio deve restare attivo per questo tempo [s] */
   delay?: number;
   /** rulli azionati dalla posizione di un cilindro */
@@ -165,6 +167,8 @@ export interface SimNetwork {
   /** "C1.A" -> nodo */
   portNode: Record<string, number>;
   temperature: number;
+  /** esponente della trasformazione dell'aria nei volumi: 1 isoterma, κ adiabatica */
+  exponent: number;
   /** circuito elettrico di comando, se lo schema ne ha uno */
   electric: ElectricNetwork | null;
   /** regolazioni modificabili durante la simulazione */
@@ -217,7 +221,20 @@ function pressureRange(c: Component, value: number): [number, number] {
 /** Volume di ogni nodo di raccordo e tubo [m³]. */
 const NODE_VOLUME = 1e-6;
 const G = 9.81;
-const DEAD_VOLUME = 5e-6;
+/**
+ * Volume morto predefinito di una camera: area della camera per questa lunghezza [m] (gioco a fine corsa e canali).
+ * Per l'alesaggio 32 dà circa 5 cm³.
+ */
+const DEAD_LENGTH = 6e-3;
+/** volume morto predefinito degli attuatori rotanti, in parte del volume per corsa */
+const ROTARY_DEAD_FRACTION = 0.1;
+/** tempo di commutazione predefinito delle valvole con un comando elettrico o pneumatico [s] */
+const SWITCHING_TIME = 0.01;
+/** Tempo di commutazione di una distributrice: con soli comandi manuali o meccanici la spola segue il comando. */
+function switchingTime(c: Component): number {
+  const sides = [c.actuation_14!, c.actuation_12!];
+  return c.params.switching_time?.si ?? (sides.some((a) => isElectric(a) || isPilot(a)) ? SWITCHING_TIME : 0);
+}
 /** valvole OR e AND: differenza di pressione tra gli ingressi in cui l'uscita passa da uno all'altro [Pa] */
 const LOGIC_SWAP = 0.02 * BAR;
 /** raggio primitivo del pignone degli attuatori rotanti [m]: la rotazione diventa una corsa lineare */
@@ -250,6 +267,8 @@ export function cushionTaper(length: number): number {
 export interface CompileOptions {
   /** volume di ogni nodo di raccordo [m³] (predefinito 1 cm³) */
   nodeVolume?: number;
+  /** esponente della trasformazione dell'aria nei volumi (predefinito 1, isoterma; κ per il confronto con src/solver) */
+  exponent?: number;
 }
 
 export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
@@ -318,7 +337,9 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
       for (const [x, y] of pairs) orifices.push({ a: node(c, x), b: node(c, y), C, bcrit, valve: vi, positions: [pos] });
     }
     valves.push({ id: c.id, fn: "3/2", act14: "pilot", act12: "spring", pilot14: node(c, "12"),
-                  pilotThreshold: threshold, initial: "12", delay });
+                  pilotThreshold: threshold, initial: "12", delay,
+                  // il temporizzatore scatta alla fine del ritardo; la sequenza è una valvola pilotata come le altre
+                  switching: delay === undefined ? SWITCHING_TIME : 0 });
     return vi;
   };
 
@@ -418,7 +439,7 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
           const valve = valves.length;
           Object.assign(o, { valve, positions: ["14"] });
           orifices.push(orifice("2", "2", { b: atmosphere(), oneWay: true, valve, positions: ["12"] }));
-          valves.push({ id: c.id, fn: "3/2", act14: "lever_detent", act12: "spring", pilotThreshold: DEFAULT_PILOT_THRESHOLD,
+          valves.push({ id: c.id, fn: "3/2", act14: "lever_detent", act12: "spring", pilotThreshold: DEFAULT_PILOT_THRESHOLD, switching: 0,
                         initial: "14", startCommands: ["14"] });
         }
         tuneSetpoint(c, o, "Pressione regolata", (v) => { st.set = v; });
@@ -462,7 +483,7 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
         const pressed: Orifice = { a, b, C: C * simParam(c, "pressed_opening").si, bcrit, valve: vi, positions: ["14"] };
         orifices.push(pressed);
         tuneOpening(c, "pressed_opening", "Apertura con il rullo premuto", pressed, C);
-        valves.push({ id: c.id, fn: "2/2", act14: "mechanical", act12: "spring", pilotThreshold: DEFAULT_PILOT_THRESHOLD,
+        valves.push({ id: c.id, fn: "2/2", act14: "mechanical", act12: "spring", pilotThreshold: DEFAULT_PILOT_THRESHOLD, switching: 0,
                       initial: "12", cam14: c.cam_14 });
         break;
       }
@@ -472,7 +493,7 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
         orifices.push({ a: node(c, "1"), b: node(c, "2"), C, bcrit, valve: vi, positions: ["14"] });
         orifices.push({ a: node(c, "1"), b: node(c, "4"), C, bcrit, valve: vi, positions: ["12"] });
         // come il rubinetto: parte su 2 (lato 14 comandato), un clic lo sposta su 4
-        valves.push({ id: c.id, fn: "3/2", act14: "lever_detent", act12: "spring", pilotThreshold: DEFAULT_PILOT_THRESHOLD,
+        valves.push({ id: c.id, fn: "3/2", act14: "lever_detent", act12: "spring", pilotThreshold: DEFAULT_PILOT_THRESHOLD, switching: 0,
                       initial: "14", startCommands: ["14"] });
         break;
       }
@@ -500,7 +521,7 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
           for (const [x, y] of pairs) orifices.push({ a: node(c, x), b: node(c, y), C, bcrit, valve: vi, positions: [pos] });
         }
         // leva con arresto sul lato 14 (aperto), molla sul 12: parte aperto, un clic lo chiude
-        valves.push({ id: c.id, fn, act14: "lever_detent", act12: "spring", pilotThreshold: DEFAULT_PILOT_THRESHOLD,
+        valves.push({ id: c.id, fn, act14: "lever_detent", act12: "spring", pilotThreshold: DEFAULT_PILOT_THRESHOLD, switching: 0,
                       initial: "14", startCommands: ["14"] });
         break;
       }
@@ -669,7 +690,7 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
           // pilotaggio pneumatico o alimentazione della valvola pilota (esterna: 14/12, interna: 1)
           pilot14: hasPilotPort(act14) ? node(c, "14") : internalPilot(act14) ? node(c, "1") : undefined,
           pilot12: hasPilotPort(act12) ? node(c, "12") : internalPilot(act12) ? node(c, "1") : undefined,
-          pilotThreshold: c.params.min_pressure?.si ?? DEFAULT_PILOT_THRESHOLD,
+          pilotThreshold: c.params.min_pressure?.si ?? DEFAULT_PILOT_THRESHOLD, switching: switchingTime(c),
           initial, cam14: c.cam_14, cam12: c.cam_12,
           // parte fuori riposo con un comando manuale con arresto: la leva è già spostata da quel lato
           startCommands: c.initial && initial !== "0" && isManualDetent(initial === "14" ? act14 : act12) ? [initial] : undefined,
@@ -729,8 +750,8 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
           A2: annulus,
           stroke,
           // con la corsa ridotta il volume tra fondello e pistone fermo resta nella camera A
-          Vcap0: DEAD_VOLUME + A1 * reduction,
-          Vrod0: DEAD_VOLUME,
+          Vcap0: (c.params.dead_volume?.si ?? A1 * DEAD_LENGTH) + A1 * reduction,
+          Vrod0: c.params.dead_volume?.si ?? annulus * DEAD_LENGTH,
           mass: simParam(c, "mass").si,
           load: simParam(c, "load").si,
           frictionCoulomb: simParam(c, "friction").si,
@@ -755,9 +776,10 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
         const theta = c.params.angle!.si, stroke = ROTARY_PITCH_RADIUS * theta;
         const A = simParam(c, "displacement").si / stroke;
         const single = c.rotary_kind === "single";
+        const dead = c.params.dead_volume?.si ?? ROTARY_DEAD_FRACTION * A * stroke;
         cylinders.push({
           id: c.id, capNode: node(c, "A"), rodNode: single ? atmosphere() : node(c, "B"),
-          A1: A, A2: A, stroke, Vcap0: DEAD_VOLUME, Vrod0: DEAD_VOLUME,
+          A1: A, A2: A, stroke, Vcap0: dead, Vrod0: dead,
           mass: simParam(c, "mass").si, load: simParam(c, "load").si,
           frictionCoulomb: simParam(c, "friction").si, frictionStatic: simParam(c, "friction").si, gravity: 0,
           frictionViscous: VISCOUS_PER_PERIMETER * 2 * Math.sqrt(Math.PI * A), frictionPressure: SEAL_PRESSURE_FRICTION,
@@ -793,7 +815,7 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
     warnings,
     network: {
       nodeCount, fixed, baseVolume,
-      orifices, valves, cylinders, portNode, temperature: 293.15,
+      orifices, valves, cylinders, portNode, temperature: 293.15, exponent: options.exponent ?? 1,
       electric, tunables, leaks, vents, converters,
     },
   };

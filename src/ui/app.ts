@@ -40,7 +40,7 @@ import { Recorder } from "../sim/recorder";
 import { strokes, summarize } from "../sim/measures";
 import { diagramHeight, fmt as fmtNum, renderDiagram, type DiagramMode } from "./diagram";
 import { BAR, P_ATM } from "../solver/constants";
-import { APP_VERSION, parseChangelog } from "./changelog";
+import { APP_VERSION, noteParts, parseChangelog } from "./changelog";
 import { MANUAL_PARTS, renderManual } from "./manual";
 import { bomToPdf, sheetSvg, svgsToPdf } from "./pdf";
 import { BOM_HEADERS, billOfMaterials, bomCells, bomCsv, describeComponent } from "../model/bom";
@@ -6716,7 +6716,12 @@ function openNews() {
     const ul = document.createElement("ul");
     for (const n of r.notes) {
       const li = document.createElement("li");
-      li.textContent = n;
+      for (const { tag, text } of noteParts(n)) {
+        if (!tag) { li.append(text); continue; }
+        const part = document.createElement(tag);
+        part.textContent = text;
+        li.append(part);
+      }
       ul.append(li);
     }
     body.append(h, ul);

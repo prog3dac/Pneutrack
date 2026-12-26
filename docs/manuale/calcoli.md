@@ -136,7 +136,9 @@ Il componente **Perdita** (`leak`) della 0.45.0 si legge come `throttle_silencer
 - Area del fondello A₁ = π D²/4 (D = `bore`); area anulare A₂ = A₁ − π d²/4 (d = `rod`).
 - Doppio stelo: A₁ = A₁ − π d₂²/4 (d₂ = `rod2`, se manca uguale a `rod`). Senza stelo: A₁ = A₂ = π D²/4.
 - Volume della camera A: V_A = V₀ + A₁ x; della camera B: V_B = V₀ + A₂ (s − x), con s la corsa e
-  **V₀ = 5 cm³** di volume morto per camera.
+  V₀ il volume morto della camera (gioco a fine corsa e canali interni): `dead_volume`, oppure l'area della
+  camera per **6 mm** (4,8 cm³ per il fondello di un Ø32, 121 cm³ per un Ø160). Negli attuatori rotanti il
+  predefinito è il 10 % del volume per corsa.
 - Semplice effetto in spinta: la camera B è all'atmosfera. In trazione (`single_kind: pull`) la porta A
   è la camera stelo, la camera fondello sfiata e lo stelo parte fuori (x = s).
 - **Corsa regolabile** (`stroke_adjust`): la vite sul fondello ferma il rientro r = `stroke_reduction` prima.
@@ -218,7 +220,9 @@ apre fino a quando l'arrivo è morbido e senza ritorni.
 
 - Ogni casella della valvola ha i suoi passaggi (letti dalle stesse caselle del simbolo); ogni passaggio è
   un orifizio con la C e la b della valvola, attivo solo con la valvola in quella casella. La
-  commutazione è istantanea.
+  casella cambia dopo il **tempo di commutazione** `switching_time`: predefinito 10 ms se un lato è elettrico o
+  pneumatico, 0 se i comandi sono solo manuali o meccanici, dove la spola segue il comando. Un comando più breve
+  non fa commutare la valvola. La valvola di sequenza ha 10 ms, il temporizzatore solo il suo ritardo.
 - **Pilotaggio pneumatico**: il lato è comandato quando la pressione relativa sulla porta 12 o 14 supera la
   soglia `min_pressure` (predefinita **2 bar**).
 - **Servopilotata** (`solenoid_pilot`): il solenoide comanda solo se la porta 1 (pilotaggio interno) o
@@ -404,12 +408,16 @@ Dettagli e esempi in [../elettropneumatica.md](../elettropneumatica.md).
 
 ## 8. Metodo numerico
 
-- **Equazione dei nodi** (gas perfetto, compressione adiabatica, temperatura dell'aria che entra costante):
-  dp/dt = (κ R T / V) · ṁ_entrante − (κ p / V) · dV/dt, con κ = 1,4 e R = 287,05 J/(kg·K).
+- **Equazione dei nodi** (gas perfetto, trasformazione **isoterma**, aria sempre a T = 20 °C):
+  dp/dt = (R T / V) · ṁ_entrante − (p / V) · dV/dt, con R = 287,05 J/(kg·K). La massa in ogni volume è p V / (R T),
+  quindi il consumo è quello dell'aria che riempie davvero le camere. Fino alla 0.74 la trasformazione era adiabatica
+  (κ = 1,4) con la massa contata a 20 °C: il consumo risultava tra il 6 e il 20 % più basso.
+- **Limite**: nelle corse molto rapide l'aria reale si scalda e si raffredda, e sta tra l'isoterma e l'adiabatica;
+  gli ammortizzi reali frenano un po' di più di quelli simulati.
 - **Passo fisso Δt = 0,1 ms**, in quattro tempi: mezzo impulso delle forze sui cilindri, spostamento, pressioni,
   altro mezzo impulso. L'attrito è implicito. A fine corsa lo stelo si ferma (urto anelastico).
 - **Pressioni: Eulero implicito** (`src/sim/pressure.ts`). Le portate del passo dipendono dalle pressioni di fine passo:
-  p⁺ = p · (V/V⁺)^κ + (κ R T Δt / V⁺) · Σ ṁ(p⁺) per ogni nodo libero. Il sistema si risolve con Newton (derivate
+  p⁺ = p · V/V⁺ + (R T Δt / V⁺) · Σ ṁ(p⁺) per ogni nodo libero. Il sistema si risolve con Newton (derivate
   esatte degli orifizi, matrice sparsa) finché nessuna pressione cambia più di 1 Pa. Se non converge il passo si
   divide a metà. Così un nodo piccolo tra due passaggi grandi (un gruppo da 4000 Nl/min con le linee corte) ha la
   pressione e la portata giuste: con il metodo di prima, Runge-Kutta a 20 µs, segnava fino a 0,4 bar in meno e un
@@ -452,10 +460,11 @@ Dettagli e esempi in [../elettropneumatica.md](../elettropneumatica.md).
 |---|---|---|
 | p_atm | 101 325 Pa | `src/solver/constants.ts` |
 | T (aria) | 293,15 K | `src/sim/network.ts` |
-| κ, R | 1,4; 287,05 J/(kg·K) | `src/solver/constants.ts` |
+| R | 287,05 J/(kg·K) | `src/solver/constants.ts` |
 | ρ_ANR | 1,185 kg/m³ | `src/solver/constants.ts` |
 | volume di un nodo | 1 cm³ | `NODE_VOLUME`, `src/sim/network.ts` |
-| volume morto di una camera | 5 cm³ | `DEAD_VOLUME`, `src/sim/network.ts` |
+| volume morto di una camera | area × 6 mm; rotanti 10 % del volume per corsa | `DEAD_LENGTH`, `ROTARY_DEAD_FRACTION`, `src/sim/network.ts` |
+| tempo di commutazione | 10 ms (0 con soli comandi manuali o meccanici) | `SWITCHING_TIME`, `src/sim/network.ts` |
 | soglia di pilotaggio predefinita | 2 bar | `DEFAULT_PILOT_THRESHOLD`, `src/sim/network.ts` |
 | attrito delle guarnizioni con la pressione μ_p | 0,03 | `SEAL_PRESSURE_FRICTION`, `src/solver/constants.ts` |
 | attrito viscoso per circonferenza | 1000 N·s/m² | `VISCOUS_PER_PERIMETER`, `src/solver/constants.ts` |

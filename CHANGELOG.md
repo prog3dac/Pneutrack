@@ -3,6 +3,14 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.75.0 · 2026-12-26
+
+- **I risultati degli schemi già salvati cambiano un po':** i file si aprono uguali, ma tempi e consumo sono più vicini a quelli reali. Negli esempi il consumo sale del 7-19 % e i cicli automatici durano il 19-31 % in più.
+- **Consumo d'aria corretto.** L'aria nelle camere resta a temperatura ambiente (modello isotermo): il consumo è quello dell'aria che le riempie davvero. Prima era tra il 6 e il 20 % troppo basso, a parità di volumi.
+- **Tempo di commutazione delle valvole**, dato nuovo: 10 ms con comandi elettrici o pneumatici, zero con soli comandi manuali o meccanici. Un impulso più corto non fa commutare la valvola. Una valvola che si pilota da sola non scatta più migliaia di volte al secondo.
+- **Volume morto delle camere**, dato nuovo dei cilindri: se è vuoto cresce con l'area del pistone. Prima era 5 cm³ per tutti, troppo per un Ø10 e poco per un Ø160.
+- **Novità:** il grassetto si vede come tale; prima comparivano gli asterischi.
+
 ## 0.74.0 · 2026-12-26
 
 - **Pressioni e portate giuste anche con componenti di grande portata.** Con un filtro da 4100 Nl/min e la linea chiusa l'app mostrava 7,63 bar invece di 8 e un consumo a riposo di 2943 Nl/min che non c'era. Ora mostra 8 bar e zero. Un riduttore tarato a 6 bar a riposo segna 6,00.

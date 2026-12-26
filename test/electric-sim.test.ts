@@ -33,6 +33,7 @@ describe("circuito elettrico in simulazione", () => {
     expect(pos(s)).toBe(0);
     s.setSwitch("S1", true);
     expect(el(s).energized.has("Y1")).toBe(true);
+    s.advance(0.02); // tempo di commutazione
     expect(s.valvePosition("V1")).toBe("14");
     s.advance(0.6);
     expect(pos(s)).toBeGreaterThan(0.99);
@@ -161,6 +162,7 @@ describe("circuito elettrico in simulazione", () => {
     const s = sim(pneumatic().slice(0, 3), []);
     expect(s.electricState()).toBeNull();
     s.setCommand("V1", "14", true);
+    s.advance(0.02); // tempo di commutazione
     expect(s.valvePosition("V1")).toBe("14");
   });
 });

@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.74.0**.
+Aggiornato alla versione **0.75.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -581,6 +581,7 @@ del tipo (elencato in [componenti.md](componenti.md)).
 | `load` | forza esterna costante che si oppone all'uscita; per un carico che cambia lungo la corsa si usa il profilo di forza |
 | `friction` | attrito delle guarnizioni a camere scariche (cataloghi: qualche newton per gli alesaggi piccoli) |
 | `static_friction` | attrito di primo distacco, se il catalogo lo dà (di solito 1,5–2 volte quello dinamico) |
+| `dead_volume` | volume morto di ogni camera (scheda tecnica; se manca area della camera × 6 mm): conta nel consumo d'aria |
 | `mounting_angle` | angolo dell'asse del cilindro rispetto all'orizzontale |
 | `cushion_length` | lunghezza dell'ammortizzo pneumatico (scheda tecnica; se manca ≈ 0,6 × alesaggio) |
 | `stroke_reduction` | corsa regolabile: di quanto la vite sul fondello accorcia la corsa (campo di regolazione della scheda) |

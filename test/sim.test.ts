@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import type { CircuitDoc } from "../src/model/circuit";
 import { compileSim } from "../src/sim/network";
 import { CLOCK_EVERY, DT, Simulator } from "../src/sim/simulator";
-import { BAR } from "../src/solver/constants";
+import { BAR, KAPPA } from "../src/solver/constants";
 import { compile } from "../src/solver/network";
 import { simulateNetwork } from "../src/solver/simulate";
 import type { Schema } from "../src/solver/schema";
@@ -33,7 +33,11 @@ describe("simulazione dello schema dell'editor", () => {
     if (!net.ok) throw new Error("riferimento non compilabile");
     const g = simulateNetwork(net.network, { tEnd: 0.6, inputs: (t) => ({ V1: t < 0.3 ? 1 : 0 }) });
 
-    const s = sim(direct52, { nodeVolume: 0 });
+    // il riferimento è adiabatico, con 5 cm³ di volume morto e la valvola istantanea
+    const same = structuredClone(direct52);
+    same.components[1]!.params = { switching_time: "0 ms" };
+    same.components[2]!.params = { ...same.components[2]!.params, dead_volume: "5 cm3" };
+    const s = sim(same, { nodeVolume: 0, exponent: KAPPA });
     s.setCommand("V1", "14", true);
     const every = Math.round(2e-3 / DT); // i campioni del riferimento sono ogni 2 ms
     let k = 0;
@@ -76,16 +80,18 @@ describe("simulazione dello schema dell'editor", () => {
 
   it("il cilindro esce col solenoide e rientra con la molla della valvola", () => {
     const s = sim(direct52);
-    s.advance(0.05);
+    s.advance(0.1);
     expect(s.cylinder("C1")!.fraction).toBe(0);
     expect(s.gauge("C1.B")).toBeGreaterThan(5.9);
     s.setCommand("V1", "14", true);
+    s.advance(0.02); // tempo di commutazione
     expect(s.valvePosition("V1")).toBe("14");
     s.advance(0.5);
     expect(s.cylinder("C1")!.fraction).toBe(1);
     expect(s.gauge("C1.A")).toBeGreaterThan(5.9);
     expect(s.gauge("C1.B")).toBeLessThan(0.1);
     s.setCommand("V1", "14", false);
+    s.advance(0.02);
     expect(s.valvePosition("V1")).toBe("12");
     s.advance(0.5);
     expect(s.cylinder("C1")!.fraction).toBe(0);

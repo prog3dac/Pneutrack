@@ -148,13 +148,17 @@ describe("posizione iniziale, segnale dominante e secondo comando", () => {
 
     const b = sim(parts({ dominant: "12" }));
     b.setCommand("V1", "14", true);
+    b.advance(0.02); // tempo di commutazione
     expect(b.valvePosition("V1")).toBe("14");
     b.setCommand("V1", "12", true);
+    b.advance(0.02);
     expect(b.valvePosition("V1")).toBe("12");
     // senza dominante la bistabile resta dov'è
     const c = sim(parts({}));
     c.setCommand("V1", "14", true);
+    c.advance(0.02);
     c.setCommand("V1", "12", true);
+    c.advance(0.02);
     expect(c.valvePosition("V1")).toBe("14");
   });
 
@@ -189,8 +193,10 @@ describe("posizione iniziale, segnale dominante e secondo comando", () => {
     ));
     expect(s.valvePosition("V1")).toBe("12");
     s.setOverride("V1", "14", true);
+    s.advance(0.02); // tempo di commutazione
     expect(s.valvePosition("V1")).toBe("14");
     s.setOverride("V1", "14", false);
+    s.advance(0.02);
     expect(s.valvePosition("V1")).toBe("12");
   });
 

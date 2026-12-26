@@ -102,6 +102,12 @@ const PARAMS: Record<string, string> = {
     "Attrito di primo distacco delle guarnizioni, da vincere per far partire lo stelo da fermo; di solito " +
     "è più alto dell'attrito in movimento (1,2–2 volte). Oltre circa 1 cm/s l'attrito scende al valore " +
     "di «Attrito». Se vuoto è uguale all'attrito. Serve solo alla simulazione.",
+  dead_volume:
+    "Volume d'aria che resta in ogni camera con il pistone a fine corsa, canali interni compresi. Si riempie e si " +
+    "svuota a ogni ciclo, quindi conta nel consumo. Se vuoto si calcola dall'area della camera. Serve solo alla simulazione.",
+  switching_time:
+    "Tempo tra il comando e il cambio di casella, dalla scheda tecnica. Un comando più breve non fa commutare la valvola. " +
+    "Se vuoto vale 10 ms, o 0 con soli comandi manuali o meccanici. Serve solo alla simulazione.",
   mounting_angle:
     "Inclinazione del cilindro: 0° orizzontale, 90° verticale con lo stelo verso l'alto (il peso della massa " +
     "mobile frena l'uscita), −90° verticale con lo stelo verso il basso (il peso aiuta l'uscita). La " +
