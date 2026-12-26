@@ -57,25 +57,26 @@ describe("grafica dal file TRATTAMENTO ARIA", () => {
 
   it("i componenti nuovi prendono il disegno del file, quelli salvati tengono attacchi e simbolo", () => {
     const old = (type: string, o: Partial<ComponentData> = {}): ComponentData => ({ id: "X1", type, ...o });
-    for (const t of ["air_filter", "lubricator", "relief_valve", "silencer", "shuttle_valve", "quick_exhaust_valve", "pressure_regulator", "filter_regulator", "piloted_regulator", "frl_unit"]) {
+    for (const t of ["air_filter", "lubricator", "relief_valve", "shuttle_valve", "quick_exhaust_valve", "pressure_regulator", "filter_regulator", "piloted_regulator"]) {
       expect(usesAirArt(old(t)), t).toBe(false);
     }
     expect(geometry(old("air_filter")).ports["1"]).not.toEqual(geometry(X("air_filter")).ports["1"]);
     expect(Object.keys(geometry(old("quick_exhaust_valve")).ports).sort()).toEqual(["1", "2", "3"]);
     // stessi attacchi: il disegno del file vale per tutti
     for (const [t, ports] of [["pressure_gauge", { 1: [0, 20] }], ["thermometer", { 1: [0, 20] }], ["differential_gauge", { 1: [-10, 20], 2: [10, 20] }],
-      ["check_valve", { 1: [0, 30], 2: [0, -30] }], ["flow_control_valve", { 1: [0, 30], 2: [0, -30] }]] as const) {
+      ["check_valve", { 1: [0, 30], 2: [0, -30] }], ["flow_control_valve", { 1: [0, 30], 2: [0, -30] }],
+      ["silencer", { 1: [0, -20] }], ["exhaust", { 1: [0, -10] }], ["throttle_exhaust", { 1: [0, -40] }], ["throttle_silencer", { 1: [0, -60] }]] as const) {
       expect(usesAirArt(old(t)), t).toBe(true);
       expect(Object.fromEntries(Object.entries(geometry(old(t)).ports).map(([k, p]) => [k, [p.x, p.y]]))).toEqual(ports);
       expect(optionShown(old(t), "look")).toBe(false);
     }
     // varianti che il foglio non ha
-    for (const c of [X("air_filter", { filter_kind: "carbon" }), X("quick_coupling"), X("frl_unit", { filter_drain: "auto", frl_relief: "yes" }),
+    for (const c of [X("air_filter", { filter_kind: "carbon" }), X("quick_coupling"), X("frl_unit", { frl_style: "simplified" }),
       X("pressure_regulator", { relief: "yes", gauge_fitted: "yes" }), X("pressure_switch", { switch_kind: "vacuum" })]) expect(airDrawing(c)).toBeNull();
   });
 
   it("le composizioni usano solo tratti del foglio, più prolungamenti e cornice, con gli attacchi sulla griglia", () => {
-    expect(COMPOSED_DRAWINGS).toHaveLength(17 + 42);
+    expect(COMPOSED_DRAWINGS).toHaveLength(17 + 4 + 2 + 42);
     for (const d of COMPOSED_DRAWINGS) {
       const art = airArt(d)!;
       for (const p of art.ports) expect([p.x % 1, p.y % 1].map(Math.abs), d).toEqual([0, 0]);
@@ -86,7 +87,7 @@ describe("grafica dal file TRATTAMENTO ARIA", () => {
         continue;
       }
       const b = bboxAll(art.items);
-      for (const p of art.ports) expect(p.x === b[0] || p.x === b[2], d).toBe(true);
+      for (const p of art.ports) expect(p.x === b[0] || p.x === b[2] || p.y === b[1], d).toBe(true);
     }
     // il gruppo intero composto è lo stesso disegno, con gli stessi attacchi, di quello del foglio
     const key = (a: ReturnType<typeof airArt>) => a!.items.filter((i) => i.id && !(i.t === "line" && i.dash === "2.4 0.3 0.1 0.3"))

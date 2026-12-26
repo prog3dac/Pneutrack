@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.75.1**.
+Aggiornato alla versione **0.76.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -147,6 +147,9 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    si sceglie nei dati del componente, alla voce *Grafica*. Gli attacchi si spostano: poi vanno controllate le linee.
    Nei riduttori il simbolo nuovo arriva scegliendo *Scarico della sovrapressione*, perché il disegno del file ha lo
    scarico. Le varianti che il file non disegna tengono il simbolo di prima e la voce *Grafica* non compare.
+   Fanno eccezione *gruppo FRL*, *silenziatore*, *scarico* e le loro versioni con strozzatore: hanno sempre i simboli
+   dell'editor, in misura ISO 1219 (modulo M), anche negli schemi già salvati. Il gruppo FRL è largo 25M e i suoi
+   attacchi sono più distanti di prima: in uno schema vecchio può coprire i componenti vicini, da spostare.
    Lo scarico rapido con il simbolo nuovo ha il silenziatore incorporato, senza la porta 3. Il *gruppo FRL con
    valvola d'ingresso* ha una 3/2 manuale con arresto: in simulazione un clic la chiude e scarica l'impianto.
    **Trattamento dell'aria.** *Configura trattamento aria…* (nei dati del componente o con il tasto destro) sceglie

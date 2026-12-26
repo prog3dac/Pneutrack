@@ -105,7 +105,7 @@ type SheetDrawing = keyof typeof DRAWINGS;
  * Disegni composti nel configuratore: tratti del foglio, indicati con il loro id, di più disegni accostati. Ogni pezzo
  * si trasla dal suo punto `at` all'origine comune, come i disegni interi; si aggiungono solo prolungamenti e cornici.
  */
-interface Piece { at: XY; ids: number[] }
+interface Piece { at: XY; ids: number[]; /** girato di 90°: quello che nel foglio va verso destra va verso il basso */ down?: boolean; /** frecce doppie del foglio con la sola punta di andata */ oneWay?: boolean }
 const RHOMB: Piece = { at: [-160, 6], ids: [1308, 1309, 1310] };
 const AUTO_DRAIN: Piece = { at: [-160, -21], ids: [1333, 1338, 1339] };
 /** Pezzi dei gruppi: origine sul lato sinistro del filtro, sull'asse. */
@@ -116,14 +116,16 @@ const GROUP = {
   // dal filtro riduttore con scarico automatico: il rombo è alla stessa distanza dal lato sinistro
   auto: { at: [-64, -64], ids: [1682, 1683, 1685, 1686, 1687, 1688] },
   regulator: { at: [-94, -67], ids: [1695, 1696, 1697, 1698, 1699, 1700, 1701] },
+  // senza scarico della sovrapressione: manca lo sfogo sul corpo (tratto 1698) e l'aria non torna indietro
+  closed: { at: [-94, -67], ids: [1695, 1696, 1697, 1699, 1700, 1701], oneWay: true },
   gauge: { at: [-94, -67], ids: [1709, 1710, 1711, 1712] },
   lubricator: { at: [-94, -67], ids: [1705, 1706, 1707, 1708] },
   outlet: { at: [-94, -67], ids: [1707] },
 } satisfies Record<string, Piece>;
 interface Composed { pieces: Piece[]; ports: Drawing["ports"]; extra: Item[]; shift: number }
 
-function group(auto: boolean, inlet: boolean, gauge: boolean, lub: boolean): Composed {
-  const pieces: Piece[] = [GROUP.stub, auto ? GROUP.auto : GROUP.manual, GROUP.regulator, lub ? GROUP.lubricator : GROUP.outlet];
+function group(auto: boolean, inlet: boolean, gauge: boolean, lub: boolean, relief = true): Composed {
+  const pieces: Piece[] = [GROUP.stub, auto ? GROUP.auto : GROUP.manual, relief ? GROUP.regulator : GROUP.closed, lub ? GROUP.lubricator : GROUP.outlet];
   if (inlet) pieces.push(GROUP.inlet);
   if (gauge) pieces.push(GROUP.gauge);
   // con il lubrificatore gli attacchi sono quelli dei gruppi interi; senza, il centro è a metà
@@ -134,7 +136,16 @@ function group(auto: boolean, inlet: boolean, gauge: boolean, lub: boolean): Com
   return { pieces, shift, extra: extra.map((i) => mapItem(i, (x, y) => [x - shift, y])),
     ports: { 1: [x0 - shift, 0, "l"], 2: [x1 - shift, 0, "r"] } };
 }
+/** Silenziatore, triangolo dello scarico e strozzatore del foglio, girati con l'uscita verso il basso. */
+const SILENCER = [485, 486, 487, 488, 491], TRIANGLE = [491], THROTTLE = [1362, 1363, 1366, 1367];
 const COMPOSED: Record<string, Composed> = {
+  "silencer down": { pieces: [{ at: [-80, 42], ids: [...SILENCER, 489], down: true }], shift: 0, ports: { 1: [0, -2, "u"] }, extra: [] },
+  exhaust: { pieces: [{ at: [-75.966, 42], ids: TRIANGLE, down: true }], shift: 0, ports: { 1: [0, -1, "u"] }, extra: [line(0, -1, 0, 0)] },
+  throttle_exhaust: { pieces: [{ at: [-78, 10.75], ids: THROTTLE }, { at: [-78.966, 42], ids: TRIANGLE, down: true }], shift: 0,
+    ports: { 1: [0, -4, "u"] }, extra: [line(0, -4, 0, -3)] },
+  // un solo apparecchio con due funzioni: cornice a tratto e punto (ISO 1219-1 5.10)
+  throttle_silencer: { pieces: [{ at: [-78, 12.75], ids: THROTTLE }, { at: [-81, 42], ids: SILENCER, down: true }], shift: 0,
+    ports: { 1: [0, -6, "u"] }, extra: [line(0, -6, 0, -5), frame(-3, -4, 6, 11, "2.4 0.3 0.1 0.3")] },
   "air_filter separator_auto": { pieces: [RHOMB, AUTO_DRAIN], shift: 0,
     ports: { 1: [-5, 0, "l"], 2: [5, 0, "r"] }, extra: [line(-5, 0, -4.75, 0), line(4.75, 0, 5, 0)] },
 };
@@ -142,6 +153,7 @@ const groupKey = (auto: boolean, inlet: boolean, parts: string) => `gruppo ${aut
 for (const auto of [false, true]) for (const inlet of [false, true]) for (const parts of ["full", "gauge", "lub", "base"]) {
   COMPOSED[groupKey(auto, inlet, parts)] = group(auto, inlet, parts === "full" || parts === "gauge", parts === "full" || parts === "lub");
 }
+for (const auto of [false, true]) COMPOSED[`${groupKey(auto, false, "full")} chiuso`] = group(auto, false, true, true, false);
 /**
  * Convertitori: la casella dell'ingresso con la sua lettera e, sulla stessa casella, il segno dell'uscita. L'elettronica
  * integrata è la casella accanto. Le linee dell'attacco sono quelle del misuratore di portata.
@@ -168,9 +180,9 @@ export const AIR_DRAWINGS = Object.keys(DRAWINGS) as SheetDrawing[];
 export const COMPOSED_DRAWINGS = Object.keys(COMPOSED);
 
 /** Con gli attacchi dove erano: il disegno del file vale anche per gli schemi già salvati. */
-const SAME_PORTS = new Set<AirDrawing>(["pressure_gauge", "differential_gauge", "thermometer", "check_valve no", "flow_control_valve"]);
+const SAME_PORTS = new Set<AirDrawing>(["pressure_gauge", "differential_gauge", "thermometer", "check_valve no", "flow_control_valve", "silencer"]);
 /** Varianti che esistono solo con il disegno del file (riduttori con sfogo, gruppo con la valvola d'ingresso). */
-const ONLY_FILE = new Set<AirDrawing>(["pressure_regulator", "filter_regulator", "filter_regulator auto", "piloted_regulator", "frl_unit inlet",
+const ONLY_FILE = new Set<AirDrawing>(["pressure_regulator", "filter_regulator", "filter_regulator auto", "piloted_regulator", "frl_unit", "frl_unit inlet",
   "flow_meter indicator", "air_filter none", "air_filter oil", "air_filter absorbing", "air_filter coalescing_auto", "heat_exchanger cool", "heat_exchanger heat",
   ...COMPOSED_DRAWINGS]);
 
@@ -195,7 +207,11 @@ export function airDrawing(c: ComponentData): AirDrawing | null {
     case "frl_unit":
       if (c.frl_parts && c.frl_parts !== "standard") return known(groupKey(c.filter_drain === "auto", c.frl_inlet === "yes", c.frl_parts));
       if (c.frl_inlet === "yes") return "frl_unit inlet";
-      return c.frl_style !== "simplified" && c.filter_drain !== "auto" && c.frl_relief === "yes" ? "frl_unit" : null;
+      if (c.frl_style === "simplified") return null;
+      if (c.frl_relief !== "yes") return known(`${groupKey(c.filter_drain === "auto", false, "full")} chiuso`);
+      return c.filter_drain === "auto" ? known(groupKey(true, false, "full")) : "frl_unit";
+    // chi ha il simbolo delle versioni precedenti tiene l'attacco in alto
+    case "silencer": return c.look === "file" ? "silencer" : "silencer down";
     default: return known(c.type);
   }
 }
@@ -219,6 +235,9 @@ export function optionShown(c: ComponentData, name: OptionName): boolean {
   if (!optionApplies(c, name)) return false;
   if (MEASURE_VARIANT.has(name) && (usesAirArt(c) || c.type === "converter")) return false;
   if (c.type === "frl_unit" && name === "lub_oil") return hasLubricator(c);
+  // il gruppo fisso senza valvola d'ingresso sceglie qui simbolo, scarico della condensa e tipo di riduttore
+  if (c.type === "frl_unit" && c.frl_inlet !== "yes" && (c.frl_parts ?? "standard") === "standard" &&
+      ["frl_inlet", "frl_style", "filter_drain", "frl_relief"].includes(name)) return true;
   if (name === "frl_parts") return false;
   if (c.type === "filter_regulator") {
     if (name === "filter_drain") return false;
@@ -242,7 +261,11 @@ const moved = (it: Item, dx: number, dy: number): Item => mapItem(it, (x, y) => 
 /** Tratti di un pezzo, dall'origine comune della composizione. */
 const pieceItems = (p: Piece, shift: number): Item[] => {
   const ids = new Set(p.ids);
-  return (SOURCE?.items ?? []).filter((i) => ids.has(i.id)).map((i) => moved(i, -p.at[0] - shift, -p.at[1]));
+  return (SOURCE?.items ?? []).filter((i) => ids.has(i.id)).map((i) => {
+    const it = moved(i, -p.at[0], -p.at[1]);
+    if (p.oneWay && it.t === "arrow") it.both = false;
+    return moved(p.down ? mapItem(it, (x, y) => [-y, x]) : it, -shift, 0);
+  });
 };
 
 export interface AirPort { name: string; x: number; y: number; dir: XY }

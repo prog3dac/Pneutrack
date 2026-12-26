@@ -118,8 +118,8 @@ Un silenziatore o uno scarico con la sua resistenza può stare anche su una line
 validazione non lo segnala come alimentazione scaricata (`SUPPLY_VENTED`), perché l'aria esce da un
 passaggio e non da un corto.
 
-**Strozzatore regolabile.** Il silenziatore con strozzatore regolabile (`throttle_silencer`, simbolo come il
-Rexroth r360 p3) e lo scarico con strozzatore regolabile (`throttle_exhaust`, come il p1) sono un orifizio
+**Strozzatore regolabile.** Il silenziatore con strozzatore regolabile (`throttle_silencer`) e lo scarico con
+strozzatore regolabile (`throttle_exhaust`) sono un orifizio
 dalla porta 1 all'atmosfera con **C = C_max · `opening`**, dove C_max = `conductance` oppure 0,128 · d² dal
 diametro a tutta apertura `diameter`. L'apertura si regola anche durante la simulazione. Nel silenziatore con
 strozzatore conta solo lo strozzatore: il silenziatore a valle si considera libero, perché di solito il suo

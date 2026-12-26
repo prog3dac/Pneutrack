@@ -230,7 +230,7 @@ describe("regole quotate della ISO 1219-1 (M = 10)", () => {
     for (const type of ["one_way_flow_control", "soft_start_valve"]) {
       expect(geometry({ id: "X", type }).svg).not.toContain("dashdot");
     }
-    expect(geometry({ id: "X", type: "frl_unit" }).svg).toContain("dashdot"); // 5.10: più componenti in un gruppo
+    expect(geometry({ id: "X", type: "frl_unit" }).svg).toContain('stroke-dasharray="24 3 1 3"'); // 5.10: più componenti in un gruppo
   });
   it("X10080, X10100: molla pneumatica con alimentazione interna continua, esterna tratteggiata (file VALVOLE)", () => {
     const side12 = (a: string) => {
@@ -319,44 +319,35 @@ describe("sfera dei non ritorno tangente ai due bracci della sede", () => {
   }
 });
 
-describe("gruppo FRL (riferimento Festo 00991549 e 00991509)", () => {
+describe("gruppo FRL (disegno del foglio TRATTAMENTO ARIA)", () => {
   const frl = (extra: Partial<ComponentData> = {}): ComponentData =>
     ({ id: "FRL1", type: "frl_unit", params: { setpoint: "4 bar" }, ...extra });
+  const VARIANTS = [{}, { filter_drain: "auto" }, { frl_relief: "yes" }, { filter_drain: "auto", frl_relief: "yes" }] as Partial<ComponentData>[];
 
-  it("le porte restano a ±60 sulla linea di flusso, come nelle versioni precedenti", () => {
-    for (const extra of [{}, { filter_drain: "auto" as const, frl_relief: "yes" as const }]) {
-      const g = geometry(frl(extra));
-      expect(g.ports["1"]).toEqual({ x: -60, y: 0, dir: [-1, 0] });
-      expect(g.ports["2"]).toEqual({ x: 60, y: 0, dir: [1, 0] });
+  it("in ogni variante misure in moduli e attacchi uguali, anche negli schemi salvati prima", () => {
+    for (const v of VARIANTS) for (const look of [undefined, "classic", "file"]) {
+      const g = geometry(frl({ ...v, look }));
+      expect(g.ports["1"]).toEqual({ x: -130, y: 0, dir: [-1, 0] });
+      expect(g.ports["2"]).toEqual({ x: 120, y: 0, dir: [1, 0] });
+      // riduttore 4M × 4M, manometro Ø 4M, cornice a tratto e punto
+      expect(g.svg).toContain('<rect x="-35" y="-30" width="40" height="40"');
+      expect(g.svg).toContain('<circle cx="30" cy="-60" r="20"');
+      expect(g.svg).toContain('<rect x="-130" y="-90" width="250" height="150" stroke-dasharray="24 3 1 3"/>');
     }
   });
 
-  it("il manometro è collegato all'uscita del riduttore con il punto di giunzione", () => {
-    const svg = geometry(frl()).svg;
-    expect(svg).toContain('<circle cx="12" cy="0" r="1.2" class="fill"/>');
-    expect(svg).toContain('<line x1="12" y1="0" x2="12" y2="-12"/>');
-  });
-
-  it("ricalca il DXF Festo: cornice 52 × 28 mm in scala 2, scarico fino al bordo del disegno", () => {
-    const svg = geometry(frl()).svg;
-    expect(svg).toContain('<rect x="-52" y="-36" width="104" height="56" class="nofill dashdot"/>');
-    expect(svg).toContain('<line x1="-32" y1="11.31" x2="-32" y2="28"/>');
-  });
-
-  it("scarico automatico (00991509): V dentro il separatore; manuale (00991549): separatore corto", () => {
-    const auto = geometry(frl({ filter_drain: "auto" })).svg;
-    const manual = geometry(frl({ filter_drain: "manual" })).svg;
-    expect(auto).toContain('d="M-34.76,4.31 L-32,7.07 L-29.24,4.31"');
-    expect(manual).not.toContain('d="M-34.76,4.31');
-    expect(manual).toContain('<line x1="-36" y1="7.31" x2="-28" y2="7.31"/>');
+  it("scarico automatico: la V del galleggiante nel filtro", () => {
+    const float = "-90,11 -82.5,18.5 -75,11";
+    expect(geometry(frl({ filter_drain: "auto" })).svg).toContain(float);
+    expect(geometry(frl({ filter_drain: "manual" })).svg).not.toContain(float);
   });
 
   it("riduttore con scarico: freccia a due punte e triangolo dello sfogo solo con l'opzione", () => {
-    const vent = 'd="M-14,-10 L-18,-8 L-14,-6"';
-    expect(geometry(frl({ frl_relief: "yes" })).svg).toContain(vent);
-    expect(geometry(frl()).svg).not.toContain(vent);
-    const heads = (svg: string) => svg.match(/Z" class="fill"/g)!.length;
-    expect(heads(geometry(frl({ frl_relief: "yes" })).svg)).toBe(heads(geometry(frl()).svg) + 1);
+    const vent = "-35,-25 -45,-20 -35,-15", back = 'points="-35,0 -25,';
+    for (const filter_drain of ["manual", "auto"] as const) {
+      const yes = geometry(frl({ filter_drain, frl_relief: "yes" })).svg, no = geometry(frl({ filter_drain })).svg;
+      for (const mark of [vent, back]) { expect(yes).toContain(mark); expect(no).not.toContain(mark); }
+    }
   });
 
   it("in simulazione la lancetta del manometro segue la pressione", () => {
