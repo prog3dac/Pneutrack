@@ -1,8 +1,10 @@
 /**
  * Scheda «Sensori e finecorsa» dei dati di un cilindro: gli elementi dello schema che il cilindro aziona e la quota
- * a cui interviene ognuno (vedi `cylinderLinks.ts`).
+ * a cui interviene ognuno (vedi `cylinderLinks.ts`), poi i convertitori che lo leggono (`cylinderConverters.ts`).
  */
 import { fixedZone, linkedCylinder, rowOf, rowPosition, rowProblem, type LinkRow, type LinkTarget } from "../model/cylinderLinks";
+import { inputName, outputName, type ConverterLink } from "../model/cylinderConverters";
+import type { ConverterSetting } from "../model/converter";
 import { fmtG } from "../model/units";
 
 export interface LinksTabContext {
@@ -15,6 +17,9 @@ export interface LinksTabContext {
   /** corsa di lavoro [m] */
   stroke: number | undefined;
   onChange(): void;
+  /** convertitori dello schema che si leggono da un cilindro, con l'eventuale avviso */
+  converters: (ConverterLink & { warning?: string | null })[];
+  onConverter(id: string, change: { cylinder: string | null } | { setting: ConverterSetting; text: string }): void;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, text = ""): HTMLElementTagNameMap[K] {
@@ -26,17 +31,18 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string,
 const escapeXml = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 /** Corsa con i punti in cui intervengono gli elementi. */
-function strip(rows: LinkRow[], stroke: number | undefined): HTMLElement {
+function strip(rows: LinkRow[], converters: ConverterLink[], stroke: number | undefined): HTMLElement {
   const box = el("div", { class: "cc-strip" });
   if (!stroke) { box.append(el("p", { class: "help" }, "Indica la corsa nei dati per vedere le quote.")); return box; }
   const W = 760, L = 80, R = 80, X = (x: number) => L + ((W - L - R) * Math.min(x, stroke * 1.15)) / stroke;
   const marks = new Map<number, { names: string[]; bad: boolean; end: boolean }>();
-  for (const r of rows) {
-    const x = rowPosition(r, stroke);
+  const points = [...rows.map((r) => ({ name: r.key, x: rowPosition(r, stroke), end: r.mode !== "at" })),
+    ...converters.map((c) => ({ name: c.id, x: c.at ?? null, end: false }))];
+  for (const { name, x, end } of points) {
     if (x === null) continue;
     const k = Math.round(x * 1e4);
-    const m = marks.get(k) ?? { names: [], bad: false, end: r.mode !== "at" };
-    m.names.push(r.key);
+    const m = marks.get(k) ?? { names: [], bad: false, end };
+    m.names.push(name);
     m.bad ||= x > stroke * (1 + 1e-9);
     marks.set(k, m);
   }
@@ -60,9 +66,72 @@ function strip(rows: LinkRow[], stroke: number | undefined): HTMLElement {
 
 /** Disegna la scheda dentro `box`; ogni modifica cambia `ctx.rows` sul posto e chiama `ctx.onChange`, che ridisegna. */
 export function renderLinksTab(links: HTMLElement, ctx: LinksTabContext): void {
+  const mine = ctx.converters.filter((c) => c.cylinder === ctx.cylId);
+  links.replaceChildren(strip(ctx.rows, mine, ctx.stroke), el("h3", {}, "Sensori e finecorsa"));
+  renderTargets(links, ctx);
+  links.append(el("h3", {}, "Convertitori"));
+  renderConverters(links, ctx, mine);
+}
+
+/** Convertitori di posizione, velocità e forza: misurano sempre, con la soglia o la scala della loro uscita. */
+function renderConverters(links: HTMLElement, ctx: LinksTabContext, mine: LinksTabContext["converters"]): void {
+  const { cylId, converters, onConverter } = ctx;
+  if (!converters.length) {
+    links.append(el("p", { class: "help" }, "Nello schema non ci sono convertitori di posizione, velocità o forza."));
+    return;
+  }
+  if (mine.length) {
+    const table = el("table", { class: "vc-table cc-ltable cc-ctable" }), head = el("tr"), tbody = el("tbody");
+    for (const h of ["Convertitore", "Legge", "Uscita", "Soglia o scala", ""]) head.append(el("th", {}, h));
+    table.append(el("thead"), tbody);
+    table.tHead!.append(head);
+    for (const c of mine) {
+      const tr = el("tr", { "data-converter": c.id });
+      const set = el("td"), quota = el("div", { class: "cc-quota" });
+      for (const s of c.settings) {
+        const i = el("input", { name: `conv-${c.id}-${s.name}`, class: "cc-num", placeholder: bare(s.placeholder, c.unit), inputmode: "decimal",
+          "aria-label": `${s.label} di ${c.id}` });
+        i.value = bare(s.text, c.unit);
+        i.addEventListener("change", () => onConverter(c.id, { setting: s.name, text: i.value }));
+        const l = el("label", { class: "cc-set" });
+        l.append(el("span", { class: "cc-unit" }, s.label), i);
+        quota.append(l);
+      }
+      quota.append(el("span", { class: "cc-unit" }, c.unit));
+      set.append(quota);
+      const rm = el("button", { type: "button", class: "icon", "aria-label": `Scollega ${c.id}` }, "×");
+      rm.addEventListener("click", () => onConverter(c.id, { cylinder: null }));
+      const rmTd = el("td"); rmTd.append(rm);
+      tr.append(el("td", {}, c.id), el("td", {}, inputName(c.input)), el("td", {}, outputName(c.output)), set, rmTd);
+      tbody.append(tr);
+      const problem = c.error ?? c.warning;
+      if (problem) {
+        const pr = el("tr", c.error ? { class: "invalid" } : {});
+        if (c.error) tr.classList.add("invalid");
+        pr.append(el("td", { colspan: "5", class: c.error ? "cc-problem" : "cc-warning" }, `${c.id}: ${problem}`));
+        tbody.append(pr);
+      }
+    }
+    links.append(table);
+  }
+  const free = converters.filter((c) => c.cylinder !== cylId), foot = el("div", { class: "cc-lfoot" });
+  if (free.length) {
+    const add = el("select", { "aria-label": "Aggiungi convertitore", class: "cc-add" });
+    add.append(el("option", { value: "" }, "+ Aggiungi convertitore…"));
+    for (const c of [...free.filter((x) => !x.cylinder), ...free.filter((x) => x.cylinder)]) {
+      add.append(el("option", { value: c.id }, c.label + (c.cylinder ? ` (ora su ${c.cylinder})` : "")));
+    }
+    add.addEventListener("change", () => { if (add.value) onConverter(add.value, { cylinder: cylId }); });
+    foot.append(add);
+  }
+  foot.append(el("span", { class: "help" }, "Un convertitore legge un solo cilindro. Pressione, portata e temperatura si leggono dalla linea."));
+  links.append(foot);
+}
+const bare = (t: string, unit: string) => (t.endsWith(` ${unit}`) ? t.slice(0, -unit.length - 1) : t);
+
+function renderTargets(links: HTMLElement, ctx: LinksTabContext): void {
   const { cylId, targets, rows, stroke } = ctx, changed = ctx.onChange;
   const targetOf = new Map(targets.map((t) => [t.key, t]));
-  links.replaceChildren(strip(rows, stroke));
   if (!targets.length) {
     links.append(el("p", { class: "help" }, "Nello schema non ci sono finecorsa, sensori o valvole con comando meccanico."));
     return;

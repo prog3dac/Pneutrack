@@ -3,6 +3,12 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.79.0 · 2026-12-26
+
+- **Convertitori nella scheda del cilindro.** *Sensori e finecorsa* elenca anche i convertitori di posizione, velocità e forza che leggono quel cilindro: si collegano, si scollegano e se ne cambia la soglia o la scala senza aprirli.
+- **Avviso** se un convertitore di posizione non copre la corsa: soglia oltre la corsa, o fondo scala più corto.
+- La soglia di posizione si vede sul righello della corsa e sul grafico del profilo di forza. Dal convertitore, *Vedi nel cilindro…* apre la scheda.
+
 ## 0.78.1 · 2026-12-26
 
 - **Profilo di forza e sensori nei dati del cilindro.** Le due pagine non sono più nel configuratore: il doppio clic su un cilindro apre i suoi dati con le schede *Dati*, *Profilo di forza* e *Sensori e finecorsa*. Ogni cilindro ha il suo profilo e i suoi elementi collegati. Nel configuratore resta solo la variante.
