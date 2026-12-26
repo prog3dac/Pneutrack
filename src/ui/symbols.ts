@@ -1458,7 +1458,29 @@ function rod2Height(comp: ComponentData): number {
   }
 }
 
+/** disegni già calcolati: dipendono solo dai dati del componente e dal suo stato */
+const drawn = new Map<string, Geometry>();
+/** quanti disegni si tengono; oltre, escono i più vecchi (la corsa di un cilindro ne fa uno per fotogramma) */
+const DRAWN_MAX = 600;
+
+/**
+ * Disegno e porte di un componente. Lo stesso disegno serve molte volte per fotogramma (porte, linee, contorno):
+ * si calcola una volta sola. Chi lo riceve non lo modifica.
+ */
 export function geometry(comp: ComponentData, state?: SymbolState): Geometry {
+  const key = JSON.stringify(state ? [comp, state] : [comp]);
+  let g = drawn.get(key);
+  if (g) {
+    drawn.delete(key); // torna tra gli ultimi usati
+  } else {
+    g = computeGeometry(comp, state);
+    if (drawn.size >= DRAWN_MAX) drawn.delete(drawn.keys().next().value!);
+  }
+  drawn.set(key, g);
+  return g;
+}
+
+function computeGeometry(comp: ComponentData, state?: SymbolState): Geometry {
   if (comp.symbol && comp.type !== "custom_symbol") return customLook(comp, state);
   return catalogGeometry(comp, state);
 }
