@@ -127,14 +127,17 @@ describe("simboli", () => {
     expect(geometry({ id: "S", type: "exhaust" }).ports["1"]).toMatchObject({ x: 0, y: -10 });
   });
 
-  it("silenziatore come Rexroth p4, scarico come p7, le versioni con strozzatore come p3 e p1", () => {
+  it("usano i tratti del foglio dell'editor, in misura ISO", () => {
     const svg = (type: string) => geometry({ id: "X", type }).svg;
-    // p4: rettangolo con tre denti; p7: triangolo con la base sulla linea
-    expect(svg("silencer")).toMatch(/<rect x="-8" y="-12" width="16" height="32"/);
-    expect(svg("exhaust")).toContain("M-8,6 L8,6 L0,19.86 Z");
-    // p3: cornice tratto-punto; p1 senza cornice
-    expect(svg("throttle_silencer")).toContain('class="dashdot"');
-    expect(svg("throttle_exhaust")).not.toContain("dashdot");
-    for (const t of ["throttle_silencer", "throttle_exhaust"]) expect(svg(t)).toContain('class="fill"');
+    // silenziatore 4M × 2M con tre setti; scarico: triangolo con il lato di 1M e la base sulla linea
+    expect(svg("silencer")).toContain('<rect x="-10" y="0" width="20" height="40"/>');
+    expect(svg("exhaust")).toContain('points="0,8.66 5,0 -5,0"');
+    // con lo strozzatore: cornice solo dove i componenti sono due
+    expect(svg("throttle_silencer")).toContain('stroke-dasharray="24 3 1 3"');
+    expect(svg("throttle_exhaust")).not.toContain("stroke-dasharray");
+    expect(geometry({ id: "X", type: "throttle_silencer" }).ports["1"]).toMatchObject({ x: 0, y: -60 });
+    expect(geometry({ id: "X", type: "throttle_exhaust" }).ports["1"]).toMatchObject({ x: 0, y: -40 });
+    // il silenziatore inserito con il simbolo del file resta orizzontale
+    expect(geometry({ id: "X", type: "silencer", look: "file" }).ports["1"]).toMatchObject({ x: -20, y: 0 });
   });
 });

@@ -3,6 +3,11 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.76.0 · 2026-12-26
+
+- **Via i simboli ricavati da Festo e Rexroth.** Gruppo FRL, silenziatore, scarico, scarico con strozzatore e silenziatore con strozzatore usano i disegni dell'editor dei simboli, in misura ISO 1219.
+- **Vale anche per gli schemi già salvati.** I collegamenti restano. Il gruppo FRL è largo circa il doppio e i suoi attacchi si spostano: se copre un componente vicino, va spostato a mano. Silenziatori e scarichi tengono l'attacco dov'era.
+
 ## 0.75.1 · 2026-12-26
 
 - **Schemi grandi più fluidi in simulazione:** il disegno di ogni fotogramma costa circa la metà. Con 10 cilindri l'animazione resta a 60 immagini al secondo.

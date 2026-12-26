@@ -612,49 +612,6 @@ const frlSimplifiedGeometry = (): Geometry => ({
     line(-6, -8, -6, 4, "dash") + arrow(9, 10, 9, -10),
 });
 
-/**
- * Gruppo FRL, simbolo dettagliato, ricalcato sui DXF Festo 00991549 (scarico manuale) e 00991509 (scarico
- * automatico): coordinate del disegno originale in mm, scala 2 e origine sulla linea di flusso (X = 30, Y = 14), così
- * le porte restano a ±60 come nelle versioni precedenti. Cornice a tratto e punto del gruppo (ISO 1219-1 5.10);
- * filtro con cartuccia tratteggiata e separatore (scarico automatico: la V dentro il separatore); riduttore con
- * molla regolabile e pilotaggio dall'uscita; manometro sull'uscita con il punto di giunzione; lubrificatore.
- * Con lo scarico (relieving) la freccia del riduttore ha due punte e c'è il triangolo dello sfogo sul corpo.
- */
-function frlGeometry(opts: { drain?: string; relief?: string }, state?: SymbolState): Geometry {
-  const auto = opts.drain === "auto", relief = opts.relief === "yes";
-  const fx = (X: number) => +((X - 30) * 2).toFixed(2);
-  const fy = (Y: number) => +((14 - Y) * 2).toFixed(2);
-  const L = (x1: number, y1: number, x2: number, y2: number, cls = "") => line(fx(x1), fy(y1), fx(x2), fy(y2), cls);
-  const P = (pts: number[][], close = false, cls = "nofill") =>
-    path(`M${pts.map(([x, y]) => `${fx(x!)},${fy(y!)}`).join(" L")}${close ? " Z" : ""}`, cls);
-  const head = (pts: number[][]) => P(pts, true, "fill");
-  const rhombus = (X: number) => P([[X, 19.657], [X - 5.657, 14], [X, 8.343], [X + 5.657, 14]], true, "body");
-  // nel 00991509 il riduttore è spostato di 1 mm verso valle
-  const d = auto ? 1 : 0;
-  const frame = `<rect x="${fx(4)}" y="${fy(32)}" width="${fx(56) - fx(4)}" height="${fy(4) - fy(32)}" class="nofill dashdot"/>`;
-  const flow = L(0, 14, 8.343, 14) + L(19.657, 14, 23 + d, 14) + L(31 + d, 14, 40.343, 14) + L(51.657, 14, 60, 14);
-  let filter = rhombus(14) + L(14, 8.343, 14, 0);
-  filter += auto
-    ? L(14, 11.843, 14, 19.657, "dash") + L(10.5, 11.843, 17.5, 11.843) + P([[12.621, 11.843], [14, 10.464], [15.379, 11.843]])
-    : L(14, 10.343, 14, 19.657, "dash") + L(12, 10.343, 16, 10.343);
-  const R = (pts: number[][]) => pts.map(([x, y]) => [x! + d, y!]);
-  let reg = P(R([[23, 12], [31, 12], [31, 20], [23, 20]]), true, "box") + L(23 + d, 14, 31 + d, 14) +
-    head(R([[31, 14], [29.6, 14.275], [29.6, 13.725]])) +
-    P(R([[25, 20], [27, 20.417], [23, 21.25], [27, 22.083], [23, 22.917], [27, 23.75], [23, 24.583], [25, 25]])) +
-    `<g class="adjust">${L(20.557 + d, 21.27, 29.443 + d, 23.73) + head(R([[29.443, 23.73], [28.167, 23.091], [28.02, 23.621]]))}</g>` +
-    P(R([[25, 12], [25, 8], [33, 8], [33, 12], [31, 14]]));
-  if (relief) reg += head(R([[23, 14], [24.4, 14.275], [24.4, 13.725]])) + P(R([[23, 19], [21, 18], [23, 17]]));
-  const gauge = circle(fx(36), fy(14), 1.2, "fill") + L(36, 14, 36, 20) + (state?.gauge === undefined
-    ? circle(fx(36), fy(24), 8, "body") + L(37.768, 22.232, 34.232, 25.768) +
-      head([[34.232, 25.768], [35.417, 24.972], [35.028, 24.583]])
-    : dial(fx(36), fy(24), 8, state.gauge));
-  const lub = rhombus(46) + L(46, 16.343, 46, 19.657);
-  return {
-    w: 124, h: 76, ports: { 1: { x: -60, y: 0, dir: left }, 2: { x: 60, y: 0, dir: right } },
-    svg: frame + flow + filter + reg + gauge + lub,
-  };
-}
-
 const gaugeGeometry = (): Geometry => ({
   w: 32, h: 44, ports: { 1: { x: 0, y: 20, dir: down } },
   svg: circle(0, -2, 13, "body") + arrow(-7, 5, 7, -9) + line(0, 11, 0, 20),
@@ -816,49 +773,6 @@ const sourceGeometry = (): Geometry => ({
   w: 30, h: 50, ports: { 1: { x: 0, y: -20, dir: up } },
   // sorgente di energia pneumatica (ISO 1219-1 F070V1, RF059; F071V1 è quella idraulica): triangolo vuoto con la punta sulla linea
   svg: path("M0,-10 L-9,6 L9,6 Z", "body") + line(0, -10, 0, -20),
-});
-
-/**
- * Silenziatore (ISO 1219-1 2033V1), disegnato come il Rexroth r360 p4 con 1 modulo = 4 px: rettangolo
- * con i tre denti alternati e la punta verso l'esterno. `y` è il lato alto del rettangolo.
- */
-const silencerBody = (y: number) =>
-  rect(-8, y, 16, 32) + line(-8, y + 16, 0, y + 16) + line(8, y + 8, 0, y + 8) + line(8, y + 24, 0, y + 24) +
-  path(`M-4,${y + 32} L0,${y + 40} L4,${y + 32}`, "nofill");
-/**
- * Strozzatore regolabile del silenziatore e dello scarico (Rexroth r360 p1 e p3, 1 modulo = 4 px): i due
- * archi tra `y` e `y` + 24 e la freccia obliqua della regolazione.
- */
-const ventThrottle = (y: number) => {
-  const arc = (s: number) =>
-    path(`M${-8.59 * s},${y + 24} C${-2.48 * s},${y + 17.19} ${-2.47 * s},${y + 6.85} ${-8.59 * s},${y}`, "nofill");
-  return arc(1) + arc(-1) + line(-10.32, y + 16.42, 17.68, y + 4.42) + arrowHead(-10.32, y + 16.42, 17.68, y + 4.42, 5);
-};
-
-const silencerGeometry = (): Geometry => ({
-  w: 22, h: 56, ports: { 1: { x: 0, y: -20, dir: up } },
-  svg: line(0, -20, 0, -12) + silencerBody(-12),
-});
-
-/** Silenziatore con strozzatore regolabile (Rexroth r360 p3): un solo apparecchio, cornice tratto-punto. */
-const throttleSilencerGeometry = (): Geometry => ({
-  w: 70, h: 120, ports: { 1: { x: 0, y: -60, dir: up } },
-  svg: line(0, -60, 0, 4) + ventThrottle(-40) + silencerBody(4) + rect(-32, -44, 64, 96, "dashdot"),
-});
-
-/** Scarico con strozzatore regolabile (Rexroth r360 p1): lo strozzatore e il triangolo piccolo dello scarico. */
-const throttleExhaustGeometry = (): Geometry => ({
-  w: 40, h: 80, ports: { 1: { x: 0, y: -40, dir: up } },
-  svg: line(0, -40, 0, 24) + ventThrottle(-20) + path("M-4,24 L4,24 L0,30.93 Z", "nofill"),
-});
-
-/**
- * Scarico in atmosfera (ISO 1219-1 2174V1), disegnato come il Rexroth r360 p7 con 1 modulo = 4 px: triangolo
- * equilatero vuoto con la base sulla linea e la punta verso l'esterno.
- */
-const exhaustGeometry = (): Geometry => ({
-  w: 22, h: 40, ports: { 1: { x: 0, y: -10, dir: up } },
-  svg: line(0, -10, 0, 6) + path("M-8,6 L8,6 L0,19.86 Z", "nofill"),
 });
 
 /** Punto di connessione: il pallino pieno degli incroci collegati (ISO 1219-1 8.2.1, 501V1: Ø 0,75M). */
@@ -1565,12 +1479,8 @@ function catalogGeometry(comp: ComponentData, state?: SymbolState): Geometry {
   switch (comp.type) {
     case "directional_valve": return valveGeometry(comp, state);
     case "pressure_source": return sourceGeometry();
-    case "silencer": return silencerGeometry();
     case "plug": return plugGeometry();
     case "junction": return junctionGeometry();
-    case "exhaust": return exhaustGeometry();
-    case "throttle_silencer": return throttleSilencerGeometry();
-    case "throttle_exhaust": return throttleExhaustGeometry();
     case "pressure_regulator": return regulatorGeometry(comp.gauge_fitted === "yes", state, comp.relief === "yes");
     case "flow_control_valve": return flowControlGeometry();
     case "compressor": return compressorGeometry();
@@ -1617,8 +1527,8 @@ function catalogGeometry(comp: ComponentData, state?: SymbolState): Geometry {
     case "air_reservoir": return reservoirGeometry();
     case "air_filter": return filterGeometry(comp.filter_kind);
     case "lubricator": return lubricatorGeometry(comp.lub_drain === "yes");
-    case "frl_unit": return comp.frl_style === "simplified" ? frlSimplifiedGeometry()
-      : frlGeometry({ drain: comp.filter_drain, relief: comp.frl_relief }, state);
+    // gli altri gruppi hanno il disegno del file
+    case "frl_unit": return frlSimplifiedGeometry();
     case "pressure_gauge": return gaugeGeometry();
     case "check_valve": return checkGeometry(comp.check_spring === "yes");
     case "pilot_check_valve": return pilotCheckGeometry();

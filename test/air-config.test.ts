@@ -62,7 +62,9 @@ describe("configuratore del trattamento dell'aria", () => {
       { id: "A", type: "air_filter", filter_kind: "carbon", look: "file" }, { id: "B", type: "frl_unit", filter_drain: "auto", frl_relief: "yes", look: "file", params: { setpoint: "6 bar" } },
       { id: "C", type: "filter_regulator", params: { setpoint: "6 bar" } }, { id: "D", type: "air_filter", filter_kind: "double", look: "file" },
     ];
-    for (const c of before) expect(usesAirArt(c), c.id).toBe(false);
+    // il gruppo FRL ha sempre il disegno del file; gli altri tengono il simbolo di prima
+    for (const c of before) expect(usesAirArt(c), c.id).toBe(c.type === "frl_unit");
+    for (const name of ["frl_inlet", "frl_style", "filter_drain", "frl_relief"] as const) expect(optionShown(before[1]!, name), name).toBe(true);
     const b = buildComponent(before[1]!);
     expect([b.frl_parts, b.filter_drain, b.frl_relief]).toEqual(["standard", "auto", "yes"]);
     expect(airConfigOf(before[0]!).kind).toBe("absorbing");
