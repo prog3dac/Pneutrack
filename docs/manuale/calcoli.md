@@ -162,7 +162,7 @@ m ẍ = p_A A₁ − p_B A₂ − p_atm (A₁ − A₂) − F_molla − F_carico
 
 ### 4.3 Attrito
 
-F_attrito = [F_c + F_p + (F_s − F_c) · e^(−(v/v_s)²)] · tanh(v / 1 mm/s) + c_v · v
+F_attrito = [F_c + F_p + (F_s − F_c) · e^(−(v/v_s)²)] · segno(v) + c_v · v
 
 | Termine | Significato | Valore |
 |---|---|---|
@@ -172,7 +172,8 @@ F_attrito = [F_c + F_p + (F_s − F_c) · e^(−(v/v_s)²)] · tanh(v / 1 mm/s) 
 | F_p | attrito delle guarnizioni dovuto alla pressione: le labbra premono di più sulla canna quando la camera è in pressione | μ_p · (p_rel,A · A₁ + p_rel,B · A₂), **μ_p = 0,03** |
 | c_v | attrito viscoso, proporzionale alla circonferenza del pistone (lunghezza delle guarnizioni) | c_v = 1000 N·s/m² · π D (≈ 100 N·s/m per l'alesaggio 32) |
 
-La tanh rende continuo il passaggio per v = 0 (l'attrito cambia verso con la velocità senza gradino).
+Da fermo l'attrito arriva al valore tra parentesi quadre: se le altre forze non lo superano lo stelo resta fermo,
+senza scivolare.
 Con μ_p = 0,03 un cilindro Ø32 a 6 bar ha circa 15 N di attrito in più, nell'ordine di grandezza dei
 cataloghi (3–8 % della forza teorica). I valori di c_v misurati in letteratura per questi alesaggi sono
 50–150 N·s/m.
@@ -252,7 +253,7 @@ apre fino a quando l'arrivo è morbido e senza ritorni.
   ≤ 2 mm (`ROLLER_ZONE`), in entrambi i versi. La leva ribaltabile scatta nello stesso tratto solo nel verso
   indicato (`C1+@…` in uscita, `C1-@…` in rientro, a più di 1 mm/s); senza verso in entrambi. Il modello è
   lo stesso per i finecorsa elettrici (`src/model/cams.ts`). A 2,5 m/s lo stelo percorre i 4 mm della camma
-  in 1,6 ms: la parte pneumatica la vede sempre (passo 20 µs), il circuito elettrico, che si aggiorna ogni
+  in 1,6 ms: la parte pneumatica la vede sempre (passo 0,1 ms), il circuito elettrico, che si aggiorna ogni
   millisecondo, almeno una volta.
 - **Comando manuale ausiliario e secondo comando** (`aux_14`, `aux_12`): si azionano con un clic; un rullo
   come secondo comando può essere premuto da un cilindro.
@@ -405,11 +406,17 @@ Dettagli e esempi in [../elettropneumatica.md](../elettropneumatica.md).
 
 - **Equazione dei nodi** (gas perfetto, compressione adiabatica, temperatura dell'aria che entra costante):
   dp/dt = (κ R T / V) · ṁ_entrante − (κ p / V) · dV/dt, con κ = 1,4 e R = 287,05 J/(kg·K).
-- **Integrazione**: Runge-Kutta del 4° ordine a passo fisso **Δt = 20 µs**. Stato: pressione di ogni
-  nodo libero, posizione e velocità di ogni cilindro, massa d'aria uscita dalle alimentazioni.
-- Dopo ogni passo: lo stelo è riportato dentro la corsa (fine corsa anelastico), le pressioni non scendono
-  sotto 1 kPa assoluto, la logica delle valvole si aggiorna; ogni 50 passi (1 ms) si aggiorna il circuito
-  elettrico.
+- **Passo fisso Δt = 0,1 ms**, in quattro tempi: mezzo impulso delle forze sui cilindri, spostamento, pressioni,
+  altro mezzo impulso. L'attrito è implicito. A fine corsa lo stelo si ferma (urto anelastico).
+- **Pressioni: Eulero implicito** (`src/sim/pressure.ts`). Le portate del passo dipendono dalle pressioni di fine passo:
+  p⁺ = p · (V/V⁺)^κ + (κ R T Δt / V⁺) · Σ ṁ(p⁺) per ogni nodo libero. Il sistema si risolve con Newton (derivate
+  esatte degli orifizi, matrice sparsa) finché nessuna pressione cambia più di 1 Pa. Se non converge il passo si
+  divide a metà. Così un nodo piccolo tra due passaggi grandi (un gruppo da 4000 Nl/min con le linee corte) ha la
+  pressione e la portata giuste: con il metodo di prima, Runge-Kutta a 20 µs, segnava fino a 0,4 bar in meno e un
+  consumo a riposo che non esisteva.
+- **Tratto laminare**: con le due pressioni entro lo 0,1 % la portata è lineare con la differenza di pressione, come
+  propone la ISO 6358, invece di seguire la radice.
+- Dopo ogni passo si aggiorna la logica delle valvole; ogni 10 passi (1 ms) il circuito elettrico.
 - Le **regolazioni** cambiate durante la simulazione (riduttori, strozzatori, viti, ritardi, pressione
   dell'alimentazione, grado di vuoto) agiscono subito sulla rete, senza ripartire.
 - **Tempo di calcolo**: l'editor dedica alla simulazione al più 12 ms per fotogramma (`SIM_BUDGET_MS`,
@@ -434,12 +441,10 @@ Dettagli e esempi in [../elettropneumatica.md](../elettropneumatica.md).
   consumo del ciclo parte quando la portata scende sotto 1 Nl/min, contando la portata dalle alimentazioni
   meno quella delle perdite (che non si fermano mai). L'aria del ciclo comprende anche quella persa
   durante il ciclo.
-- **Misuratore di portata** (`flow_meter`): la simulazione integra la massa ṁ che passa nel suo orifizio
-  1 → 2 come uno stato in più di RK4; la portata mostrata è la massa passata nell'ultimo passo divisa per
-  Δt e per ρ_ANR, in Nl/min, positiva da 1 verso 2 e negativa nel verso opposto. Si usa la media pesata dei
-  quattro stadi di RK4 e non la portata istantanea perché un nodo piccolo tra due orifizi grandi (per
-  esempio tra la valvola e il misuratore, senza tubo) è rigido: RK4 vi trova un equilibrio in cui la
-  portata del singolo stadio non è zero anche a impianto fermo, mentre la massa che passa davvero sì.
+- **Portate mostrate** (alimentazioni, misuratori, perdite, scarichi): la massa passata nell'ultimo passo divisa per Δt
+  e per ρ_ANR, in Nl/min. È la stessa massa che ha cambiato le pressioni dei nodi, quindi a impianto fermo e senza
+  perdite è zero.
+- **Misuratore di portata** (`flow_meter`): positiva da 1 verso 2 e negativa nel verso opposto.
 
 ## 10. Costanti del modello
 
@@ -459,7 +464,8 @@ Dettagli e esempi in [../elettropneumatica.md](../elettropneumatica.md).
 | ammortizzo: tratto conico | 0,2 × lunghezza, tra 1 e 5 mm | `cushionTaper`, `src/sim/network.ts` |
 | tubi: λ, b | 0,03; 0,4 | `src/model/tubes.ts` |
 | perdite: C del foro, b | 0,128 · d² dm³/(s·bar) con d in mm; 0,5 | `orificeConductance`, `src/solver/flow.ts`; `LEAK_CRITICAL_RATIO`, `src/sim/network.ts` |
-| passo di integrazione | 20 µs | `DT`, `src/sim/simulator.ts` |
+| passo di integrazione | 0,1 ms | `DT`, `src/sim/simulator.ts` |
+| tratto laminare: rapporto di pressioni | oltre 0,999 | `LAMINAR_RATIO`, `src/sim/pressure.ts` |
 | aggiornamento del circuito elettrico | 1 ms | `ELECTRIC_EVERY`, `src/sim/simulator.ts` |
 | finecorsa: rullo, leva ribaltabile, velocità minima della leva | 2 mm; 5 mm; 1 mm/s | `ROLLER_ZONE`, `ONEWAY_ZONE`, `ONEWAY_MIN_SPEED`, `src/solver/constants.ts` |
 | valvole OR e AND: passaggio tra gli ingressi | 0,02 bar | `LOGIC_SWAP`, `src/sim/network.ts` |

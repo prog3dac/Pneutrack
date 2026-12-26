@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import type { CircuitDoc } from "../src/model/circuit";
 import { compileSim } from "../src/sim/network";
-import { DT, Simulator } from "../src/sim/simulator";
+import { CLOCK_EVERY, DT, Simulator } from "../src/sim/simulator";
 import { BAR } from "../src/solver/constants";
 import { compile } from "../src/solver/network";
 import { simulateNetwork } from "../src/solver/simulate";
@@ -35,7 +35,7 @@ describe("simulazione dello schema dell'editor", () => {
 
     const s = sim(direct52, { nodeVolume: 0 });
     s.setCommand("V1", "14", true);
-    const every = 100;
+    const every = Math.round(2e-3 / DT); // i campioni del riferimento sono ogni 2 ms
     let k = 0;
     for (const sample of g.samples.slice(1)) {
       if (s.t >= 0.3 - DT / 2) s.setCommand("V1", "14", false);
@@ -66,9 +66,9 @@ describe("simulazione dello schema dell'editor", () => {
     a.setCommand("V1", "14", true);
     b.setCommand("V1", "14", true);
     expect(a.advance(0.1)).toBeCloseTo(0.1, 9);
-    // budget nullo: si ferma al primo controllo dell'orologio (100 passi)
+    // budget nullo: si ferma al primo controllo dell'orologio (20 passi)
     const done = b.advance(0.1, 0);
-    expect(done).toBeCloseTo(100 * DT, 12);
+    expect(done).toBeCloseTo(CLOCK_EVERY * DT, 12);
     expect(b.t).toBeCloseTo(done, 12);
     while (b.t < a.t - DT / 2) b.advance(Math.min(0.01, a.t - b.t));
     expect(b.cylinder("C1")!.x).toBe(a.cylinder("C1")!.x);

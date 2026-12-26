@@ -16,4 +16,4 @@ Obiettivo: editor di schemi pneumatici (ISO 1219) con simulazione animata, sul m
 Dopo la v1: GRAFCET, ladder PLC, catalogo parametri reali.
 
 ## Rischi
-Stabilità numerica (sistema rigido), qualità simboli ISO, ambito troppo ampio, aspettative di realismo.
+Stabilità numerica (sistema rigido: risolta dalla 0.74 con le pressioni implicite), qualità simboli ISO, ambito troppo ampio, aspettative di realismo.

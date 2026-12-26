@@ -1,6 +1,7 @@
 /**
- * Simulazione interattiva: avanza nel tempo con passi RK4 fissi e lascia
- * cambiare i comandi delle valvole mentre gira (pulsanti, solenoidi).
+ * Simulazione interattiva: avanza nel tempo a passi fissi e lascia cambiare i comandi delle valvole mentre
+ * gira (pulsanti, solenoidi). Le pressioni si calcolano con un metodo implicito (`pressure.ts`), il moto dei
+ * cilindri con due mezzi impulsi di forza, prima e dopo lo spostamento, e l'attrito implicito.
  *
  * Equazioni dei nodi e dei cilindri:
  *   dp/dt = κRT/V · ṁ − κ p/V · dV/dt
@@ -12,9 +13,9 @@
  * esistono solo qui.
  */
 import { BAR, KAPPA, P_ATM, R_AIR, RHO_ANR } from "../solver/constants";
-import { signedFlow } from "../solver/flow";
 import { camPressed } from "../model/cams";
-import type { CylinderSpec, Position, SimNetwork, Tunable, ValveSpec } from "./network";
+import type { CylinderSpec, Orifice, Position, SimNetwork, Tunable, ValveSpec } from "./network";
+import { PressureSolver } from "./pressure";
 import { ElectricState, type ElectricSnapshot } from "./electric";
 import { isElectric, isManual, profileForce, isMechanical, isOnePosition, isPilot, isReturn, isThreePosition, type Actuation, type Cam } from "../model/components";
 
@@ -23,7 +24,8 @@ import { isElectric, isManual, profileForce, isMechanical, isOnePosition, isPilo
 /** velocità sotto la quale l'attrito vale quello statico [m/s] */
 const STRIBECK_V = 0.01;
 
-export const DT = 2e-5;
+/** passo di calcolo [s] */
+export const DT = 1e-4;
 
 /**
  * Conduttanza dello scarico di una camera ammortizzata: lo spillo conico entra nella guarnizione e chiude il
@@ -38,7 +40,14 @@ export function cushionConductance(free: number, screw: number, s: number): numb
   return Math.exp(Math.log(free) + (Math.log(screw) - Math.log(free)) * k);
 }
 /** il circuito elettrico si aggiorna ogni millisecondo simulato */
-export const ELECTRIC_EVERY = 50;
+export const ELECTRIC_EVERY = 10;
+/** con un tempo di calcolo massimo l'orologio si legge ogni tanti passi */
+export const CLOCK_EVERY = 20;
+
+/** volume minimo di un nodo [m³]: senza volume non si può dire come cambia la pressione */
+const MIN_VOLUME = 1e-9;
+/** quante volte si può dimezzare un passo che non converge */
+const MAX_SPLIT = 6;
 
 export interface CylinderState {
   /** corsa percorsa [m] */
@@ -60,38 +69,34 @@ export const REST_AFTER = 0.5;
 
 export class Simulator {
   t = 0;
-  private y: Float64Array;
-  private readonly stateOfNode: number[];
-  /** pressione dei nodi fissi [Pa ass.] (copia di `net.fixed`, letta a ogni passo) e indicatore di nodo fisso */
-  private readonly fixedP: Float64Array;
-  private readonly isFixed: Uint8Array;
+  /** tratti di passo in cui il calcolo delle pressioni non è riuscito (pressioni lasciate com'erano): deve restare 0 */
+  unresolved = 0;
+  /** pressione assoluta di ogni nodo [Pa]; i nodi fissi hanno quella imposta */
+  private readonly P: Float64Array;
+  /** corsa [m] e velocità [m/s] dei cilindri */
+  private readonly x: Float64Array;
+  private readonly v: Float64Array;
+  private readonly solver: PressureSolver;
   /** indice di ogni cilindro per sigla */
   private readonly cylIndex = new Map<string, number>();
-  /** stato che integra la massa passata da ogni misuratore di portata, per sigla */
+  /** posizione di ogni misuratore di portata, per sigla */
   private readonly meterIndex = new Map<string, number>();
-  /** per ogni orifizio il suo misuratore (posizione da `meterOffset`), o −1 */
+  /** per ogni orifizio il suo misuratore, o −1 */
   private readonly meterOfOrifice: Int32Array;
   /** 1 per gli orifizi delle perdite: il loro conteggio somma la portata in valore assoluto */
   private readonly absMeter: Uint8Array;
-  private readonly meterOffset: number;
-  /** portata di ogni misuratore nello stadio di RK4 in corso [kg/s] */
-  private readonly bufMeter: Float64Array;
-  /** massa passata da ogni misuratore all'inizio dell'ultimo passo [kg] */
-  private readonly meterBefore: Float64Array;
-  // memoria di lavoro del passo di integrazione, allocata una volta sola
-  private readonly bufP: Float64Array;
-  private readonly bufInflow: Float64Array;
-  private readonly bufV: Float64Array;
-  private readonly bufDV: Float64Array;
-  private readonly k1: Float64Array;
-  private readonly k2: Float64Array;
-  private readonly k3: Float64Array;
-  private readonly k4: Float64Array;
-  private readonly yTmp: Float64Array;
-  private readonly freeNodes: number[] = [];
-  private readonly cylOffset: number;
-  /** indice dello stato che integra la massa d'aria uscita dalle alimentazioni [kg] */
-  private readonly airIndex: number;
+  /** portata di ogni misuratore nell'ultimo passo [kg/s] e massa passata dall'inizio [kg] */
+  private readonly meterRate: Float64Array;
+  private readonly meterMass: Float64Array;
+  /** portata dalle alimentazioni nell'ultimo passo [kg/s] e massa uscita dall'inizio [kg] */
+  private airRate = 0;
+  private airMass = 0;
+  // memoria di lavoro del passo, allocata una volta sola
+  private readonly volume: Float64Array;
+  private readonly nextVolume: Float64Array;
+  private readonly target: Float64Array;
+  private readonly gain: Float64Array;
+  private readonly conductance: Float64Array;
   /** ultimo istante in cui un cilindro si muoveva [s] */
   private movedAt = 0;
   /** nodi a pressione imposta sopra l'atmosfera: le alimentazioni */
@@ -109,16 +114,6 @@ export class Simulator {
 
   constructor(readonly net: SimNetwork) {
     this.RT = R_AIR * net.temperature;
-    this.stateOfNode = new Array<number>(net.nodeCount).fill(-1);
-    for (let n = 0; n < net.nodeCount; n++) {
-      if (!net.fixed.has(n)) {
-        this.stateOfNode[n] = this.freeNodes.length;
-        this.freeNodes.push(n);
-      }
-    }
-    this.cylOffset = this.freeNodes.length;
-    this.airIndex = this.cylOffset + 2 * net.cylinders.length;
-    this.meterOffset = this.airIndex + 1;
     this.meterOfOrifice = new Int32Array(net.orifices.length).fill(-1);
     this.absMeter = new Uint8Array(net.orifices.length);
     net.orifices.forEach((o, k) => {
@@ -133,25 +128,20 @@ export class Simulator {
       // entra sotto vuoto
       if (o.meter === undefined) this.absMeter[k] = 1;
     });
-    this.bufMeter = new Float64Array(this.meterIndex.size);
-    this.meterBefore = new Float64Array(this.meterIndex.size);
-    const len = this.meterOffset + this.meterIndex.size;
-    this.y = new Float64Array(len);
-    this.fixedP = new Float64Array(net.nodeCount);
-    this.isFixed = new Uint8Array(net.nodeCount);
+    this.meterRate = new Float64Array(this.meterIndex.size);
+    this.meterMass = new Float64Array(this.meterIndex.size);
+    this.P = new Float64Array(net.nodeCount).fill(P_ATM);
+    this.volume = new Float64Array(net.nodeCount);
+    this.nextVolume = new Float64Array(net.nodeCount);
+    this.target = new Float64Array(net.nodeCount);
+    this.gain = new Float64Array(net.nodeCount);
+    this.conductance = new Float64Array(net.orifices.length);
     this.syncFixed();
+    this.solver = new PressureSolver(net);
     net.cylinders.forEach((c, i) => this.cylIndex.set(c.id, i));
-    this.bufP = new Float64Array(net.nodeCount);
-    this.bufInflow = new Float64Array(net.nodeCount);
-    this.bufV = new Float64Array(net.nodeCount);
-    this.bufDV = new Float64Array(net.nodeCount);
-    this.k1 = new Float64Array(len);
-    this.k2 = new Float64Array(len);
-    this.k3 = new Float64Array(len);
-    this.k4 = new Float64Array(len);
-    this.yTmp = new Float64Array(len);
-    for (const n of this.freeNodes) this.y[this.stateOfNode[n]!] = P_ATM;
-    net.cylinders.forEach((c, i) => { this.y[this.cylOffset + 2 * i] = c.x0 ?? 0; });
+    this.x = Float64Array.from(net.cylinders, (c) => c.x0 ?? 0);
+    this.v = new Float64Array(net.cylinders.length);
+    this.volumes(this.volume);
     this.positions = net.valves.map((v) => v.initial);
     for (const v of net.valves) for (const side of v.startCommands ?? []) this.commands.set(`${v.id}.${side}`, true);
     this.electric = net.electric ? new ElectricState(net.electric) : null;
@@ -201,7 +191,7 @@ export class Simulator {
 
   private updateElectric(): void {
     if (!this.electric) return;
-    const P = this.pressures();
+    const P = this.P;
     this.electric.update({
       t: this.t,
       cylinder: (id) => this.cylinder(id),
@@ -241,42 +231,34 @@ export class Simulator {
     while (i < steps) {
       this.step();
       i++;
-      // l'orologio si legge ogni 100 passi (2 ms simulati): leggerlo a ogni passo costerebbe
-      if (i % 100 === 0 && budgetMs < Infinity && performance.now() - start > budgetMs) break;
+      // l'orologio si legge ogni 20 passi (2 ms simulati): leggerlo a ogni passo costerebbe
+      if (i % CLOCK_EVERY === 0 && budgetMs < Infinity && performance.now() - start > budgetMs) break;
     }
     return i * DT;
   }
 
   /** Pressione assoluta di ogni nodo [Pa]. */
   pressures(): number[] {
-    return Array.from(this.fillPressures(this.y, new Float64Array(this.net.nodeCount)));
+    return Array.from(this.P);
   }
 
   private syncFixed(): void {
-    this.isFixed.fill(0);
-    for (const [n, p] of this.net.fixed) { this.fixedP[n] = p; this.isFixed[n] = 1; }
+    for (const [n, p] of this.net.fixed) this.P[n] = p;
     // un'alimentazione partita da 0 bar conta da quando sale; una scesa a 0 resta tra le alimentazioni
     for (const [n, p] of this.net.fixed) if (p > P_ATM + 1 && !this.supplyNodes.includes(n)) this.supplyNodes.push(n);
-  }
-
-  /** Pressioni assolute dello stato `y` scritte in `out`. */
-  private fillPressures(y: ArrayLike<number>, out: Float64Array): Float64Array {
-    const sn = this.stateOfNode, fx = this.isFixed, fp = this.fixedP;
-    for (let n = 0; n < out.length; n++) out[n] = fx[n] ? fp[n]! : y[sn[n]!]!;
-    return out;
   }
 
   /** Pressione relativa [bar] su una porta ("C1.A"). */
   gauge(port: string): number {
     const n = this.net.portNode[port];
     if (n === undefined) return 0;
-    return ((this.isFixed[n] ? this.fixedP[n]! : this.y[this.stateOfNode[n]!]!) - P_ATM) / BAR;
+    return (this.P[n]! - P_ATM) / BAR;
   }
 
   cylinder(id: string): CylinderState | undefined {
     const i = this.cylIndex.get(id);
     if (i === undefined) return undefined;
-    const x = this.y[this.cylOffset + 2 * i]!, v = this.y[this.cylOffset + 2 * i + 1]!;
+    const x = this.x[i]!, v = this.v[i]!;
     return { x, v, fraction: x / this.net.cylinders[i]!.stroke };
   }
 
@@ -284,7 +266,7 @@ export class Simulator {
   pressureForce(id: string): number | undefined {
     const i = this.cylIndex.get(id);
     if (i === undefined) return undefined;
-    const c = this.net.cylinders[i]!, P = this.pressures();
+    const c = this.net.cylinders[i]!, P = this.P;
     return (P[c.capNode]! - P_ATM) * c.A1 - (P[c.rodNode]! - P_ATM) * c.A2;
   }
 
@@ -309,7 +291,7 @@ export class Simulator {
 
   /** Aria consumata dall'inizio della simulazione, in litri normali ANR (ISO 8778: 20 °C, 1 bar ass.). */
   airUsed(): number {
-    return (this.y[this.airIndex]! / RHO_ANR) * 1000;
+    return (this.airMass / RHO_ANR) * 1000;
   }
 
   /**
@@ -320,11 +302,9 @@ export class Simulator {
     return this.t - this.movedAt >= REST_AFTER ? this.airFlow() : undefined;
   }
 
-  /** Portata istantanea che esce dalle alimentazioni [Nl/min, ANR]. */
+  /** Portata che esce dalle alimentazioni [Nl/min, ANR]: quella che ha spostato aria nell'ultimo passo. */
   airFlow(): number {
-    const out = new Float64Array(this.y.length);
-    this.deriv(this.y, out);
-    return (out[this.airIndex]! / RHO_ANR) * 1000 * 60;
+    return (this.airRate / RHO_ANR) * 1000 * 60;
   }
 
   /**
@@ -334,11 +314,7 @@ export class Simulator {
   meterFlow(id: string): number | undefined {
     const i = this.meterIndex.get(id);
     if (i === undefined) return undefined;
-    if (this.t === 0) return 0;
-    // la massa passata nell'ultimo passo, non la portata istantanea: un nodo piccolo tra due orifizi
-    // grandi è rigido, e RK4 vi trova un equilibrio in cui le portate dei singoli stadi non sono
-    // zero ma la loro media pesata sì. La media pesata è quella che sposta davvero l'aria.
-    return ((this.y[this.meterOffset + i]! - this.meterBefore[i]!) / DT / RHO_ANR) * 1000 * 60;
+    return (this.meterRate[i]! / RHO_ANR) * 1000 * 60;
   }
 
   /** Sigle dei misuratori di portata della rete. */
@@ -379,7 +355,7 @@ export class Simulator {
   /** Aria passata dal misuratore di portata `id` dall'inizio [Nl, ANR], con segno come {@link meterFlow}. */
   meterVolume(id: string): number | undefined {
     const i = this.meterIndex.get(id);
-    return i === undefined ? undefined : (this.y[this.meterOffset + i]! / RHO_ANR) * 1000;
+    return i === undefined ? undefined : (this.meterMass[i]! / RHO_ANR) * 1000;
   }
 
   valvePosition(id: string): Position | undefined {
@@ -391,7 +367,7 @@ export class Simulator {
   private readonly pilotSince = new Map<string, number>();
 
   /** Lato comandato in questo istante (pilotaggio, finecorsa o comando esterno, o il secondo comando del lato). */
-  sideActive(v: ValveSpec, side: "14" | "12", P: ArrayLike<number> = this.pressures()): boolean {
+  sideActive(v: ValveSpec, side: "14" | "12", P: ArrayLike<number> = this.P): boolean {
     return this.mainActive(v, side, P) || this.auxActive(v, side);
   }
 
@@ -462,7 +438,7 @@ export class Simulator {
 
   /** Logica discreta delle valvole: comandi, pilotaggi, molle e memoria delle bistabili. */
   private updateValves(): void {
-    const P = this.fillPressures(this.y, this.bufP);
+    const P = this.P;
     this.net.valves.forEach((v, i) => {
       const s14 = this.sideActive(v, "14", P), s12 = this.sideActive(v, "12", P);
       let pos = this.positions[i]!;
@@ -487,108 +463,94 @@ export class Simulator {
     });
   }
 
-  /** Derivate dello stato `y`, scritte in `dy` (senza allocare: gira quattro volte a ogni passo). */
-  private deriv(y: Float64Array, dy: Float64Array): void {
+  /** Volume di ogni nodo [m³] con i cilindri nella posizione attuale, scritto in `out`. */
+  private volumes(out: Float64Array): void {
     const net = this.net;
-    const P = this.fillPressures(y, this.bufP);
-    const inflow = this.bufInflow.fill(0);
-    const meter = this.bufMeter.fill(0);
-    for (let k = 0; k < net.orifices.length; k++) {
-      const o = net.orifices[k]!;
-      if (o.valve !== undefined && !o.positions!.includes(this.positions[o.valve]!)) continue;
-      const pa = o.boost ? P_ATM + o.boost * (P[o.a]! - P_ATM) : P[o.a]!, pb = P[o.b]!;
-      if (o.oneWay && pa <= pb) continue;
-      let C = o.C;
-      if (o.cushion && pa > pb) {
-        // aria che esce dalla camera: dentro l'ammortizzo passa solo dalla vite
-        const cy = net.cylinders[o.cushion.cylinder]!;
-        const x = y[this.cylOffset + 2 * o.cushion.cylinder]!;
-        // profondità dentro l'ammortizzo: 0 all'ingresso dello spillo, cresce verso il fine corsa
-        const depth = o.cushion.end === "cap" ? o.cushion.length - x : x - (cy.stroke - o.cushion.length);
-        if (depth > 0) C = cushionConductance(o.C, o.cushion.C, depth / o.cushion.taper);
-      }
-      let m = signedFlow(pa, pb, C, o.bcrit, net.temperature);
-      if (o.gate) {
-        const g = o.gate(P);
-        if (g <= 0) continue;
-        m *= g;
-      }
-      const limit = o.limitFn ? o.limitFn(P) : o.limit;
-      if (limit !== undefined) {
-        // riduttore: solo a→b, chiusura progressiva negli ultimi 0,1 bar
-        m = m > 0 ? m * Math.min(1, Math.max(0, (limit - pb) / (0.1 * BAR))) : 0;
-      }
-      inflow[o.a]! -= m * (o.boost ?? 1);
-      inflow[o.b]! += m;
-      const mi = this.meterOfOrifice[k]!;
-      if (mi >= 0) meter[mi]! += this.absMeter[k] ? Math.abs(m) : m;
-    }
-    const V = this.bufV;
-    for (let n = 0; n < V.length; n++) V[n] = net.baseVolume[n]!;
-    const dV = this.bufDV.fill(0);
-    dy.fill(0);
+    for (let n = 0; n < out.length; n++) out[n] = Math.max(MIN_VOLUME, net.baseVolume[n]!);
     for (let i = 0; i < net.cylinders.length; i++) {
-      const c = net.cylinders[i]!;
-      const x = y[this.cylOffset + 2 * i]!;
-      let v = y[this.cylOffset + 2 * i + 1]!;
-      V[c.capNode]! += c.Vcap0 + c.A1 * x;
-      V[c.rodNode]! += c.Vrod0 + c.A2 * (c.stroke - x);
-      const force = P[c.capNode]! * c.A1 - P[c.rodNode]! * c.A2 - P_ATM * (c.A1 - c.A2) - c.spring;
-      // attrito di Stribeck: dal valore statico a quello dinamico man mano che la velocità supera STRIBECK_V
-      // le guarnizioni premono di più con la camera in pressione: l'attrito coulombiano cresce con la pressione
-      const sealLoad = c.frictionPressure *
-        (Math.max(0, P[c.capNode]! - P_ATM) * c.A1 + Math.max(0, P[c.rodNode]! - P_ATM) * c.A2);
-      const coulomb = c.frictionCoulomb + sealLoad + (c.frictionStatic - c.frictionCoulomb) * Math.exp(-((v / STRIBECK_V) ** 2));
-      const fr = coulomb * Math.tanh(v / 1e-3) + c.frictionViscous * v;
-      const load = c.loadProfile ? profileForce(c.loadProfile, x) : c.load;
-      let acc = (force - load - c.gravity - fr) / c.mass;
-      // a fine corsa, spinto contro l'arresto: il pistone sta fermo. Senza questo nei passi intermedi
-      // di RK4 entrerebbe nell'arresto e cambierebbe il volume delle camere a vuoto, e lo
-      // scatto indietro a ogni passo farebbe passare aria che non esiste (consumo fantasma)
-      if ((x <= 0 && v <= 0 && acc < 0) || (x >= c.stroke && v >= 0 && acc > 0)) { v = 0; acc = 0; }
-      // bloccaggio dello stelo: fermo finché non arriva la pressione di sblocco
-      if (this.locked(c, P, x)) { v = 0; acc = 0; }
-      dV[c.capNode]! += c.A1 * v;
-      dV[c.rodNode]! += -c.A2 * v;
-      dy[this.cylOffset + 2 * i] = v;
-      dy[this.cylOffset + 2 * i + 1] = acc;
+      const c = net.cylinders[i]!, x = this.x[i]!;
+      out[c.capNode] = out[c.capNode]! + c.Vcap0 + c.A1 * x;
+      out[c.rodNode] = out[c.rodNode]! + c.Vrod0 + c.A2 * (c.stroke - x);
     }
-    for (const n of this.freeNodes) {
-      dy[this.stateOfNode[n]!] = ((KAPPA * this.RT) / V[n]!) * inflow[n]! - (KAPPA * P[n]! * dV[n]!) / V[n]!;
-    }
-    // consumo: aria che esce dalle alimentazioni (quella che vi rientra si sottrae)
-    for (const n of this.supplyNodes) dy[this.airIndex]! -= inflow[n]!;
-    for (let i = 0; i < meter.length; i++) dy[this.meterOffset + i] = meter[i]!;
   }
 
-  /** Un passo Runge-Kutta 4 a passo fisso, sul posto. */
-  private rk4(h: number): void {
-    const { y, yTmp, k1, k2, k3, k4 } = this;
-    const n = y.length;
-    this.deriv(y, k1);
-    for (let i = 0; i < n; i++) yTmp[i] = y[i]! + (h / 2) * k1[i]!;
-    this.deriv(yTmp, k2);
-    for (let i = 0; i < n; i++) yTmp[i] = y[i]! + (h / 2) * k2[i]!;
-    this.deriv(yTmp, k3);
-    for (let i = 0; i < n; i++) yTmp[i] = y[i]! + h * k3[i]!;
-    this.deriv(yTmp, k4);
-    for (let i = 0; i < n; i++) y[i] = y[i]! + (h / 6) * (k1[i]! + 2 * k2[i]! + 2 * k3[i]! + k4[i]!);
+  /**
+   * Velocità del cilindro `i` dopo `h` secondi con le pressioni attuali. L'attrito coulombiano è implicito: se le
+   * altre forze non lo superano il pistone si ferma e resta fermo, senza scivolare.
+   */
+  private push(i: number, h: number): void {
+    const c = this.net.cylinders[i]!, P = this.P, x = this.x[i]!, v = this.v[i]!;
+    if (this.locked(c, P, x)) { this.v[i] = 0; return; }
+    const force = P[c.capNode]! * c.A1 - P[c.rodNode]! * c.A2 - P_ATM * (c.A1 - c.A2) - c.spring;
+    // le guarnizioni premono di più con la camera in pressione: l'attrito coulombiano cresce con la pressione
+    const sealLoad = c.frictionPressure *
+      (Math.max(0, P[c.capNode]! - P_ATM) * c.A1 + Math.max(0, P[c.rodNode]! - P_ATM) * c.A2);
+    // attrito di Stribeck: dal valore statico a quello dinamico man mano che la velocità supera STRIBECK_V
+    const coulomb = c.frictionCoulomb + sealLoad + (c.frictionStatic - c.frictionCoulomb) * Math.exp(-((v / STRIBECK_V) ** 2));
+    const load = c.loadProfile ? profileForce(c.loadProfile, x) : c.load;
+    const drive = (c.mass / h) * v + force - load - c.gravity;
+    let w = Math.abs(drive) <= coulomb ? 0 : (drive - Math.sign(drive) * coulomb) / (c.mass / h + c.frictionViscous);
+    // a fine corsa, spinto contro l'arresto: il pistone sta fermo
+    if ((x <= 0 && w < 0) || (x >= c.stroke && w > 0)) w = 0;
+    this.v[i] = w;
+  }
+
+  /** Conduttanza di un orifizio in questo passo (0 = chiuso dalla valvola). */
+  private conductanceOf(o: Orifice): number {
+    if (o.valve !== undefined && !o.positions!.includes(this.positions[o.valve]!)) return 0;
+    const cu = o.cushion;
+    if (!cu || this.P[o.a]! <= this.P[o.b]!) return o.C;
+    // aria che esce dalla camera: dentro l'ammortizzo passa solo dalla vite
+    const cy = this.net.cylinders[cu.cylinder]!, x = this.x[cu.cylinder]!;
+    // profondità dentro l'ammortizzo: 0 all'ingresso dello spillo, cresce verso il fine corsa
+    const depth = cu.end === "cap" ? cu.length - x : x - (cy.stroke - cu.length);
+    return depth > 0 ? cushionConductance(o.C, cu.C, depth / cu.taper) : o.C;
+  }
+
+  /** Pressioni dopo `h` secondi con i volumi `next`; se il calcolo non converge divide il passo. */
+  private exchange(h: number, next: Float64Array, depth = 0): void {
+    const { P, volume, target, gain, conductance, net, solver } = this;
+    for (let n = 0; n < P.length; n++) {
+      target[n] = P[n]! * (volume[n]! / next[n]!) ** KAPPA;
+      gain[n] = (KAPPA * this.RT * h) / next[n]!;
+    }
+    for (let k = 0; k < conductance.length; k++) conductance[k] = this.conductanceOf(net.orifices[k]!);
+    const solved = solver.step(P, target, gain, conductance);
+    if (!solved && depth < MAX_SPLIT) {
+      const middle = next.map((v, n) => (v + volume[n]!) / 2);
+      this.exchange(h / 2, middle, depth + 1);
+      this.exchange(h / 2, next, depth + 1);
+      return;
+    }
+    if (!solved) this.unresolved++;
+    volume.set(next);
+    const flow = solver.flow;
+    for (let k = 0; k < flow.length; k++) {
+      const m = flow[k]! * h, mi = this.meterOfOrifice[k]!, o = net.orifices[k]!;
+      if (mi >= 0) this.meterMass[mi] = this.meterMass[mi]! + (this.absMeter[k] ? Math.abs(m) : m);
+      // consumo: aria che esce dalle alimentazioni (quella che vi rientra si sottrae)
+      if (this.supplyNodes.includes(o.a)) this.airMass += m * (o.boost ?? 1);
+      if (this.supplyNodes.includes(o.b)) this.airMass -= m;
+    }
   }
 
   private step(): void {
-    this.meterBefore.set(this.y.subarray(this.meterOffset));
-    this.rk4(DT);
+    const { x, v, net, meterMass, meterRate } = this;
+    const air = this.airMass;
+    for (let i = 0; i < meterMass.length; i++) meterRate[i] = -meterMass[i]!;
+    for (let i = 0; i < x.length; i++) {
+      this.push(i, DT / 2);
+      const stroke = net.cylinders[i]!.stroke, to = x[i]! + v[i]! * DT;
+      x[i] = Math.min(stroke, Math.max(0, to));
+      if (to <= 0 || to >= stroke) v[i] = 0;
+    }
+    this.volumes(this.nextVolume);
+    this.exchange(DT, this.nextVolume);
+    for (let i = 0; i < x.length; i++) this.push(i, DT / 2);
     this.t += DT;
-    const y = this.y;
-    const P = this.fillPressures(y, this.bufP);
-    this.net.cylinders.forEach((c, i) => {
-      const xi = this.cylOffset + 2 * i;
-      if (this.locked(c, P, y[xi]!)) y[xi + 1] = 0;
-      if (y[xi]! <= 0) { y[xi] = 0; if (y[xi + 1]! < 0) y[xi + 1] = 0; }
-      else if (y[xi]! >= c.stroke) { y[xi] = c.stroke; if (y[xi + 1]! > 0) y[xi + 1] = 0; }
-      if (Math.abs(y[xi + 1]!) > STILL_SPEED) this.movedAt = this.t;
-    });
-    for (let i = 0; i < this.cylOffset; i++) y[i] = Math.max(y[i]!, 1e3);
+    for (let i = 0; i < x.length; i++) if (Math.abs(v[i]!) > STILL_SPEED) this.movedAt = this.t;
+    for (let i = 0; i < meterMass.length; i++) meterRate[i] = (meterRate[i]! + meterMass[i]!) / DT;
+    this.airRate = (this.airMass - air) / DT;
     if (this.electric && ++this.stepCount % ELECTRIC_EVERY === 0) this.updateElectric();
     this.updateValves();
   }

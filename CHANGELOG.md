@@ -3,6 +3,13 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.74.0 · 2026-12-26
+
+- **Pressioni e portate giuste anche con componenti di grande portata.** Con un filtro da 4100 Nl/min e la linea chiusa l'app mostrava 7,63 bar invece di 8 e un consumo a riposo di 2943 Nl/min che non c'era. Ora mostra 8 bar e zero. Un riduttore tarato a 6 bar a riposo segna 6,00.
+- **Simulazione circa 10 volte più veloce:** anche gli schemi con 20 cilindri girano senza rallentare.
+- **Lo stelo fermo resta fermo:** se la forza non supera l'attrito non scivola più lentamente.
+- I tempi di corsa e il consumo degli schemi che già funzionavano bene restano gli stessi (differenze sotto lo 0,5 %).
+
 ## 0.73.0 · 2026-12-26
 
 - **Lo stesso progetto in due schede non perde più modifiche.** Una scheda senza modifiche in corso si aggiorna da sola quando l'altra salva. Se il progetto è cambiato in entrambe, Pneutrack chiede se salvare una copia, aprire l'altra versione o sovrascriverla. Vale anche per la cartella di lavoro usata da due computer.
