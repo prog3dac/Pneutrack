@@ -3,6 +3,12 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.73.0 · 2026-12-26
+
+- **Lo stesso progetto in due schede non perde più modifiche.** Una scheda senza modifiche in corso si aggiorna da sola quando l'altra salva. Se il progetto è cambiato in entrambe, Pneutrack chiede se salvare una copia, aprire l'altra versione o sovrascriverla. Vale anche per la cartella di lavoro usata da due computer.
+- Se il salvataggio non riesce (per esempio memoria piena), aprire un altro progetto non fa più perdere quello aperto.
+- Pneutrack chiede al browser di non cancellare i progetti quando manca spazio.
+
 ## 0.72.1 · 2026-12-26
 
 - **Simboli dei temporizzatori corretti (IEC 60617):** la croce è il ritardo all'eccitazione, la casella piena il ritardo alla diseccitazione. Prima erano scambiati. La simulazione era giusta e non cambia; gli schemi salvati mostrano il simbolo corretto quando si aprono. Le stampe e i PDF già fatti con un temporizzatore vanno rifatti.

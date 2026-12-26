@@ -50,7 +50,7 @@ import {
   sheetScale, sheetSizeMm, smallestFormat, textFactor, TITLE_BLOCK, unitsPerMm,
   type Orientation, type Rect, type SheetData, type SheetFormat,
 } from "../model/sheet";
-import { BrowserStore, exportFile, newProjectId, openStore, type ProjectSummary, type Store } from "./storage";
+import { BrowserStore, ConflictError, exportFile, newProjectId, openStore, projectFromStorageEvent, type Project, type ProjectSummary, type Store } from "./storage";
 import {
   connectWorkspace, forgetWorkspace, pickWorkspace, savedWorkspace, workspacePermission, workspaceSupported,
   type DirEntry,
@@ -5741,6 +5741,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("#bom-dialog").hidden) { closeBom(); return; }
   if (e.key === "Escape" && !$("#export-dialog").hidden) { closeExportScope(null); return; }
   if (e.key === "Escape" && !$("#saveas-dialog").hidden) { closeSaveAs(); return; }
+  if (e.key === "Escape" && !$("#conflict-dialog").hidden) { closeConflict(); return; }
   if (e.key === "Escape" && sheetMenuFor >= 0) { closeSheetMenu(); return; }
   if (e.key === "Escape" && ctxMenu) { closeCtxMenu(); return; }
   if (!typing && (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) && $("#export-dialog").hidden && !propsDlg) {
@@ -5886,7 +5887,8 @@ function loadDoc(data: Partial<CircuitDoc>, { fit = true } = {}) {
 let store: Store | null = null;
 let project: { id: string; createdAt: string } | null = null; // progetto aperto, null per una bozza
 let savedSnapshot: string | null = null; // stato dell'ultimo salvataggio
-let saveState: "idle" | "saving" | "saved" | "error" = "idle";
+let saveState: "idle" | "saving" | "saved" | "error" | "conflict" = "idle";
+let askedPersist = false;
 let saveError = "";
 let lastSavedAt: string | null = null;
 let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -5912,7 +5914,8 @@ function projectChanged() {
     remember(STORAGE_KEY, fileJson());
   } else if (isDirty()) {
     clearTimeout(autosaveTimer);
-    autosaveTimer = setTimeout(() => saveProject(), AUTOSAVE_MS);
+    // con un conflitto aperto decide l'utente: niente salvataggi automatici
+    if (saveState !== "conflict") autosaveTimer = setTimeout(() => saveProject(), AUTOSAVE_MS);
   }
   renderSaveState();
 }
@@ -5926,6 +5929,8 @@ function renderSaveState() {
     cls = "draft";
   } else if (saveState === "saving") {
     text = "Salvataggio…"; cls = "saving";
+  } else if (saveState === "conflict") {
+    text = "Non salvato: modificato in un'altra scheda"; cls = "error";
   } else if (saveState === "error") {
     text = `Non salvato: ${saveError}`; cls = "error";
   } else if (isDirty()) {
@@ -5942,15 +5947,17 @@ function renderSaveState() {
 
 /**
  * Salva il progetto. `asNew`: nuovo progetto (Salva con nome), con il nome `name` se c'è; il progetto aperto
- * diventa quello nuovo e quello di prima resta com'era all'ultimo salvataggio.
+ * diventa quello nuovo e quello di prima resta com'era all'ultimo salvataggio. Se un'altra scheda ha salvato il
+ * progetto nel frattempo non scrive e chiede cosa fare; `force` sovrascrive, `ask: false` non apre la finestra.
  */
-async function saveProject({ asNew = false, silent = false, name = "" } = {}) {
+async function saveProject({ asNew = false, silent = false, name = "", force = false, ask = true } = {}) {
   clearTimeout(autosaveTimer);
   if (!store) return;
   if (saving) { await saving; if (!asNew && !isDirty()) return; }
   const now = new Date().toISOString();
   if (!project || asNew) {
     project = { id: newProjectId(), createdAt: now };
+    lastSavedAt = null;
     if (name) setProjectName(name);
     else if (asNew && doc.name) setProjectName(doc.name.endsWith(" (copia)") ? doc.name : `${doc.name} (copia)`);
   }
@@ -5960,7 +5967,8 @@ async function saveProject({ asNew = false, silent = false, name = "" } = {}) {
                    updatedAt: now, circuit: JSON.parse(snap) as CircuitDoc };
   saveState = "saving";
   renderSaveState();
-  saving = store.put(record).then(() => {
+  saving = store.put(record, force ? undefined : lastSavedAt ?? undefined).then(() => {
+    keepStorage();
     savedSnapshot = snap;
     lastSavedAt = now;
     saveState = "saved";
@@ -5968,6 +5976,11 @@ async function saveProject({ asNew = false, silent = false, name = "" } = {}) {
     remember(STORAGE_KEY, null);
     if (!silent && asNew) toast(`Salvato come «${record.name}»`);
   }).catch((err: Error) => {
+    if (err instanceof ConflictError) {
+      saveState = "conflict";
+      if (ask) openConflict();
+      return;
+    }
     saveState = "error";
     saveError = err.message || "errore";
     toast(`Salvataggio non riuscito: ${saveError}`);
@@ -5976,8 +5989,79 @@ async function saveProject({ asNew = false, silent = false, name = "" } = {}) {
   if (!projectsDialogHidden()) refreshProjectList();
 }
 
+/** Chiede al browser di non cancellare i progetti quando manca spazio (una volta, dopo il primo salvataggio). */
+function keepStorage() {
+  if (askedPersist || !store || store.kind === "cloud" || store.kind === "memory") return;
+  askedPersist = true;
+  void navigator.storage?.persisted?.().then((ok) => ok || navigator.storage.persist()).catch(() => {});
+}
+
+/**
+ * Salva prima di passare a un altro schema. Se un'altra scheda ha cambiato il progetto, le modifiche di questa
+ * diventano un progetto a parte. False se non si riesce a salvare: lo schema aperto non va lasciato.
+ */
+async function saveBeforeLeaving(): Promise<boolean> {
+  if (!project || !isDirty()) return true;
+  await saveProject({ ask: false });
+  if (saveState === "conflict") {
+    closeConflict();
+    await saveProject({ asNew: true, silent: true, name: conflictCopyName() });
+    if (!isDirty()) toast(`Le modifiche di questa scheda sono nel progetto «${doc.name}»`);
+  }
+  return !isDirty();
+}
+
+// --- progetto cambiato in un'altra scheda ---------------------------------------------------
+
+const conflictCopyName = () => `${doc.name || "Senza nome"} (altra scheda)`;
+function openConflict() { $("#conflict-dialog").hidden = false; $("#conflict-dialog [data-cact=copy]").focus(); }
+function closeConflict() { $("#conflict-dialog").hidden = true; }
+$("#conflict-dialog").addEventListener("click", async (e) => {
+  const act = target(e).closest<HTMLElement>("[data-cact]")?.dataset.cact;
+  if (!act) return;
+  closeConflict();
+  if (act === "copy") {
+    await saveProject({ asNew: true, silent: true, name: conflictCopyName() });
+    if (saveState === "saved") toast(`Salvato come «${doc.name}». Il progetto dell'altra scheda resta com'è`);
+  } else if (act === "overwrite") {
+    await saveProject({ force: true });
+  } else if (act === "reload" && project && store) {
+    try {
+      showSaved(await store.get(project.id));
+      toast("Aperta la versione dell'altra scheda (Ctrl+Z per tornare alla tua)");
+    } catch (err) {
+      toast(`Impossibile aprire il progetto: ${(err as Error).message}`);
+    }
+  }
+});
+
+/** Mostra la versione salvata altrove del progetto aperto, senza spostare la vista. */
+function showSaved(p: Project) {
+  checkVersion(p.circuit.version);
+  clearTimeout(autosaveTimer);
+  const open = project;
+  project = null; // il caricamento non deve far partire un salvataggio
+  try { loadDoc(p.circuit, { fit: false }); } finally { project = open; }
+  remember(STORAGE_KEY, null);
+  savedSnapshot = fileJson();
+  lastSavedAt = p.updatedAt;
+  saveState = "saved";
+  renderStatus();
+}
+
+addEventListener("storage", (e) => {
+  const p = store?.kind === "browser" ? projectFromStorageEvent(e) : null;
+  if (!p || p.id !== project?.id || p.updatedAt === lastSavedAt) return;
+  // con modifiche in corso o la simulazione accesa non si tocca nulla: se serve, chiede il prossimo salvataggio
+  if (isDirty() || saving || sim || document.querySelector(".props-dialog")) return;
+  try {
+    showSaved(p);
+    toast("Schema aggiornato: l'hai modificato in un'altra scheda");
+  } catch { /* scritto da una versione più nuova: resta la copia aperta */ }
+});
+
 async function openProject(id: string) {
-  if (project && isDirty()) await saveProject();
+  if (!(await saveBeforeLeaving())) return;
   const kept = await keepDraft();
   try {
     const p = await store!.get(id);
@@ -6011,8 +6095,8 @@ async function keepDraft(): Promise<string> {
   return project && saveState === "saved" ? doc.name : "";
 }
 
-async function newDocument(data: Partial<CircuitDoc> = emptyCircuit(), message = "Nuovo schema") {
-  if (project && isDirty()) await saveProject();
+async function newDocument(data: Partial<CircuitDoc> = emptyCircuit(), message = "Nuovo schema"): Promise<boolean> {
+  if (!(await saveBeforeLeaving())) return false;
   const kept = await keepDraft();
   const before = { project, savedSnapshot, saveState };
   project = null;
@@ -6027,6 +6111,7 @@ async function newDocument(data: Partial<CircuitDoc> = emptyCircuit(), message =
   remember(SESSION_KEY, null);
   draftBase = fileJson();
   toast(kept ? `${message}. La bozza di prima è tra i progetti: «${kept}»` : `${message} (Ctrl+Z per tornare indietro)`);
+  return true;
 }
 
 /**
@@ -6203,7 +6288,7 @@ async function openFile(file: File) {
   try {
     const circuit = readCircuitFile(parseJson(await file.text())); // progetto o schema, controllato prima di aprirlo
     if (!circuit.name) circuit.name = stripFileExt(file.name);
-    await newDocument(circuit, `Importato ${file.name}`);
+    if (!(await newDocument(circuit, `Importato ${file.name}`))) return;
     await saveProject({ silent: true });
     closeProjects();
   } catch (err) {
@@ -6250,7 +6335,7 @@ async function confirmSaveAs() {
   if (!saveAsCheck().ok) return;
   const name = $<HTMLInputElement>("#saveas-name").value.trim();
   closeSaveAs();
-  if (project && isDirty()) await saveProject(); // il progetto di prima tiene le ultime modifiche
+  if (project && isDirty()) await saveProject({ ask: false }); // il progetto di prima tiene le ultime modifiche
   stopSim();
   await saveProject({ asNew: true, name });
 }
@@ -6469,7 +6554,7 @@ async function useWorkspace(h: DirEntry, quiet = false) {
 async function chooseWorkspace() {
   if (!workspaceSupported()) return toast("La cartella di lavoro si usa con Chrome o Edge su computer");
   try {
-    if (project && isDirty()) await saveProject();
+    if (!(await saveBeforeLeaving())) return;
     const h = await pickWorkspace();
     if (!h) return;
     if ((await workspacePermission(h, true)) !== "granted") return toast("Senza permesso di scrittura la cartella non si può usare");
@@ -6484,7 +6569,7 @@ async function reconnectWorkspace() {
   if (!h) return;
   try {
     if ((await workspacePermission(h, true)) !== "granted") return toast("Permesso non concesso: per ora si salva nel browser");
-    if (project && isDirty()) await saveProject();
+    if (!(await saveBeforeLeaving())) return;
     await useWorkspace(h, true);
     if (!project) await reopenLastProject();
   } catch (err) {
@@ -6496,13 +6581,13 @@ async function reconnectWorkspace() {
 async function leaveWorkspace() {
   if (store?.kind !== "folder") return;
   const name = (store as unknown as { name: string }).name;
-  if (project && isDirty()) await saveProject();
+  if (!(await saveBeforeLeaving())) return;
   await forgetWorkspace().catch(() => {});
   stopLibraries?.();
   stopLibraries = null;
   store = (store as unknown as { browser: Store }).browser;
   document.body.dataset.store = store.kind;
-  if (project) { savedSnapshot = null; await saveProject({ silent: true }); } // il progetto aperto resta anche nel browser
+  if (project) { savedSnapshot = null; await saveProject({ silent: true, force: true }); } // il progetto aperto resta anche nel browser
   renderWorkspaceUi();
   renderStatus();
   refreshProjectList();

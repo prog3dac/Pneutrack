@@ -12,6 +12,22 @@ import { download, EXPORTS_DIR, saveToWorkspace } from "./savefile";
 
 const LOCAL_PREFIX = "pneutrack.project.";
 
+/** Il progetto nell'archivio non è più quello da cui si è partiti: un'altra scheda o un altro computer l'ha salvato. */
+export class ConflictError extends Error {
+  override name = "ConflictError";
+  constructor() { super("modificato in un'altra scheda"); }
+}
+/** Lancia {@link ConflictError} se l'archivio ha una versione diversa da `base` (senza `base` non controlla). */
+export function checkBase(stored: Partial<Project> | null | undefined, base: string | undefined): void {
+  // un progetto che non c'è più (eliminato altrove) si riscrive: meglio di perdere il lavoro aperto
+  if (base !== undefined && stored && (stored.updatedAt ?? "") !== base) throw new ConflictError();
+}
+/** Progetto salvato da un'altra scheda, da un evento `storage`; null se l'evento riguarda altro. */
+export function projectFromStorageEvent(e: Pick<StorageEvent, "key" | "newValue">): Project | null {
+  if (!e.key?.startsWith(LOCAL_PREFIX) || !e.newValue) return null;
+  try { return JSON.parse(e.newValue) as Project; } catch { return null; }
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -33,7 +49,11 @@ export interface Store {
   warning?: string;
   list(): Promise<ProjectSummary[]>;
   get(id: string): Promise<Project>;
-  put(project: Project): Promise<Project>;
+  /**
+   * Salva. `base` è l'`updatedAt` della versione da cui si è partiti: se nell'archivio ce n'è un'altra lancia
+   * {@link ConflictError} senza scrivere. Senza `base` sovrascrive.
+   */
+  put(project: Project, base?: string): Promise<Project>;
   remove(id: string): Promise<void>;
 }
 
@@ -71,8 +91,12 @@ class CloudStore implements Store {
     if (!snap.exists) throw new Error("progetto non trovato");
     return { id, ...JSON.parse(JSON.stringify(snap.data())) } as Project;
   }
-  async put(project: Project) {
+  async put(project: Project, base?: string) {
     const { id, ...body } = project;
+    if (base !== undefined) {
+      const snap = await this.col.doc(id).get();
+      checkBase(snap.exists ? snap.data() : null, base);
+    }
     await this.col.doc(id).set(JSON.parse(JSON.stringify(body)));
     return project;
   }
@@ -102,7 +126,8 @@ export class BrowserStore implements Store {
     if (!raw) throw new Error("progetto non trovato");
     return JSON.parse(raw) as Project;
   }
-  async put(project: Project) {
+  async put(project: Project, base?: string) {
+    if (base !== undefined) checkBase(await this.get(project.id).catch(() => null), base);
     try {
       localStorage.setItem(LOCAL_PREFIX + project.id, JSON.stringify(project));
     } catch {
@@ -123,7 +148,7 @@ class MemoryStore implements Store {
     if (!p) throw new Error("progetto non trovato");
     return structuredClone(p);
   }
-  async put(p: Project) { this.items.set(p.id, structuredClone(p)); return p; }
+  async put(p: Project, base?: string) { checkBase(this.items.get(p.id), base); this.items.set(p.id, structuredClone(p)); return p; }
   async remove(id: string) { this.items.delete(id); }
 }
 

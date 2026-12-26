@@ -161,6 +161,11 @@ dei problemi.
 | GitHub Pages, `npm run dev` o un altro hosting | memoria del browser (`localStorage`), solo su quel dispositivo e quel browser: usare *Esporta* per le copie o per passare a un altro computer |
 | Pagina pubblicata su claude.ai | database della pagina, sezione privata di ogni utente (`data/users/<id>`) |
 
+Ogni salvataggio controlla che nell'archivio ci sia ancora la versione da cui si è partiti (`updatedAt`): se un'altra
+scheda o un altro computer ha salvato nel frattempo, non scrive e chiede cosa fare (`ConflictError` in
+`src/ui/storage.ts`). Nella memoria del browser una scheda senza modifiche in corso si aggiorna da sola. Dopo il primo
+salvataggio l'app chiede al browser l'archiviazione permanente (`navigator.storage.persist`).
+
 Un progetto è `{"id", "name", "createdAt", "updatedAt", "circuit"}`, dove `circuit` è lo schema. Nella
 cartella di lavoro il file ha in più `"format": "pneutrack/project", "version": 1`; la cartella ha il file
 `pneutrack-cartella.json` (`pneutrack/workspace`, versione 1). Il riferimento alla cartella è in IndexedDB

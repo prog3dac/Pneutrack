@@ -643,6 +643,7 @@ button.icon { border: 0; font-size: 16px; padding: 4px 8px; }
 .saveas-name { width: 100%; box-sizing: border-box; padding: 7px 9px; font-size: 14px; }
 .saveas-note { min-height: 1.3em; margin: 6px 0 10px; color: var(--warning); font-size: 12.5px; }
 .saveas-bar { justify-content: flex-end; margin: 0; }
+.conflict-bar { margin: 0; }
 .export-choices button { text-align: left; padding: 9px 12px; }
 
 /* app installabile: istruzioni e avviso di versione nuova */
