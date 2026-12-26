@@ -145,7 +145,7 @@ export interface ComponentData {
   stroke_adjust?: string;
   /** pinza: "external" (afferra dall'esterno, chiudendo) o "internal" (dall'interno, aprendo) */
   grip?: string;
-  /** disegno: "classic" (quello delle versioni precedenti, anche se manca) o "file" (CILINDRI, TRATTAMENTO ARIA) */
+  /** lato degli attacchi: "classic" (come fino alla 0.69, anche se manca) o "file"; nello scarico rapido, il silenziatore */
   look?: string;
   /** riduttori: "yes" se l'eccesso di pressione a valle sfoga in atmosfera dal corpo */
   relief?: string;
@@ -208,7 +208,7 @@ export interface ComponentData {
   motor_kind?: string;
   /**
    * filtro: "none" (senza scarico), "manual", "auto", "oil", "absorbing", "coalescing", "coalescing_auto", "separator",
-   * "separator_auto", "centrifugal"; solo con il simbolo delle versioni precedenti "carbon", "indicator", "double"
+   * "separator_auto", "centrifugal"; fuori dal configuratore "carbon", "indicator", "double"
    */
   filter_kind?: string;
   /** gruppo FRL: "detailed" o "simplified" */
@@ -403,9 +403,12 @@ const SET_MAX = p("setpoint_max", "Campo di regolazione max", "pressure");
 /** campo di regolazione dei riduttori nuovi, come nei cataloghi più comuni */
 const REG_RANGE = { setpoint_min: "0.5 bar", setpoint_max: "10 bar" };
 /** manometro montato sul corpo del riduttore */
-/** Grafica dei componenti senza configuratore: chi non scrive l'opzione (schemi fino alla 0.69) tiene il simbolo di allora. */
-const AIR_LOOK: OptionSpec = { name: "look", label: "Grafica", default: "classic", initial: "file",
-  choices: [["classic", "Simbolo delle versioni precedenti"], ["file", "Simbolo del file TRATTAMENTO ARIA"]] };
+/**
+ * Lato degli attacchi: il simbolo è uno solo, in misura ISO 1219. Dove il disegno di oggi ha gli attacchi su un altro
+ * lato, i componenti degli schemi fino alla 0.69 (senza l'opzione) lo tengono girato, come arrivano le linee.
+ */
+const AIR_LOOK: OptionSpec = { name: "look", label: "Lato degli attacchi", default: "classic", initial: "file",
+  choices: [["classic", "Come negli schemi fino alla 0.69"], ["file", "Come nel foglio dei simboli"]] };
 /** Sfogo del riduttore dal corpo. Gli schemi fino alla 0.69 non hanno l'opzione e restano senza sfogo. */
 const RELIEF_OPTION: OptionSpec = { name: "relief", label: "Scarico della sovrapressione", default: "no", initial: "yes",
   choices: [["no", "Senza scarico"], ["yes", "Con scarico (sfogo in atmosfera)"]] };
@@ -684,14 +687,8 @@ const cushionFixedOption: OptionSpec = {
 const strokeAdjustOption: OptionSpec = {
   name: "stroke_adjust", label: "Corsa regolabile", default: "no", choices: [["no", "No"], ["yes", "Sì, dal fondello"]],
 };
-/**
- * Disegno dell'attuatore. Gli schemi salvati prima della 0.69 non hanno l'opzione e tengono il disegno di allora,
- * con gli attacchi dove arrivano i tubi; i componenti nuovi prendono i simboli del file CILINDRI.
- */
-const lookOption: OptionSpec = {
-  name: "look", label: "Grafica", default: "classic", initial: "file",
-  choices: [["classic", "Simbolo delle versioni precedenti"], ["file", "Simbolo del file CILINDRI"]],
-};
+/** Attuatori: come `AIR_LOOK`; conta solo nell'attuatore rotante, che negli schemi vecchi ha gli attacchi in basso. */
+const lookOption: OptionSpec = { ...AIR_LOOK };
 const cushionOption: OptionSpec = {
   name: "cushioning", label: "Ammortizzo", default: "none", choices: CUSHIONING_CHOICES,
 };
@@ -1197,10 +1194,11 @@ const DEFS: TypeDef[] = [
   {
     type: "quick_exhaust_valve", label: "Valvola di scarico rapido", category: LOGIC,
     doc: "Scarico rapido: l'aria va da 1 a 2; quando 1 si scarica, 2 sfoga subito dallo scarico 3. " +
-      "Con il simbolo del file TRATTAMENTO ARIA il silenziatore è incorporato: scarica in atmosfera e la porta 3 non c'è.",
+      "Con il silenziatore incorporato scarica in atmosfera e la porta 3 non c'è.",
     params: [MAX_P, FLOW, conductance("1.5 dm3/(s·bar)"), critical("0.4"),
              p("exhaust_conductance", "Conduttanza di scarico", "conductance", { group: "sim", simDefault: "4 dm3/(s·bar)" })],
-    options: [AIR_LOOK],
+    options: [{ name: "look", label: "Scarico", default: "classic", initial: "file",
+      choices: [["classic", "Con l'attacco 3 per il tubo"], ["file", "Con il silenziatore incorporato"]] }],
     defaults: { max_pressure: "10 bar" },
     ports: (c) => [port("1", "supply"), port("2", "work"), ...(c.look === "file" ? [] : [port("3", "exhaust", true)])],
     paths: (c) => [oneWay("1", "2"), ...(c.look === "file" ? [] : [oneWay("2", "3")])],

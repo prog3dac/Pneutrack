@@ -3,7 +3,6 @@ import raw from "../src/assets/simboli/CILINDRI.json";
 import { typeList, type ComponentData } from "../src/model/components";
 import { bbox, type Item } from "../src/symbol-editor/model";
 import { actuatorArt, CYLINDER_ART, usesFileArt } from "../src/ui/cylinderArt";
-import { paletteItems } from "../src/ui/palette";
 import { geometry } from "../src/ui/symbols";
 
 const cyl = (type: string, o: Partial<ComponentData> = {}): ComponentData => ({ id: "C1", type, look: "file", ...o });
@@ -91,19 +90,18 @@ describe("grafica degli attuatori dal file CILINDRI", () => {
     expect(gap("internal", 1)).toBeGreaterThan(gap("internal", 0));
   });
 
-  it("gli schemi salvati tengono il simbolo di prima, i componenti nuovi prendono quello del file", () => {
-    for (const type of [SE, DE, TR, RL, "gripper", "rotary_actuator", "air_motor"]) {
+  it("negli schemi salvati il simbolo è lo stesso dei componenti nuovi", () => {
+    for (const type of [SE, DE, TR, RL, "gripper", "air_motor"]) {
       const old: ComponentData = { id: "C1", type };
-      expect(usesFileArt(old)).toBe(false);
-      expect(geometry(old).svg).not.toBe(geometry({ ...old, look: "file" }).svg);
-      const items = paletteItems(typeList()).filter((i) => i.data.type === type && i.data.rodless_kind !== "magnetic");
-      expect(items.length).toBeGreaterThan(0);
-      for (const i of items) expect(usesFileArt(i.data)).toBe(true);
+      expect(usesFileArt(old)).toBe(true);
+      expect(geometry(old)).toEqual(geometry({ ...old, look: "file" }));
     }
-    expect(geometry({ id: "C1", type: DE }).ports.A).toEqual({ x: -50, y: 30, dir: [0, 1] });
-    // accoppiamento magnetico: il file non ha il disegno
+    // attuatore rotante: girato, con gli attacchi in basso come arrivano le linee
+    const old = geometry({ id: "C1", type: "rotary_actuator" }), now = geometry({ id: "C1", type: "rotary_actuator", look: "file" });
+    expect(Object.values(old.ports).map((p) => p.dir)).toEqual([[0, 1], [0, 1]]);
+    expect(Object.values(now.ports).map((p) => p.dir)).toEqual([[-1, 0], [-1, 0]]);
+    // accoppiamento magnetico: composto con gli elementi ISO
     expect(usesFileArt(cyl(RL, { rodless_kind: "magnetic" }))).toBe(false);
-    // varianti che il simbolo di prima non sa mostrare
-    expect(usesFileArt({ id: "C1", type: DE, stroke_adjust: "yes" })).toBe(true);
+    expect(geometry(cyl(RL, { rodless_kind: "magnetic" })).ports).toEqual(geometry(cyl(RL)).ports);
   });
 });

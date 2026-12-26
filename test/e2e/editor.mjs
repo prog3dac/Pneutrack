@@ -49,12 +49,13 @@ async function menuAct(act, menu = "#file-menu") {
 // finestra dei dati di un componente: doppio clic sul simbolo, OK per confermare
 const D = ".props-dialog";
 async function openProps(id) {
-  // un punto del simbolo non coperto da altri componenti (quelli incollati possono finirci sopra)
+  // un punto del simbolo non coperto da altri componenti (quelli incollati possono finirci sopra), se si può a sinistra
+  // del pannello delle proprietà: con un blocco il primo clic lo apre, e il secondo ci finirebbe sopra
   const at = await page.evaluate((id) => {
     const h = document.querySelector(`[data-component="${id}"] .halo`).getBoundingClientRect();
-    for (const fy of [0.5, 0.3, 0.7, 0.15, 0.85]) for (const fx of [0.5, 0.3, 0.7, 0.15, 0.85]) {
+    for (const right of [window.innerWidth - 330, Infinity]) for (const fy of [0.5, 0.3, 0.7, 0.15, 0.85]) for (const fx of [0.5, 0.3, 0.7, 0.15, 0.85]) {
       const x = h.x + h.width * fx, y = h.y + h.height * fy;
-      if (document.elementFromPoint(x, y)?.closest("[data-component]")?.dataset.component === id) return { x, y };
+      if (x < right && document.elementFromPoint(x, y)?.closest("[data-component]")?.dataset.component === id) return { x, y };
     }
     return { x: h.x + h.width / 2, y: h.y + h.height / 2 };
   }, id);
@@ -590,9 +591,9 @@ assert.ok(["seconda riga", "Gruppo 1", "Alimentazione"].every((t) => annLines.in
 const dd = annLines.findIndex((l, i) => l === "DASHDOT" && annLines[i - 1] === "6");
 assert.ok(dd > 0 && annLines[dd + 1] === "62" && annLines[dd + 2] === "1", "contorno tratto-punto rosso nel DXF");
 await page.keyboard.press("Delete");
-{ // il contorno si prende sul bordo (lontano dalle maniglie): dentro passano i clic ai componenti
+{ // il contorno si prende sul bordo (lontano dalle maniglie e dal pulsante di S1): dentro passano i clic ai componenti
   const fb = await page.locator("#annotations [data-ann] .ann-hit").boundingBox();
-  await page.mouse.click(fb.x + 4, fb.y + fb.height * 0.3);
+  await page.mouse.click(fb.x + 4, fb.y + fb.height * 0.2);
 }
 await page.keyboard.press("Delete");
 await settled();
@@ -1211,7 +1212,6 @@ await settled();
   await page.click(`${D} button:has-text("Configura cilindro…")`);
   await page.waitForSelector(CD);
   assert.equal(await page.locator(`${CD} input[name*="bore"], ${CD} input[name*="stroke"]`).count(), 0, "nessuna misura nella finestra");
-  assert.match(await page.textContent(`${CD} .vc-msgs`), /gli attacchi si spostano/);
   await page.selectOption(`${CD} select[name="cc-cap"]`, "fixed");
   await page.selectOption(`${CD} select[name="cc-rod"]`, "adjustable");
   await page.check(`${CD} input[name="cc-adjust"]`);
@@ -1228,10 +1228,10 @@ await settled();
   if (shots) await page.screenshot({ path: `${shots}/dati-cilindro.png` });
   await okProps();
   const c = await c1();
-  assert.deepEqual([c.look, c.cushioning, c.cushion_fixed, c.stroke_adjust, c.params.stroke, c.params.stroke_reduction],
-    ["file", "both", "cap", "yes", "80 mm", "10 mm"]);
+  assert.deepEqual([c.cushioning, c.cushion_fixed, c.stroke_adjust, c.params.stroke, c.params.stroke_reduction],
+    ["both", "cap", "yes", "80 mm", "10 mm"]);
   assert.equal(c.load_profile, "0 mm: 0 N; 70 mm: 50 N");
-  assert.ok(await portX() < before, "attacchi del file più vicini");
+  assert.equal(await portX(), before, "configurare il cilindro non sposta gli attacchi");
   await openProps("C1");
   await page.click(`${D} button:has-text("Configura cilindro…")`);
   await page.click(`${CD} [data-family="gripper"]`);
@@ -1328,7 +1328,7 @@ await settled();
   await page.evaluate(() => window.pneutrack.stopSim());
 }
 
-// 11d. simboli del file TRATTAMENTO ARIA: grafica scelta nei dati, riduttore con scarico, gruppo FRL con la valvola d'ingresso
+// 11d. simboli del file TRATTAMENTO ARIA: scarico rapido con il silenziatore, riduttore con scarico, gruppo FRL con la valvola d'ingresso
 await page.evaluate(() => window.pneutrack.loadDoc({
   name: "Trattamento aria salvato",
   components: [
@@ -1346,13 +1346,9 @@ await settled();
 {
   const doc = () => page.evaluate(() => window.pneutrack.doc);
   const get = async (id) => (await doc()).components.find((c) => c.id === id);
-  const width = async (id) => (await portCenter(`${id}.2`)).x - (await portCenter(`${id}.1`)).x;
-  const before = await width("FI1");
   await openProps("FI1");
-  await page.selectOption(`${D} select[name="look"]`, "file");
+  assert.equal(await page.locator(`${D} select[name="look"]`).count(), 0, "il simbolo è uno solo, in misura ISO");
   await okProps();
-  assert.equal((await get("FI1")).look, "file");
-  assert.ok(await width("FI1") > before, "attacchi del file più larghi");
   // configuratore del trattamento aria: variante, dati d'esempio, prova e cambio di tipo in un passo annullabile
   const AC = '[aria-labelledby="ac-title"]';
   const openAir = async (id) => {
@@ -1380,7 +1376,7 @@ await settled();
   await applyAir();
   {
     const f = await get("FI1");
-    assert.deepEqual([f.filter_kind, f.port_size, f.look], ["oil", "1/4", "file"]);
+    assert.deepEqual([f.filter_kind, f.port_size], ["oil", "1/4"]);
     assert.deepEqual(f.params, { flow: "380 Nl/min", flow_drop: "0.07 bar", filtration: "0.01 µm", clogging: "20 %" });
   }
   await openAir("FI1");

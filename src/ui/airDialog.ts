@@ -9,7 +9,6 @@ import {
   type AirChoice, type AirConfig, type AirDrain, type AirFamily, type AirKind,
 } from "../model/airConfig";
 import { buildComponent, paramApplies, TYPES, type Component, type ComponentData, type ParamSpec } from "../model/components";
-import { usesAirArt } from "./airArt";
 import { checkbox, configWindow, el, num, previewSvg, row, select } from "./dialogKit";
 import { optionHelp, paramHelp } from "./help";
 
@@ -180,9 +179,8 @@ export function openAirDialog(opts: AirDialogOptions): () => void {
     const loss = airConfigLoss(opts.comp);
     if (loss) notes.push(["warn", loss]);
     if (opts.comp.symbol) notes.push(["", "Il componente ha un disegno personalizzato: nello schema resta quello."]);
-    else if (!usesAirArt(opts.comp)) notes.push(["warn", "Con il simbolo del file gli attacchi si spostano: dopo Applica controlla i tubi collegati."]);
     if (cfg.kind === "group") {
-      if (gainsRelief(opts.comp)) notes.push(["warn", "Il riduttore del file ha lo scarico: con Applica l'eccesso di pressione a valle esce in atmosfera."]);
+      if (gainsRelief(opts.comp)) notes.push(["warn", "Il riduttore del configuratore ha lo scarico: con Applica l'eccesso di pressione a valle esce in atmosfera."]);
       if (cfg.inlet) notes.push(["", "Nel simbolo la valvola d'ingresso è chiusa; in simulazione parte aperta."]);
     }
     if (cfg.kind === "cool" || cfg.kind === "heat") notes.push(["", "In simulazione la temperatura non cambia: conta solo la caduta di pressione."]);

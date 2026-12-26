@@ -3,6 +3,14 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.77.0 · 2026-12-26
+
+- **Tutti i simboli pneumatici in misura ISO 1219**, anche negli schemi già salvati. Prima compressore, filtri, riduttori, cilindri, valvole AND e OR, strozzatori e altri erano più piccoli della norma o con altre proporzioni.
+- **Schemi già salvati:** i collegamenti restano e la simulazione non cambia. Gli attacchi però si spostano: se un simbolo copre una linea o un componente vicino, va spostato a mano.
+- **Attacchi che cambiano lato:** riduttore pilotato (12), limitatrice (3), moltiplicatore di pressione (2), non ritorno pilotata (21), scarico rapido (3), rubinetto a tre vie (2), bloccaggio dello stelo (L), motore (1).
+- **Voce *Grafica* tolta dai dati dei componenti:** il simbolo è uno solo. Nello scarico rapido resta la scelta tra attacco 3 e silenziatore incorporato, alla voce *Scarico*.
+- **Descrizioni dei simboli:** corretti i riferimenti alle figure della norma.
+
 ## 0.76.0 · 2026-12-26
 
 - **Via i simboli ricavati da Festo e Rexroth.** Gruppo FRL, silenziatore, scarico, scarico con strozzatore e silenziatore con strozzatore usano i disegni dell'editor dei simboli, in misura ISO 1219.

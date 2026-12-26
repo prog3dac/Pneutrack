@@ -57,13 +57,12 @@ describe("configuratore del trattamento dell'aria", () => {
     expect(applyAirConfig(old, { ...g, drain: "auto", lubricator: true })).toMatchObject({ lub_oil: "vg32", params: { drain_min_pressure: "2 bar" } });
   });
 
-  it("gli schemi salvati restano come sono; la finestra avvisa di cosa cambia", () => {
+  it("gli schemi salvati tengono i loro dati; la finestra avvisa di cosa cambia", () => {
     const before = [
       { id: "A", type: "air_filter", filter_kind: "carbon", look: "file" }, { id: "B", type: "frl_unit", filter_drain: "auto", frl_relief: "yes", look: "file", params: { setpoint: "6 bar" } },
       { id: "C", type: "filter_regulator", params: { setpoint: "6 bar" } }, { id: "D", type: "air_filter", filter_kind: "double", look: "file" },
     ];
-    // il gruppo FRL ha sempre il disegno del file; gli altri tengono il simbolo di prima
-    for (const c of before) expect(usesAirArt(c), c.id).toBe(c.type === "frl_unit");
+    for (const c of before) expect(usesAirArt(c), c.id).toBe(true);
     for (const name of ["frl_inlet", "frl_style", "filter_drain", "frl_relief"] as const) expect(optionShown(before[1]!, name), name).toBe(true);
     const b = buildComponent(before[1]!);
     expect([b.frl_parts, b.filter_drain, b.frl_relief]).toEqual(["standard", "auto", "yes"]);
@@ -73,7 +72,7 @@ describe("configuratore del trattamento dell'aria", () => {
     expect(gainsRelief(before[1]!)).toBe(false);
     expect(airConfigLoss(before[3]!)).toContain("doppio");
     expect(airConfigLoss({ id: "S", type: "frl_unit", frl_style: "simplified" })).toContain("semplificato");
-    // vecchi simboli: le scelte restano nei dati; con il disegno del file si passa dal configuratore
+    // i tipi che il configuratore non ha si cambiano nei dati; gli altri passano dal configuratore
     expect(optionShown(before[0]!, "filter_kind")).toBe(true);
     expect(optionShown({ id: "E", type: "air_filter", look: "file" }, "filter_kind")).toBe(false);
     expect(optionShown({ id: "E", type: "air_filter", look: "file" }, "port_size")).toBe(true);
@@ -82,7 +81,7 @@ describe("configuratore del trattamento dell'aria", () => {
   it("le voci nuove della palette sono varianti del configuratore", () => {
     const items = paletteItems(typeList()).filter((i) => CONFIGURABLE_AIR.has(i.type.type));
     expect(items.filter((i) => !usesAirArt(i.data)).map((i) => i.label))
-      .toEqual(["Filtro con indicatore di intasamento", "Filtro doppio", "Gruppo FRL, simbolo semplificato", "Filtro riduttore con manometro"]);
+      .toEqual(["Gruppo FRL, simbolo semplificato"]);
   });
 
   it("il manometro del gruppo si muove solo dove c'è, e la valvola d'ingresso scorre in ogni composizione", () => {

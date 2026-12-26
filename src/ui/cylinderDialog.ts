@@ -15,7 +15,6 @@ import {
   type LinkChange, type LinkRow, type LinkTarget,
 } from "../model/cylinderLinks";
 import { fmtG } from "../model/units";
-import { onlyFileArt, withoutFileArt } from "./cylinderArt";
 import { drawnBox, geometry } from "./symbols";
 
 export interface CylinderDialogOptions {
@@ -93,9 +92,7 @@ export function openCylinderDialog(opts: CylinderDialogOptions): () => void {
   function showTab(t: "cylinder" | "links") {
     tab = t;
     if (t === "cylinder" && !seen) {
-      // chi riapre il configuratore passa alla grafica del file; chi collega solo i sensori tiene il disegno che ha
       seen = true;
-      if (!opts.comp.symbol) cfg.look = "file";
       render();
     }
     body.hidden = t !== "cylinder";
@@ -117,11 +114,7 @@ export function openCylinderDialog(opts: CylinderDialogOptions): () => void {
   const msgs = el("ul", { class: "vc-msgs" });
   const box = el("div", { class: "vd-previewbox" });
   const preview = el("div", { class: "vc-preview vd-preview" });
-  const look = select("cc-look", [["file", "Simbolo del file CILINDRI"], ["classic", "Simbolo delle versioni precedenti"]], cfg.look);
-  look.setAttribute("aria-label", "Grafica");
-  look.addEventListener("change", () => { cfg.look = look.value as CylinderConfig["look"]; refresh(); });
-  info.append(msgs, el("p", { class: "help" }, "Alesaggio, corsa, carico e le altre misure si scrivono nei dati del componente."));
-  box.append(preview, look);
+  box.append(preview);
   bottom.append(info, box);
   body.append(left, mid, right, bottom);
 
@@ -203,14 +196,7 @@ export function openCylinderDialog(opts: CylinderDialogOptions): () => void {
   function refresh() {
     const data = result();
     const notes: [string, string][] = [];
-    const none = withoutFileArt(data), only = onlyFileArt(data);
-    look.disabled = none || only;
-    look.value = none ? "classic" : only ? "file" : cfg.look;
-    if (none) notes.push(["", "Il file CILINDRI non ha questo disegno: resta il simbolo delle versioni precedenti."]);
     if (opts.comp.symbol) notes.push(["", "Il componente ha un disegno personalizzato: nello schema resta quello."]);
-    else if (look.value === "file" && opts.comp.look !== "file") {
-      notes.push(["warn", "Con il simbolo del file gli attacchi si spostano: dopo Applica controlla i tubi collegati."]);
-    }
     if (isSingleKind(cfg.kind) && !cfg.spring) notes.push(["warn", "Senza molla torna indietro solo se lo spinge il carico o la gravità."]);
     if (cfg.kind === "single_pull" && cfg.spring) notes.push(["", "A riposo lo stelo è fuori: la molla lo spinge, l'aria in A lo fa rientrare."]);
     if (data.stroke_adjust === "yes") notes.push(["", "La riduzione della corsa si scrive nei dati del componente."]);

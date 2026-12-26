@@ -11,6 +11,7 @@ import { CONFIGURABLE_AIR } from "../model/airConfig";
 import { hasLubricator, optionApplies, type ComponentData, type OptionName } from "../model/components";
 import { parseSymbol } from "../symbol-editor/library";
 import { bbox, mapItem, type Item } from "../symbol-editor/model";
+import { cloggingIndicator, couplingHalf, proportionalSolenoid, sideGauge, electronicAdjust } from "./isoArt";
 
 type Rect4 = [number, number, number, number];
 type XY = [number, number];
@@ -153,7 +154,35 @@ const groupKey = (auto: boolean, inlet: boolean, parts: string) => `gruppo ${aut
 for (const auto of [false, true]) for (const inlet of [false, true]) for (const parts of ["full", "gauge", "lub", "base"]) {
   COMPOSED[groupKey(auto, inlet, parts)] = group(auto, inlet, parts === "full" || parts === "gauge", parts === "full" || parts === "lub");
 }
-for (const auto of [false, true]) COMPOSED[`${groupKey(auto, false, "full")} chiuso`] = group(auto, false, true, true, false);
+for (const auto of [false, true]) for (const parts of ["full", "gauge"]) {
+  COMPOSED[`${groupKey(auto, false, parts)} chiuso`] = group(auto, false, true, parts === "full", false);
+}
+/** Riduttori e filtri riduttori senza scarico della sovrapressione (manca lo sfogo) o con il manometro. */
+const REGULATOR = [439, 442, 449, 450, 441, 448], VENT = 445, OUTLET = 446;
+const FILTER_REG = [1650, 1651, 1652, 1653, 1654, 1655, 1656, 1657, 1658, 1660, 1661, 1662, 1663];
+const FILTER_REG_FRAME: Item[] = [line(8.5, 0, 9, 0), frame(-8, -6, 16, 10)];
+COMPOSED["pressure_regulator chiuso"] = { pieces: [{ at: [-30, -27], ids: [...REGULATOR, OUTLET], oneWay: true }], shift: 0,
+  ports: { 1: [0, 4, "d"], 2: [0, -4, "u"] }, extra: [] };
+for (const relief of [true, false]) {
+  COMPOSED[`pressure_regulator gauge${relief ? "" : " chiuso"}`] = {
+    pieces: [relief ? { at: [-30, -27], ids: [...REGULATOR, VENT] } : { at: [-30, -27], ids: REGULATOR, oneWay: true }], shift: 0,
+    ports: { 1: [0, 4, "d"], 2: [0, -7, "u"] }, extra: [line(0, -7, 0, -2), ...sideGauge(0, -5)] };
+}
+COMPOSED["filter_regulator chiuso"] = { pieces: [{ at: [-55, -74], ids: FILTER_REG, oneWay: true }], shift: 0,
+  ports: { 1: [-9, 0, "l"], 2: [9, 0, "r"] }, extra: FILTER_REG_FRAME };
+COMPOSED["proportional_regulator"] = { pieces: [{ at: [-29, -27], ids: [439, 442, 446, 448, 449, 450, 445] }], shift: 0,
+  ports: { 1: [-1, 4, "d"], 2: [-1, -4, "u"], 3: [1, 3, "d"] }, extra: proportionalSolenoid(4.5, 1) };
+/** Scarico rapido con la porta 3 al posto del silenziatore incorporato. */
+COMPOSED["quick_exhaust_valve 3"] = { pieces: [{ at: [-78, 35.75], ids: [1606, 1607, 1608, 1609, 1610, 1611, 1612, 1614, 1615, 1616, 1617, 1618, 1623, 1624, 1625, 1626] }],
+  shift: 0, ports: { 1: [-6, 0, "l"], 2: [0, -4, "u"], 3: [6, 0, "r"] }, extra: [] };
+/** Filtri che il foglio non ha: con l'indicatore di intasamento (X12070) e prefiltro con filtro fine. */
+const MANUAL_FILTER = (at: XY): Piece => ({ at, ids: [1323, 1324, 1325, 1326, 1327, 1328, 2092] });
+COMPOSED["air_filter indicator"] = { pieces: [MANUAL_FILTER([-160, -30])], shift: 0, ports: { 1: [-5, 0, "l"], 2: [5, 0, "r"] },
+  extra: [line(-5, 0, -4.75, 0), line(4.75, 0, 5, 0), ...cloggingIndicator()] };
+COMPOSED["air_filter double"] = { pieces: [MANUAL_FILTER([-156.5, -30]), MANUAL_FILTER([-163.5, -30])], shift: 0, ports: { 1: [-9, 0, "l"], 2: [9, 0, "r"] },
+  extra: [line(-9, 0, -8, 0), line(8, 0, 9, 0), frame(-8, -4, 16, 10, "2.4 0.3 0.1 0.3")] };
+for (const kind of ["plain", "check_one", "check_both"]) COMPOSED[`innesto ${kind}`] = { pieces: [], shift: 0, ports: { 1: [0, 5, "d"], 2: [0, -5, "u"] },
+  extra: [line(-0.5, 0, 0.5, 0), ...couplingHalf(1, kind !== "plain"), ...couplingHalf(-1, kind === "check_both")] };
 /**
  * Convertitori: la casella dell'ingresso con la sua lettera e, sulla stessa casella, il segno dell'uscita. L'elettronica
  * integrata è la casella accanto. Le linee dell'attacco sono quelle del misuratore di portata.
@@ -174,62 +203,75 @@ for (const input of Object.keys(INPUT_IDS)) for (const output of Object.keys(OUT
   COMPOSED[converterKey(input, output, electronics)] = { pieces, shift: 0, extra: [],
     ports: input === "F" ? { 1: [0, 3, "d"], 2: [0, -4, "u"] } : input === "P" || input === "T" ? { 1: [0, 1, "d"] } : {} };
 }
+// pressostato elettronico regolabile (X11760): il convertitore con uscita a scambio e la freccia di regolazione
+{
+  const base = COMPOSED[converterKey("P", "switch", false)]!;
+  COMPOSED["pressure_switch electronic"] = { ...base, extra: electronicAdjust() };
+}
 /** Nome di un disegno: una voce del foglio o una composizione. */
 export type AirDrawing = SheetDrawing | (string & {});
 export const AIR_DRAWINGS = Object.keys(DRAWINGS) as SheetDrawing[];
 export const COMPOSED_DRAWINGS = Object.keys(COMPOSED);
 
-/** Con gli attacchi dove erano: il disegno del file vale anche per gli schemi già salvati. */
-const SAME_PORTS = new Set<AirDrawing>(["pressure_gauge", "differential_gauge", "thermometer", "check_valve no", "flow_control_valve", "silencer"]);
-/** Varianti che esistono solo con il disegno del file (riduttori con sfogo, gruppo con la valvola d'ingresso). */
-const ONLY_FILE = new Set<AirDrawing>(["pressure_regulator", "filter_regulator", "filter_regulator auto", "piloted_regulator", "frl_unit", "frl_unit inlet",
-  "flow_meter indicator", "air_filter none", "air_filter oil", "air_filter absorbing", "air_filter coalescing_auto", "heat_exchanger cool", "heat_exchanger heat",
-  ...COMPOSED_DRAWINGS]);
+/**
+ * Disegni che negli schemi salvati prima della 0.70 (senza `look: "file"`) si girano, così gli attacchi restano sullo
+ * stesso lato: un quarto di giro o mezzo giro. Il silenziatore ha già il suo disegno verticale.
+ */
+type Turn = (x: number, y: number) => XY;
+const CW: Turn = (x, y) => [-y, x], CCW: Turn = (x, y) => [y, -x], HALF: Turn = (x, y) => [-x, -y];
+const OLD_TURN: Record<string, Turn> = { air_reservoir: CW, one_way_flow_control: HALF, "pressure_switch mechanical": CCW,
+  "quick_coupling plain": HALF, "quick_coupling check_one": HALF, "quick_coupling check_both": HALF };
+const oldTurn = (c: ComponentData, d: AirDrawing): Turn | undefined => (c.look === "file" ? undefined : OLD_TURN[d]);
 
 /** Disegno del foglio per il componente con le sue opzioni; null se il foglio non ha quella variante. */
 export function airDrawing(c: ComponentData): AirDrawing | null {
   const known = (key: string): AirDrawing | null => (key in DRAWINGS || key in COMPOSED ? key : null);
   switch (c.type) {
-    case "air_filter": return known(`air_filter ${c.filter_kind ?? "manual"}`);
+    // i carboni attivi sono il filtro assorbente
+    case "air_filter": return known(`air_filter ${c.filter_kind === "carbon" ? "absorbing" : c.filter_kind ?? "manual"}`);
     case "flow_meter": return known(c.meter_kind === "indicator" ? "flow_meter indicator" : "flow_meter");
     case "converter": return known(converterKey(c.converter_input ?? "P", c.converter_output ?? "analog", c.electronics === "yes"));
     case "lubricator": return known(`lubricator ${c.lub_drain ?? "no"}`);
     case "pressure_indicator": return known(`pressure_indicator ${c.indicator_kind ?? "optical"}`);
-    case "pressure_switch": return known(`pressure_switch ${c.switch_kind ?? "mechanical"}`);
+    // il vacuostato ha lo stesso simbolo (X11750)
+    case "pressure_switch": return known(`pressure_switch ${c.switch_kind === "vacuum" ? "mechanical" : c.switch_kind ?? "mechanical"}`);
+    // trasduttore X11770: il convertitore di pressione con uscita analogica
+    case "pressure_sensor": return converterKey("P", "analog", false);
     case "check_valve": return known(`check_valve ${c.check_spring ?? "no"}`);
-    case "quick_coupling": return c.coupling_state === "uncoupled" ? known(`quick_coupling ${c.coupling ?? "check_one"}`) : null;
+    case "quick_coupling": return known(`${c.coupling_state === "uncoupled" ? "quick_coupling" : "innesto"} ${c.coupling ?? "check_one"}`);
+    case "quick_exhaust_valve": return c.look === "file" ? c.type : "quick_exhaust_valve 3";
     case "heat_exchanger": return known(`heat_exchanger ${c.exchange_kind ?? "cool"}`);
     case "filter_regulator":
       if (c.filter_drain === "auto") return "filter_regulator auto";
-      return c.relief === "yes" && c.gauge_fitted !== "yes" ? c.type : null;
-    case "pressure_regulator": return c.relief === "yes" && c.gauge_fitted !== "yes" ? c.type : null;
-    case "piloted_regulator": return c.relief === "yes" ? c.type : null;
+      if (c.gauge_fitted === "yes") return known(`${groupKey(false, false, "gauge")}${c.relief === "yes" ? "" : " chiuso"}`);
+      return c.relief === "yes" ? c.type : "filter_regulator chiuso";
+    case "pressure_regulator": {
+      const key = `pressure_regulator${c.gauge_fitted === "yes" ? " gauge" : ""}${c.relief === "yes" ? "" : " chiuso"}`;
+      return known(key);
+    }
     case "frl_unit":
       if (c.frl_parts && c.frl_parts !== "standard") return known(groupKey(c.filter_drain === "auto", c.frl_inlet === "yes", c.frl_parts));
       if (c.frl_inlet === "yes") return "frl_unit inlet";
       if (c.frl_style === "simplified") return null;
       if (c.frl_relief !== "yes") return known(`${groupKey(c.filter_drain === "auto", false, "full")} chiuso`);
       return c.filter_drain === "auto" ? known(groupKey(true, false, "full")) : "frl_unit";
-    // chi ha il simbolo delle versioni precedenti tiene l'attacco in alto
+    // negli schemi fino alla 0.69 l'attacco è in alto
     case "silencer": return c.look === "file" ? "silencer" : "silencer down";
     default: return known(c.type);
   }
 }
 
 /** Il componente si disegna con i simboli del file TRATTAMENTO ARIA. */
-export function usesAirArt(c: ComponentData): boolean {
-  const d = airDrawing(c);
-  return !!d && (SAME_PORTS.has(d) || ONLY_FILE.has(d) || c.look === "file");
-}
+export const usesAirArt = (c: ComponentData): boolean => airDrawing(c) !== null;
 
 /** Opzioni che nel trattamento dell'aria sceglie il configuratore. */
-const VARIANT = new Set<OptionName>(["filter_kind", "lub_drain", "exchange_kind", "frl_inlet", "frl_style", "filter_drain", "frl_relief", "frl_parts", "look"]);
+const VARIANT = new Set<OptionName>(["filter_kind", "lub_drain", "exchange_kind", "frl_inlet", "frl_style", "filter_drain", "frl_relief", "frl_parts"]);
 /** Scelte del configuratore di misura, segnalazione e convertitori. */
 const MEASURE_VARIANT = new Set<OptionName>(["indicator_kind", "meter_kind", "converter_input", "converter_output", "electronics"]);
 /**
- * Opzioni da mostrare nei dati del componente: la grafica solo dove c'è una scelta; nel gruppo FRL con la valvola
- * d'ingresso filtro e riduttore sono quelli del disegno. Le varianti del trattamento aria disegnate con il file si
- * scelgono nel configuratore; i componenti con il simbolo delle versioni precedenti tengono qui le loro scelte.
+ * Opzioni da mostrare nei dati del componente: `look` solo dove cambia gli attacchi; nel gruppo FRL con la valvola
+ * d'ingresso filtro e riduttore sono quelli del disegno. Le varianti del trattamento aria si
+ * scelgono nel configuratore, tranne quelle che il configuratore non ha.
  */
 export function optionShown(c: ComponentData, name: OptionName): boolean {
   if (!optionApplies(c, name)) return false;
@@ -243,11 +285,12 @@ export function optionShown(c: ComponentData, name: OptionName): boolean {
     if (name === "filter_drain") return false;
     if (c.filter_drain === "auto" && (name === "relief" || name === "gauge_fitted")) return false;
   }
+  // tipi di filtro che il configuratore non ha: si cambiano da qui
+  if (name === "filter_kind" && ["carbon", "indicator", "double"].includes(c.filter_kind ?? "")) return true;
   if (CONFIGURABLE_AIR.has(c.type) && VARIANT.has(name) && usesAirArt(c)) return false;
   if (c.type === "frl_unit" && c.frl_inlet === "yes" && ["frl_style", "filter_drain", "frl_relief", "look"].includes(name)) return false;
-  if (name !== "look") return true;
-  const d = airDrawing(c);
-  return !!d && !SAME_PORTS.has(d) && !ONLY_FILE.has(d);
+  // il disegno è sempre quello in misura ISO: la scelta resta dove cambia gli attacchi
+  return name !== "look" || c.type === "quick_exhaust_valve";
 }
 
 const SOURCE = parseSymbol((raw as { symbol?: unknown }).symbol ?? raw, "symbol");
@@ -283,6 +326,14 @@ const DIRS: Record<string, XY> = { l: [-1, 0], r: [1, 0], u: [0, -1], d: [0, 1] 
 /** Lato di una casella della valvola d'ingresso: di tanto scorre quando si apre. */
 const BOX = 4;
 
+/** Disegno del componente dello schema, girato dove serve perché gli attacchi restino sul loro lato. */
+export function componentAirArt(c: ComponentData, open = false): AirArt | null {
+  const key = airDrawing(c), art = key ? airArt(key, open) : null, turn = key ? oldTurn(c, key) : undefined;
+  if (!art || !turn) return art;
+  return { items: art.items.map((it) => mapItem(it, turn)),
+    ports: art.ports.map((p) => { const [x, y] = turn(p.x, p.y); return { name: p.name, x, y, dir: turn(...p.dir) }; }) };
+}
+
 /** Disegno del componente; `open` sposta la valvola d'ingresso del gruppo FRL, che nel foglio è chiusa. */
 export function airArt(d: AirDrawing, open = false): AirArt | null {
   const composed = COMPOSED[d], sheet = d in DRAWINGS ? (d as SheetDrawing) : null;
@@ -290,7 +341,7 @@ export function airArt(d: AirDrawing, open = false): AirArt | null {
   const src: Pick<Drawing, "ports" | "extra"> = composed ?? DRAWINGS[sheet!];
   let items = composed ? composed.pieces.flatMap((p) => pieceItems(p, composed.shift))
     : sheetItems(sheet!).map((it) => moved(it, -DRAWINGS[sheet!].at[0], -DRAWINGS[sheet!].at[1]));
-  if (!items.length) return null;
+  if (!items.length && !src.extra?.length) return null;
   let valve: Item[] | undefined;
   if (d.endsWith(" inlet")) {
     // le due caselle con molla e comando stanno nei 4M prima del filtro, 2M dopo l'attacco 1
@@ -304,7 +355,7 @@ export function airArt(d: AirDrawing, open = false): AirArt | null {
     });
   }
   let gauge: AirArt["gauge"];
-  if (d.startsWith("frl_unit") || d.startsWith("gruppo")) {
+  if (d.startsWith("frl_unit") || d.startsWith("gruppo") || d.includes(" gauge")) {
     const dial = items.find((it) => it.t === "circle" && it.r === 2);
     if (dial?.t === "circle") {
       const { x, y, r } = dial;
