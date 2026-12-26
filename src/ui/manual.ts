@@ -1,19 +1,15 @@
 /**
- * Manuale d'uso dentro l'app: le tre parti di docs/manuale lette come testo al momento della build
- * (restano disponibili anche senza rete) e trasformate in HTML da un lettore Markdown ridotto, che conosce
+ * Manuale d'uso dentro l'app: le tre parti di docs/manuale lette come testo (`manualText.ts`, caricato
+ * alla prima apertura e disponibile anche senza rete) e trasformate in HTML da un lettore Markdown ridotto, che conosce
  * solo quello che il manuale usa: titoli, paragrafi, elenchi, tabelle, blocchi di codice, `codice`,
  * **grassetto**, *corsivo*, collegamenti e ancore `<a id>`. Tutto il testo è sottoposto a escape.
  */
-import README from "../../docs/manuale/README.md?raw";
-import CALCOLI from "../../docs/manuale/calcoli.md?raw";
-import COMPONENTI from "../../docs/manuale/componenti.md?raw";
-
-export interface ManualPart { file: string; title: string; text: string }
+export interface ManualPart { file: string; title: string }
 
 export const MANUAL_PARTS: ManualPart[] = [
-  { file: "README.md", title: "Uso e convenzioni", text: README },
-  { file: "calcoli.md", title: "Come calcola la simulazione", text: CALCOLI },
-  { file: "componenti.md", title: "Componenti e parametri", text: COMPONENTI },
+  { file: "README.md", title: "Uso e convenzioni" },
+  { file: "calcoli.md", title: "Come calcola la simulazione" },
+  { file: "componenti.md", title: "Componenti e parametri" },
 ];
 
 /** documenti fuori dal manuale (../interfaccia.md...): si aprono su GitHub */
@@ -44,7 +40,7 @@ export function inline(src: string): string {
   s = esc(s);
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   s = s.replace(/(^|[^*\w])\*([^*\s][^*]*)\*(?!\w)/g, "$1<em>$2</em>");
-  s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (all, text: string, href: string) => {
+  s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, text: string, href: string) => {
     const t = linkTarget(href.replace(/&amp;/g, "&"));
     if (!t) return text;
     if (t.url) return `<a href="${t.url}" target="_blank" rel="noopener">${text}</a>`;

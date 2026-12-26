@@ -34,3 +34,14 @@ describe("simbolo del cilindro in simulazione", () => {
     });
   }
 });
+
+it("i disegni tenuti in memoria seguono i dati e lo stato, e restano uguali dopo molti altri", () => {
+  const valve = (fn: string): ComponentData => ({ id: "V", type: "directional_valve", function: fn, actuation_14: "solenoid", actuation_12: "spring" });
+  const rest = geometry(valve("5/2"), { position: "12" }), copy = structuredClone(rest);
+  expect(geometry(valve("5/2"), { position: "14" }).svg).not.toBe(rest.svg);
+  expect(Object.keys(geometry(valve("3/2")).ports)).not.toEqual(Object.keys(rest.ports));
+  const cylinder: ComponentData = { id: "C", type: "double_acting_cylinder", params: { bore: "32 mm", rod: "12 mm", stroke: "100 mm" } };
+  for (let i = 0; i < 1500; i++) geometry(cylinder, { stroke: i / 1500 });
+  expect(geometry(cylinder, { stroke: 0 }).svg).not.toBe(geometry(cylinder, { stroke: 1 }).svg);
+  expect(geometry(valve("5/2"), { position: "12" })).toEqual(copy);
+});

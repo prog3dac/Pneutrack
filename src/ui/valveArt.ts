@@ -166,7 +166,7 @@ function extractControls(items: Item[], issues: string[]): Map<string, ControlAr
 }
 
 /** Contenuto di una casella letto dal disegno: frecce, bocche chiuse e collegamenti senza verso. */
-export function readCell(items: Item[], w: number, h: number, ports: PortArt[]): BoxItem[] | null {
+export function readCell(items: Item[], h: number, ports: PortArt[]): BoxItem[] | null {
   const portAt = (p: readonly number[]): string | null => {
     const top = close(p[1]!, 0, 0.05), bottom = close(p[1]!, h, 0.05);
     if (!top && !bottom) return null;
@@ -244,7 +244,7 @@ function extractWays(items: Item[], issues: string[]): Map<Ways, WaysArt> {
         const b = bbox(i);
         return b[0] >= r.x - 0.02 && b[2] <= r.x + w + 0.02 && b[1] >= r.y - 0.02 && b[3] <= r.y + h + 0.02;
       }).map((i) => mapItem(i, (x, y) => [x - r.x, y - r.y]));
-      const box = readCell(inside, w, h, ports);
+      const box = readCell(inside, h, ports);
       if (!box) { issues.push(`${head.s}: una casella non si legge (freccia che non parte da una bocca).`); continue; }
       cells.push({ box, items: inside });
     }

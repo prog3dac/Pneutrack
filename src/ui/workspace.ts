@@ -137,7 +137,6 @@ export class FolderStore implements Store {
   label: string;
   readonly readOnly: boolean;
   private cache = new Map<string, { lastModified: number; project: Project | null }>();
-  private entries: Entry[] = [];
 
   constructor(readonly root: DirEntry, readonly info: WorkspaceInfo) {
     this.readOnly = info.version > WORKSPACE_VERSION;
@@ -173,7 +172,6 @@ export class FolderStore implements Store {
       if (ids.has(e.project.id)) e.project = { ...e.project, id: FILE_ID + e.file };
       ids.add(e.project.id);
     }
-    this.entries = out;
     return out;
   }
 

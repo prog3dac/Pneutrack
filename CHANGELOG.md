@@ -3,6 +3,11 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.75.1 · 2026-12-26
+
+- **Schemi grandi più fluidi in simulazione:** il disegno di ogni fotogramma costa circa la metà. Con 10 cilindri l'animazione resta a 60 immagini al secondo.
+- **Avvio più leggero:** il manuale e le novità si caricano solo quando si aprono (anche senza rete, con l'app installata). Il file principale passa da 672 a 393 kB.
+
 ## 0.75.0 · 2026-12-26
 
 - **I risultati degli schemi già salvati cambiano un po':** i file si aprono uguali, ma tempi e consumo sono più vicini a quelli reali. Negli esempi il consumo sale del 7-19 % e i cicli automatici durano il 19-31 % in più.
