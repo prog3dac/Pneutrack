@@ -66,7 +66,7 @@ import { displayText, openMeasureDialog } from "./measureDialog";
 import { openCylinderDialog } from "./cylinderDialog";
 import { camCylinder, renameCam } from "../model/cams";
 import { applyLinkChanges, linkedCylinder, linkSummary, linkTargets } from "../model/cylinderLinks";
-import { CONFIGURABLE_CYLINDERS, profileRows, profileText } from "../model/cylinderConfig";
+import { CONFIGURABLE_CYLINDERS, hasLoadProfile, profileRows } from "../model/cylinderConfig";
 import { sanitizeValve, valveTemplate } from "../model/valveConfig";
 import { labelSpot } from "./labels";
 import { contextMenuItems, placeMenu, type LineEnd, type MenuAct, type MenuEntry, type MenuTarget } from "./contextMenu";
@@ -1653,56 +1653,35 @@ function replaceComponent(id: string, data: ComponentData) {
   });
 }
 
-/** Profilo di forza lungo la corsa, al posto del carico costante: una riga per punto. */
+/** Riassunto del profilo di forza e pulsante che ne apre la scheda. */
 function loadProfileField(comp: ComponentData): HTMLElement {
   const box = document.createElement("div");
   box.className = "load-profile";
-  const cap = document.createElement("div");
-  cap.className = "vc-caption";
-  cap.textContent = "Profilo di forza (posizione dallo stelo rientrato, forza contro l'uscita)";
-  box.append(cap);
-  const rows = profileRows(comp.load_profile);
-  const save = (next: [string, string][]) => mutate(() => {
-    const c = byId(comp.id)!, text = profileText(next);
-    if (text) c.load_profile = text; else delete c.load_profile;
-  });
-  rows.forEach((r, i) => {
-    const line = document.createElement("div");
-    line.className = "cc-prow";
-    const cell = (k: 0 | 1, label: string) => {
-      const inp = document.createElement("input");
-      inp.name = `profile-${k ? "f" : "x"}-${i}`;
-      inp.value = r[k];
-      inp.setAttribute("aria-label", `${label} ${i + 1}`);
-      inp.addEventListener("change", () => save(rows.map((q, j) => (j !== i ? q : k ? [q[0], inp.value] : [inp.value, q[1]]))));
-      return inp;
-    };
-    const rm = button("×", () => save(rows.filter((_, j) => j !== i)), "", "", "icon");
-    rm.setAttribute("aria-label", `Togli il punto ${i + 1}`);
-    line.append(cell(0, "Posizione"), cell(1, "Forza"), rm);
-    box.append(line);
-  });
-  box.append(button("Aggiungi punto", () => {
-    let end = comp.params?.stroke ?? "0 mm";
-    try { end = fmtMm(workingStroke(buildComponent(comp)) * 1000); } catch { /* misure da correggere: si parte dalla corsa scritta */ }
-    save([...rows, rows.length ? [end, rows[rows.length - 1]![1]] : ["0 mm", "0 N"]]);
-  }, "Con almeno un punto il profilo sostituisce il carico costante", "add-profile"));
+  const n = profileRows(comp.load_profile).length;
+  const p = document.createElement("p");
+  p.className = "help";
+  const side = comp.load_profile_side === "out" ? ", solo in uscita" : comp.load_profile_side === "in" ? ", solo in rientro" : "";
+  p.textContent = n ? `Profilo di forza con ${n} ${n === 1 ? "punto" : "punti"}${side}: sostituisce il carico costante.`
+    : "Il carico è costante lungo la corsa.";
+  box.append(p, button("Profilo di forza…", () => configureCylinder(comp.id, { tab: "force" }),
+    "Forza che cambia lungo la corsa, a confronto con la spinta del cilindro", "force-profile", "wide"));
   return box;
 }
 
 /**
  * Apre il configuratore sul cilindro: anche il cambio di tipo e i collegamenti di sensori e finecorsa sono un
- * solo passo annullabile. Un cilindro su un altro foglio si apre solo sulla scheda Sensori e finecorsa.
+ * solo passo annullabile. Un cilindro su un altro foglio si apre solo sulla scheda Sensori e finecorsa, uno fuori
+ * dal configuratore anche su quella del profilo di forza.
  */
-function configureCylinder(id: string, open: { tab?: "cylinder" | "links"; addKey?: string } = {}) {
+function configureCylinder(id: string, open: { tab?: "cylinder" | "force" | "links"; addKey?: string } = {}) {
   const comp = anyById(id);
   if (!comp || sim) return;
-  // il resto della finestra sa configurare solo i cilindri del configuratore, e solo sul foglio aperto
-  const here = !!byId(id) && CONFIGURABLE_CYLINDERS.has(comp.type);
+  // la variante si sceglie solo per i cilindri del configuratore; da un altro foglio solo sensori e finecorsa
+  const here = !!byId(id), fixedType = here && !CONFIGURABLE_CYLINDERS.has(comp.type);
   openCylinderDialog({
     comp: structuredClone(comp),
     targets: linkTargets(allComponents()),
-    tab: open.tab, addKey: open.addKey, linksOnly: !here,
+    tab: open.tab, addKey: open.addKey, linksOnly: !here, fixedType,
     onApply: (data, links) => {
       mutate(() => {
         if (here) {
@@ -2446,7 +2425,7 @@ function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: Com
   for (const p of catalogParams) if (paramApplies(comp, p.name) && !(valve && p.name === "flow")) more.append(paramInput(comp, p));
   if (simParams.length) heading(more, "Parametri di simulazione");
   for (const p of simParams) if (paramApplies(comp, p.name) && !(valve && p.name === "flow")) more.append(paramInput(comp, p));
-  if (meta?.params.some((p) => p.name === "load") && meta.params.some((p) => p.name === "stroke")) {
+  if (hasLoadProfile(comp.type)) {
     if (comp.load_profile) {
       const load = more.querySelector<HTMLInputElement>('input[name="param-load"]');
       if (load) { load.disabled = true; load.title = "Con il profilo di forza il carico costante non conta"; }

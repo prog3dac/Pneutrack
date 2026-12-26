@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.76.0**.
+Aggiornato alla versione **0.77.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -136,8 +136,7 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    funzionamento, la presa della pinza e il pistone magnetico; a sinistra il lato posteriore (ammortizzo,
    avanzamento a molla, stelo passante, corsa regolabile), a destra il lato anteriore (ammortizzo, ritorno a
    molla). Una scelta non possibile è spenta e il suggerimento dice perché. **Le misure non sono nella finestra**:
-   alesaggio, corsa, riduzione della corsa, carico e profilo di forza (*Aggiungi punto*) stanno nei dati del
-   componente. Cambiando famiglia, un dato obbligatorio che manca parte dal valore della palette. Sotto
+   alesaggio, corsa, riduzione della corsa e carico costante stanno nei dati del componente. Cambiando famiglia, un dato obbligatorio che manca parte dal valore della palette. Sotto
    l'anteprima si sceglie la grafica: quella del file `CILINDRI`, che hanno i componenti nuovi, o quella delle
    versioni precedenti, che gli schemi salvati tengono finché non si riapre il configuratore. Con la grafica del
    file gli attacchi sono in altri punti: dopo *Applica* vanno controllati i tubi. L'accoppiamento magnetico del
@@ -175,6 +174,16 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    20 °C. Il pressostato elettronico e il sensore di pressione degli schemi già salvati restano come sono: aprendo il
    configuratore diventano convertitori di pressione con gli stessi dati.
 
+   **Profilo di forza.** La scheda *Profilo di forza* della stessa finestra (o il pulsante *Profilo di forza…* nei
+   dati del componente) descrive una forza che cambia lungo la corsa, al posto del carico costante. I punti si
+   scrivono in tabella (posizione dal fondello in mm, forza in N) o si trascinano nel grafico. *La forza agisce*
+   dice come: **nei due versi** (peso, molla: frena l'uscita e aiuta il rientro), **solo in uscita** (pressare,
+   tagliare) o **solo in rientro** (tirare). Con un verso solo è una resistenza, sempre positiva: non spinge lo
+   stelo. La linea verde è la spinta netta da fermo alla *pressione di confronto*, che serve solo al grafico e non
+   si salva; se il profilo la supera, la scheda dice dove si ferma lo stelo. In moto la spinta è minore: serve
+   margine. Il grafico mostra anche le quote di sensori e finecorsa. Se la corsa si accorcia e un punto resta
+   fuori, *Adatta alla corsa* taglia il profilo tenendo la forza che aveva a quella quota.
+
    **Sensori e finecorsa.** Nella finestra del cilindro (*Configura cilindro…*) la scheda *Sensori e
    finecorsa* elenca in una tabella gli elementi dello schema che il cilindro aziona: finecorsa elettrici,
    sensori di prossimità, valvole con comando meccanico (rullo, tastatore, leva unidirezionale, lato per
@@ -187,8 +196,8 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    Nelle opzioni dell'elemento il collegamento si legge («C1 a 80 mm dal fondello (40 %)») e si modifica con
    *Modifica nel cilindro C1…*; un elemento non collegato ha *Collega a un cilindro…*, che apre la scheda
    del cilindro scelto con la riga già aggiunta. I cilindri fuori dal configuratore (con bloccaggio, a
-   soffietto, a membrana) hanno il pulsante *Sensori e finecorsa…*, che apre solo questa scheda; lo stesso
-   vale per un cilindro che sta su un altro foglio.
+   soffietto, a membrana) hanno il pulsante *Sensori e finecorsa…*, che apre la finestra senza la scheda della variante. Un cilindro che
+   sta su un altro foglio apre solo questa scheda.
 3. **Validazione.** Mentre si disegna, lo schema viene controllato. Gli **errori** (porta di lavoro non
    collegata, sorgenti a pressioni diverse sulla stessa linea, alimentazione che scarica direttamente,
    pressione oltre la `max_pressure` di un componente, finecorsa che indica un cilindro inesistente,

@@ -7,7 +7,8 @@
  */
 import { buildComponent, TYPES, workingStroke, type ComponentData, type CushionEnd } from "../model/components";
 import {
-  applyCylinderConfig, CYLINDER_FAMILIES, cylinderConfigOf, FAMILY_KINDS, familyOf, hasCushions, isSingleKind,
+  applyCylinderConfig, CYLINDER_FAMILIES, cylinderConfigOf, FAMILY_KINDS, familyOf, hasCushions, hasLoadProfile, isSingleKind,
+  setLoadProfile,
   type CylinderConfig, type CylinderKind,
 } from "../model/cylinderConfig";
 import {
@@ -16,6 +17,7 @@ import {
 } from "../model/cylinderLinks";
 import { fmtG } from "../model/units";
 import { onlyFileArt, withoutFileArt } from "./cylinderArt";
+import { renderForceTab, type ForceTabState } from "./forceProfile";
 import { drawnBox, geometry } from "./symbols";
 
 export interface CylinderDialogOptions {
@@ -23,11 +25,13 @@ export interface CylinderDialogOptions {
   /** elementi dello schema che un cilindro può azionare (scheda Sensori e finecorsa) */
   targets?: LinkTarget[];
   /** scheda aperta all'inizio */
-  tab?: "cylinder" | "links";
+  tab?: "cylinder" | "force" | "links";
   /** elemento da aggiungere subito alla scheda (collegato dalle sue opzioni) */
   addKey?: string;
   /** solo la scheda Sensori e finecorsa (il cilindro è su un altro foglio) */
   linksOnly?: boolean;
+  /** il tipo non è del configuratore (bloccaggio, soffietto, muscolo…): niente scheda della variante */
+  fixedType?: boolean;
   /** il cilindro configurato e le modifiche da riportare negli elementi che aziona */
   onApply(data: ComponentData, links: LinkChange[]): void;
 }
@@ -86,11 +90,13 @@ export function openCylinderDialog(opts: CylinderDialogOptions): () => void {
   const tabs = el("div", { class: "cc-tabs", role: "tablist" });
   const tabCyl = el("button", { type: "button", role: "tab", class: "cc-tab", "data-tab": "cylinder" }, isCyl ? "Cilindro" : "Attuatore");
   const tabLinks = el("button", { type: "button", role: "tab", class: "cc-tab", "data-tab": "links" }, "Sensori e finecorsa");
-  tabs.append(tabCyl, tabLinks);
-  dialog.append(header, tabs, body, links, footer);
-  tabs.hidden = !linkable;
-  let tab: "cylinder" | "links" = opts.linksOnly ? "links" : opts.tab ?? "cylinder";
-  function showTab(t: "cylinder" | "links") {
+  const tabForce = el("button", { type: "button", role: "tab", class: "cc-tab", "data-tab": "force" }, "Profilo di forza");
+  const force = el("div", { class: "cc-links" });
+  const forceState: ForceTabState = { rows: cfg.profile, side: cfg.profileSide, bar: "6" };
+  tabs.append(tabCyl, tabForce, tabLinks);
+  dialog.append(header, tabs, body, force, links, footer);
+  let tab: "cylinder" | "force" | "links" = opts.linksOnly ? "links" : opts.tab ?? (opts.fixedType ? "force" : "cylinder");
+  function showTab(t: "cylinder" | "force" | "links") {
     tab = t;
     if (t === "cylinder" && !seen) {
       // chi riapre il configuratore passa alla grafica del file; chi collega solo i sensori tiene il disegno che ha
@@ -100,13 +106,25 @@ export function openCylinderDialog(opts: CylinderDialogOptions): () => void {
     }
     body.hidden = t !== "cylinder";
     links.hidden = t !== "links";
+    force.hidden = t !== "force";
+    tabForce.classList.toggle("on", t === "force");
+    tabForce.setAttribute("aria-selected", String(t === "force"));
+    if (t === "force") {
+      const stroke = strokeNow();
+      const marks = stroke ? rows.map((q) => ({ name: q.key, x: rowPosition(q, stroke) })).filter((q): q is { name: string; x: number } => q.x !== null) : [];
+      renderForceTab(force, forceState, { comp: result(), stroke, marks });
+    }
     tabCyl.classList.toggle("on", t === "cylinder");
     tabLinks.classList.toggle("on", t === "links");
     tabCyl.setAttribute("aria-selected", String(t === "cylinder"));
     tabLinks.setAttribute("aria-selected", String(t === "links"));
   }
-  tabCyl.disabled = !!opts.linksOnly;
+  tabCyl.disabled = !!opts.linksOnly || !!opts.fixedType;
   if (opts.linksOnly) tabCyl.title = "Il cilindro è su un altro foglio: qui si modificano solo sensori e finecorsa";
+  else if (opts.fixedType) tabCyl.title = "Questo componente non ha varianti da scegliere";
+  tabForce.title = opts.linksOnly ? tabCyl.title : "";
+  tabForce.disabled = !!opts.linksOnly;
+  tabForce.addEventListener("click", () => showTab("force"));
   tabCyl.addEventListener("click", () => showTab("cylinder"));
   tabLinks.addEventListener("click", () => showTab("links"));
   const left = el("fieldset", { class: "vd-side vd-side-14" });
@@ -120,7 +138,7 @@ export function openCylinderDialog(opts: CylinderDialogOptions): () => void {
   const look = select("cc-look", [["file", "Simbolo del file CILINDRI"], ["classic", "Simbolo delle versioni precedenti"]], cfg.look);
   look.setAttribute("aria-label", "Grafica");
   look.addEventListener("change", () => { cfg.look = look.value as CylinderConfig["look"]; refresh(); });
-  info.append(msgs, el("p", { class: "help" }, "Alesaggio, corsa, carico e le altre misure si scrivono nei dati del componente."));
+  info.append(msgs, el("p", { class: "help" }, "Alesaggio, corsa, carico e le altre misure si scrivono nei dati del componente; il carico che cambia lungo la corsa nella scheda Profilo di forza."));
   box.append(preview, look);
   bottom.append(info, box);
   body.append(left, mid, right, bottom);
@@ -198,7 +216,13 @@ export function openCylinderDialog(opts: CylinderDialogOptions): () => void {
   }
 
   /** il componente con le scelte fatte finora */
-  const result = (): ComponentData => applyCylinderConfig(opts.comp, cfg);
+  const result = (): ComponentData => {
+    cfg.profileSide = forceState.side;
+    if (!opts.fixedType && !opts.linksOnly) return applyCylinderConfig(opts.comp, cfg);
+    const same = structuredClone(opts.comp);
+    if (opts.fixedType) setLoadProfile(same, cfg.profile, cfg.profileSide);
+    return same;
+  };
 
   function refresh() {
     const data = result();
@@ -234,7 +258,7 @@ export function openCylinderDialog(opts: CylinderDialogOptions): () => void {
 
   /** corsa di lavoro del cilindro [m] */
   function strokeNow(): number | undefined {
-    try { return workingStroke(buildComponent({ ...result(), id: cylId || "C" })) || undefined; } catch { return undefined; }
+    try { return workingStroke(buildComponent({ ...result(), load_profile: undefined, load_profile_side: undefined, id: cylId || "C" })) || undefined; } catch { return undefined; }
   }
 
   function linksCount() {
@@ -390,7 +414,13 @@ export function openCylinderDialog(opts: CylinderDialogOptions): () => void {
       "quota intermedia preme il rullo per ±2 mm. Il sensore rileva il pistone entro il suo campo."));
   }
 
-  function render() { renderSides(); renderMid(); refresh(); if (linkable) renderLinks(); }
+  function render() { renderSides(); renderMid(); refresh();
+    // la variante scelta decide quali schede servono (i rotanti e i motori non hanno corsa)
+    tabForce.hidden = !hasLoadProfile(result().type);
+    tabLinks.hidden = !linkable;
+    tabs.hidden = tabForce.hidden && tabLinks.hidden;
+    if (linkable) renderLinks();
+  }
 
   apply.addEventListener("click", () => {
     const out = result();
@@ -403,7 +433,8 @@ export function openCylinderDialog(opts: CylinderDialogOptions): () => void {
   document.body.append(overlay);
   render();
   showTab(tab);
-  if (tab === "cylinder") mid.querySelector<HTMLElement>("[aria-pressed=true]")?.focus(); else links.querySelector<HTMLElement>("select, input")?.focus();
+  if (tab === "cylinder") mid.querySelector<HTMLElement>("[aria-pressed=true]")?.focus();
+  else (tab === "force" ? force : links).querySelector<HTMLElement>("select, input")?.focus();
   return close;
 }
 

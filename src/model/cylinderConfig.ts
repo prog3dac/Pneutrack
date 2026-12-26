@@ -5,7 +5,9 @@
  * che il nuovo tipo conosce; quelli che non conosce si tolgono e quelli obbligatori che mancano prendono il valore
  * della palette, così il componente resta valido.
  */
-import { cushionEnd, CUSHIONING_CHOICES, TYPES, type ComponentData, type CushionEnd, type Cushioning } from "./components";
+import { cushionEnd, CUSHIONING_CHOICES, parseLoadProfile, profileForce, TYPES,
+  type ComponentData, type CushionEnd, type Cushioning, type ProfileSide } from "./components";
+import { fmtG } from "./units";
 
 export type CylinderKind = "single_push" | "single_pull" | "double" | "double_rod" | "rodless"
   | "gripper_double" | "gripper_single" | "rotary_double" | "rotary_single" | "motor_one_way" | "motor_reversible";
@@ -59,6 +61,8 @@ export interface CylinderConfig {
   params: Record<string, string>;
   /** profilo di forza: righe [posizione, forza] come scritte ("50", "200 N"); nessuna riga = carico costante */
   profile: [string, string][];
+  /** verso in cui agisce il profilo */
+  profileSide: ProfileSide;
 }
 
 export function cylinderKindOf(c: ComponentData): CylinderKind {
@@ -114,6 +118,7 @@ export function cylinderConfigOf(c: ComponentData): CylinderConfig {
     look: c.look === "file" ? "file" : "classic",
     params: { ...c.params },
     profile: profileRows(c.load_profile),
+    profileSide: profileSideOf(c),
   };
 }
 
@@ -149,9 +154,37 @@ export function applyCylinderConfig(c: ComponentData, cfg: CylinderConfig): Comp
   if (has("motor_kind")) out.motor_kind = cfg.kind === "motor_one_way" ? "one_way" : "reversible";
   if (has("magnet")) out.magnet = cfg.magnet ? "yes" : "no";
   if (cfg.look === "file") out.look = "file";
-  const profile = profileText(cfg.profile);
-  if (profile && def.params.some((p) => p.name === "load") && def.params.some((p) => p.name === "stroke")) out.load_profile = profile;
+  if (hasLoadProfile(type)) setLoadProfile(out, cfg.profile, cfg.profileSide);
   return out;
+}
+
+/** Tipi con il profilo di forza: quelli con un carico e una corsa. */
+export function hasLoadProfile(type: string): boolean {
+  const names = TYPES.get(type)?.params.map((p) => p.name) ?? [];
+  return names.includes("load") && names.includes("stroke");
+}
+const profileSideOf = (c: ComponentData): ProfileSide =>
+  c.load_profile_side === "out" || c.load_profile_side === "in" ? c.load_profile_side : "both";
+
+/** Scrive il profilo nel componente; senza punti toglie anche il verso, che nei due versi non si scrive. */
+export function setLoadProfile(c: ComponentData, rows: [string, string][], side: ProfileSide): void {
+  const text = profileText(rows);
+  if (text) c.load_profile = text; else delete c.load_profile;
+  if (text && side !== "both") c.load_profile_side = side; else delete c.load_profile_side;
+}
+
+/**
+ * Profilo tagliato alla corsa [m]: i punti oltre la corsa si tolgono e a fine corsa resta la forza che il profilo
+ * aveva lì. `null` se nessun punto è oltre la corsa o se una riga non si legge.
+ */
+export function fitProfile(rows: [string, string][], stroke: number): [string, string][] | null {
+  let pts: [number, number][];
+  try { pts = parseLoadProfile(profileText(rows), Infinity); } catch { return null; }
+  const inside = pts.filter(([x]) => x <= stroke + 1e-9);
+  if (inside.length === pts.length) return null;
+  if (!inside.some(([x]) => Math.abs(x - stroke) < 1e-9)) inside.push([stroke, profileForce(pts, stroke)]);
+  const num = (v: number, digits: number) => fmtG(Number(v.toFixed(digits)));
+  return inside.map(([x, f]) => [`${num(x * 1000, 3)} mm`, `${num(f, 1)} N`]);
 }
 
 const UNIT: Partial<Record<string, string>> = { length: "mm", force: "N", mass: "kg", angle: "deg", pressure: "bar" };

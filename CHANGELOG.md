@@ -3,6 +3,13 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.77.0 · 2026-12-26
+
+- **Pagina «Profilo di forza» nella finestra del cilindro.** La forza lungo la corsa si vede in un grafico: i punti si trascinano o si scrivono in tabella. La linea verde è la spinta del cilindro alla pressione scelta; se non basta, la pagina dice dove si ferma lo stelo. Si vedono anche le quote di sensori e finecorsa.
+- **Verso della forza**, dato nuovo: nei due versi (peso, molla), solo in uscita (pressare, tagliare) o solo in rientro (tirare). Con un verso solo la forza frena lo stelo ma non lo spinge indietro.
+- **Corsa accorciata:** se un punto del profilo resta fuori, *Adatta alla corsa* lo corregge.
+- La tabella dei punti non è più nei dati del componente: al suo posto c'è il pulsante *Profilo di forza…*. Gli schemi già salvati si aprono e si comportano come prima.
+
 ## 0.76.0 · 2026-12-26
 
 - **Via i simboli ricavati da Festo e Rexroth.** Gruppo FRL, silenziatore, scarico, scarico con strozzatore e silenziatore con strozzatore usano i disegni dell'editor dei simboli, in misura ISO 1219.

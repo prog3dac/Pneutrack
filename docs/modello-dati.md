@@ -525,6 +525,8 @@ cambia gli schemi già fatti.
   `magnetic` (accoppiamento magnetico).
 - `load_profile` (cilindri con il parametro `load`): forza lungo la corsa, coppie «posizione: forza» separate
   da `;`, con la posizione dal fondello. Tra i punti la forza varia in linea retta; sostituisce `load`.
+- `load_profile_side`: verso del profilo. Se manca, la forza agisce nei due versi; `out` è una resistenza solo in
+  uscita, `in` solo in rientro (forze non negative).
 
 ```json
 {"id": "C1", "type": "double_acting_cylinder", "params": {"bore": "32 mm", "stroke": "100 mm"},
