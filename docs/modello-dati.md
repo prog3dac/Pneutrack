@@ -499,20 +499,20 @@ cambia gli schemi già fatti.
 
 ## Cilindri: varianti e profilo di forza
 
-- `look` (cilindri, pinze, rotanti, motori): `classic` (se manca: simbolo delle versioni precedenti) o `file`
-  (simbolo del file CILINDRI, scritto nei componenti nuovi). Cambia il disegno e il punto degli attacchi.
-- `look` negli altri componenti pneumatici: `classic` (se manca) o `file` (simbolo del file TRATTAMENTO ARIA). In
+- `look`: `classic` (se manca) o `file` (scritto nei componenti nuovi). Il simbolo è lo stesso, in misura ISO 1219;
+  con `classic` è girato dove serve, così gli attacchi stanno sul lato che avevano fino alla 0.69: serbatoio,
+  silenziatore, regolatore unidirezionale, innesto rapido staccato, pressostato e attuatore rotante. In
   `quick_exhaust_valve` `file` toglie la porta 3 (silenziatore incorporato).
 - `relief` (`pressure_regulator`, `filter_regulator`, `piloted_regulator`): `no` (se manca) o `yes`, sfogo della
-  sovrapressione in atmosfera; con `yes` e senza manometro il simbolo è quello del file.
+  sovrapressione in atmosfera.
 - `frl_inlet` (`frl_unit`): `no` (se manca) o `yes`, valvola 3/2 manuale d'ingresso. Con `yes` valgono sempre
   `frl_style` `detailed`, `filter_drain` `manual`, `frl_relief` `yes`.
 - `frl_parts` (`frl_unit`): `standard` (se manca: il gruppo delle versioni precedenti) oppure la composizione del
   configuratore, `full`, `gauge` (senza lubrificatore), `lub` (senza manometro), `base`. Se non è `standard` il simbolo è
   quello del file, `frl_relief` vale sempre `yes` e lo scarico della condensa si sceglie anche con la valvola d'ingresso.
 - `filter_drain` (`filter_regulator`): `manual` (se manca) o `auto`; con `auto` valgono `relief` `yes` e nessun manometro.
-- `filter_kind`: `carbon`, `indicator` e `double` hanno solo il simbolo delle versioni precedenti; `absorbing` è il filtro a
-  carboni attivi del file.
+- `filter_kind`: `carbon`, `indicator` e `double` non sono nel configuratore; `carbon` si disegna come `absorbing`, il filtro a
+  carboni attivi.
 - `flow_drop`: caduta di pressione della prova di `flow` (1 bar se manca), nei componenti di trattamento dell'aria.
 - `port_size`, `dryer_kind`, `lub_oil`: dati per la distinta, `none` se mancano.
 - `cushion_fixed`: fine corsa con ammortizzo non regolabile, `none` (se manca), `both`, `cap`, `rod`; vale solo per

@@ -60,7 +60,7 @@ const FILTERS: Record<string, [AirKind, AirDrain]> = {
   none: ["particles", "none"], manual: ["particles", "manual"], auto: ["particles", "auto"], oil: ["oil", "manual"],
   absorbing: ["absorbing", "manual"], coalescing: ["coalescing", "manual"], coalescing_auto: ["coalescing", "auto"],
   separator: ["condensate", "manual"], separator_auto: ["condensate", "auto"], centrifugal: ["centrifugal", "none"],
-  // varianti che il file non disegna: la più vicina
+  // varianti che il configuratore non ha: la più vicina
   carbon: ["absorbing", "manual"], indicator: ["particles", "manual"], double: ["particles", "manual"],
 };
 
@@ -89,12 +89,12 @@ export function airConfigOf(c: ComponentData): AirConfig {
 
 /** Perché la variante del componente cambia aprendo il configuratore; vuoto se la finestra la sa rappresentare. */
 export function airConfigLoss(c: ComponentData): string {
-  if (c.type === "air_filter" && c.filter_kind === "indicator") return "Il file non disegna il filtro con l'indicatore di intasamento: con Applica diventa un filtro normale.";
-  if (c.type === "air_filter" && c.filter_kind === "double") return "Il file non disegna il filtro doppio: con Applica diventa un filtro normale.";
-  if (c.type === "frl_unit" && c.frl_style === "simplified" && c.frl_inlet !== "yes") return "Il file non ha il simbolo semplificato: con Applica si disegna il gruppo completo.";
+  if (c.type === "air_filter" && c.filter_kind === "indicator") return "Il configuratore non ha il filtro con l'indicatore di intasamento: con Applica diventa un filtro normale.";
+  if (c.type === "air_filter" && c.filter_kind === "double") return "Il configuratore non ha il filtro doppio: con Applica diventa un filtro normale.";
+  if (c.type === "frl_unit" && c.frl_style === "simplified" && c.frl_inlet !== "yes") return "Il configuratore non ha il simbolo semplificato: con Applica si disegna il gruppo completo.";
   return "";
 }
-/** Il riduttore del componente è senza scarico: quello del file ce l'ha, quindi con Applica cambia anche la simulazione. */
+/** Il riduttore del componente è senza scarico: quello del configuratore ce l'ha, quindi con Applica cambia anche la simulazione. */
 export function gainsRelief(c: ComponentData): boolean {
   if (c.type === "filter_regulator") return c.relief !== "yes" && c.filter_drain !== "auto";
   return c.type === "frl_unit" && c.frl_relief !== "yes" && c.frl_inlet !== "yes" && (c.frl_parts ?? "standard") === "standard";
@@ -135,7 +135,7 @@ export function applyAirConfig(c: ComponentData, cfg: AirConfig): ComponentData 
       frl_parts: cfg.gauge ? (cfg.lubricator ? "full" : "gauge") : cfg.lubricator ? "lub" : "base" });
   }
   for (const o of def.options ?? []) {
-    if (o.name === "look") out.look = "file";
+    if (o.name === "look" && (type !== c.type || c.look === "file")) out.look = "file";
     const v = cfg.choices[o.name as AirChoice];
     if (v && v !== "none" && (o.name !== "lub_oil" || type === "lubricator" || hasLubricator(out))) out[o.name] = v;
   }

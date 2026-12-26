@@ -16,8 +16,9 @@ describe("posizione di sigla e descrizione", () => {
     expect(v.dx).toBeLessThan(-valve.w / 2);
     // cilindro: porte sotto → testo sopra
     const s = autoLabelSpot(cyl, { rot: 0 }, "C1 · Cilindro di bloccaggio");
-    expect(s).toMatchObject({ dx: 0, anchor: "middle" });
-    expect(s.dy).toBeLessThan(-cyl.h / 2);
+    // centrato sul disegno, che con lo stelo sporge a destra
+    expect(s).toMatchObject({ dx: 15, anchor: "middle" });
+    expect(s.dy).toBeLessThan(cyl.box![1]);
   });
   it("segue la rotazione del simbolo", () => {
     // valvola ruotata di un quarto: porte a destra e a sinistra → testo sopra

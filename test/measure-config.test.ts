@@ -50,8 +50,8 @@ describe("configuratore di misura, segnalazione e convertitori", () => {
       converter_output: "switch", params: { threshold: "5 bar", hysteresis: "0.5 bar", max_pressure: "10 bar" } });
     const sensor: ComponentData = { id: "B2", type: "pressure_sensor", label: "rete", params: { range_max: "16 bar" } };
     expect(applyMeasureConfig(sensor, measureConfigOf(sensor))).toMatchObject({ type: "converter", label: "rete", converter_output: "analog", params: { scale_max: "16 bar" } });
-    // senza passare dal configuratore restano quelli di prima
-    expect([usesAirArt(old), usesAirArt(sensor)]).toEqual([false, false]);
+    // senza passare dal configuratore resta il componente, con il disegno del convertitore (X11760, X11770)
+    expect([usesAirArt(old), usesAirArt(sensor)]).toEqual([true, true]);
     expect(Object.keys(geometry(old).ports)).toEqual(["1"]);
     expect(buildComponent(sensor).params.range_max!.to("bar")).toBe(16);
     expect(isMeasureConfigurable({ id: "B", type: "pressure_switch", switch_kind: "vacuum" })).toBe(false);

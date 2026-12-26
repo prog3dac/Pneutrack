@@ -55,7 +55,7 @@ export interface CylinderConfig {
   /** pinza: presa dall'esterno o dall'interno */
   grip: "external" | "internal";
   magnet: boolean;
-  /** disegno: simboli delle versioni precedenti o del file CILINDRI */
+  /** lato degli attacchi, vedi `look` nel componente */
   look: "classic" | "file";
   /** parametri come scritti nel file ("32 mm"); vuoto = non scritto */
   params: Record<string, string>;

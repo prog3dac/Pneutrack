@@ -354,9 +354,8 @@ const OPTIONS: Record<string, string> = {
     "Pistone con l'anello magnetico, necessario per i sensori magnetici (reed) montati sulla canna. Cambia solo " +
     "il simbolo e il codice da ordinare, non la simulazione.",
   look:
-    "Il disegno del componente: quello del file dell'editor dei simboli (CILINDRI, TRATTAMENTO ARIA) o quello delle " +
-    "versioni precedenti, che gli schemi già salvati tengono finché non lo si cambia. Con l'altro disegno gli " +
-    "attacchi possono stare in altri punti: poi vanno controllate le linee. La simulazione non cambia.",
+    "Dove va l'aria scaricata. Con l'attacco 3 si può portare lo scarico altrove con un tubo; con il silenziatore " +
+    "incorporato esce in atmosfera e la porta 3 non c'è.",
   relief:
     "Riduttore con scarico: se la pressione a valle supera la taratura di 0,1 bar (per esempio quando la si abbassa) " +
     "l'eccesso esce in atmosfera dal corpo. Senza scarico l'aria a valle resta finché non la si consuma.",

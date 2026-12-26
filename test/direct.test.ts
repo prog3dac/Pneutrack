@@ -74,7 +74,7 @@ describe("collegamenti diretti tra porte a contatto", () => {
         S1: { x: 50, y: 50, rot: 0 }, // S1.1 in (50,30)↑ su V1.3
         S2: { x: 10, y: 50, rot: 0 }, // S2.1 in (10,30)↑ su V1.5
         R1: { x: 10, y: -60, rot: 0 }, // R1.1 in (10,−30)↓ su V1.4, R1.2 in (10,−90)↑
-        C1: { x: 60, y: -120, rot: 0 }, // C1.A in (10,−90)↓ su R1.2
+        C1: { x: 50, y: -130, rot: 0 }, // C1.A in (10,−90)↓ su R1.2
       },
     });
     const pairs = touchingPairs(placed(d), d.connections);

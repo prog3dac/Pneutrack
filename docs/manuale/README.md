@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.77.0**.
+Aggiornato alla versione **0.78.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -136,20 +136,17 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    funzionamento, la presa della pinza e il pistone magnetico; a sinistra il lato posteriore (ammortizzo,
    avanzamento a molla, stelo passante, corsa regolabile), a destra il lato anteriore (ammortizzo, ritorno a
    molla). Una scelta non possibile è spenta e il suggerimento dice perché. **Le misure non sono nella finestra**:
-   alesaggio, corsa, riduzione della corsa e carico costante stanno nei dati del componente. Cambiando famiglia, un dato obbligatorio che manca parte dal valore della palette. Sotto
-   l'anteprima si sceglie la grafica: quella del file `CILINDRI`, che hanno i componenti nuovi, o quella delle
-   versioni precedenti, che gli schemi salvati tengono finché non si riapre il configuratore. Con la grafica del
-   file gli attacchi sono in altri punti: dopo *Applica* vanno controllati i tubi. L'accoppiamento magnetico del
-   carrello non è nel file e resta col disegno di prima; la presa dall'interno c'è solo nel file.
-   **Grafica degli altri componenti.** Trattamento dell'aria, non ritorno, regolazione, strumenti e innesti hanno i
-   simboli del file `TRATTAMENTO ARIA`. Uno schema salvato prima della 0.70 tiene i simboli di allora: quello nuovo
-   si sceglie nei dati del componente, alla voce *Grafica*. Gli attacchi si spostano: poi vanno controllate le linee.
-   Nei riduttori il simbolo nuovo arriva scegliendo *Scarico della sovrapressione*, perché il disegno del file ha lo
-   scarico. Le varianti che il file non disegna tengono il simbolo di prima e la voce *Grafica* non compare.
-   Fanno eccezione *gruppo FRL*, *silenziatore*, *scarico* e le loro versioni con strozzatore: hanno sempre i simboli
-   dell'editor, in misura ISO 1219 (modulo M), anche negli schemi già salvati. Il gruppo FRL è largo 25M e i suoi
-   attacchi sono più distanti di prima: in uno schema vecchio può coprire i componenti vicini, da spostare.
-   Lo scarico rapido con il simbolo nuovo ha il silenziatore incorporato, senza la porta 3. Il *gruppo FRL con
+   alesaggio, corsa, riduzione della corsa e carico costante stanno nei dati del componente. Cambiando famiglia, un dato obbligatorio che manca parte dal valore della palette.
+   **Misure dei simboli.** Tutti i simboli pneumatici sono in misura ISO 1219 (modulo M = un quadretto della griglia),
+   anche negli schemi già salvati: per esempio il cilindro è 9M × 4M, il compressore ha il cerchio di 6M e la valvola AND
+   è 8M × 4M. Aprendo uno schema salvato prima della 0.77 i collegamenti restano tutti e la simulazione non cambia, ma
+   gli attacchi possono essere più vicini o più lontani e un simbolo può coprire una linea: in quel caso va spostato.
+   Cambiano lato gli attacchi di: riduttore pilotato (12 in basso), valvola limitatrice (3 in alto), moltiplicatore di
+   pressione (2 in basso), non ritorno pilotata (21 in basso), scarico rapido (3 a destra), rubinetto a tre vie (2 a
+   sinistra), cilindro con bloccaggio (L a destra) e motore (1 in alto). La norma non ha un simbolo pronto per filtro
+   doppio in serie, temporizzatore pneumatico, basetta ed eiettore con soffio: sono composti con i suoi elementi. I
+   simboli elettrici seguono la IEC 60617.
+   Lo scarico rapido si sceglie, alla voce *Scarico*, con l'attacco 3 o con il silenziatore incorporato. Il *gruppo FRL con
    valvola d'ingresso* ha una 3/2 manuale con arresto: in simulazione un clic la chiude e scarica l'impianto.
    **Trattamento dell'aria.** *Configura trattamento aria…* (nei dati del componente o con il tasto destro) sceglie
    la variante di filtri, separatori, essiccatore, scambiatori di calore, lubrificatore e gruppi FRL: a sinistra la
@@ -159,10 +156,9 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    *Portate d'esempio* compila attacchi, grado di filtrazione, portata e caduta della prova dalle schede Festo MS6N:
    sono esempi, per un altro costruttore vanno sostituiti. Cambiando tipo restano pressione massima e taratura; la
    portata si svuota, perché era dell'altro pezzo. Un gruppo senza valvola, manometro e lubrificatore è un filtro
-   riduttore. La finestra usa solo il simbolo del file: in un componente di uno schema vecchio gli attacchi si
-   spostano e il riduttore prende lo scarico della sovrapressione (la finestra lo dice). Filtro con indicatore di
-   intasamento, filtro doppio e gruppo semplificato non sono nel file: tengono il simbolo di prima e si trovano nella
-   palette.
+   riduttore. Il riduttore ha sempre lo scarico della sovrapressione: in un componente senza scarico la finestra avvisa
+   che cambia. Filtro con indicatore di intasamento, filtro doppio e gruppo semplificato non sono nella finestra: si
+   trovano nella palette.
    **Misura, segnalazione e convertitori.** *Configura strumento…* (nei dati del componente o con il tasto destro)
    sceglie tra convertitori, pressostato regolabile, manometri, misuratore e indicatore di portata, termometro e
    indicatori, con i simboli del file `TRATTAMENTO ARIA`. Nel convertitore si scelgono la grandezza (P pressione, F
