@@ -1,0 +1,176 @@
+/**
+ * Scheda «Sensori e finecorsa» dei dati di un cilindro: gli elementi dello schema che il cilindro aziona e la quota
+ * a cui interviene ognuno (vedi `cylinderLinks.ts`).
+ */
+import { fixedZone, linkedCylinder, rowOf, rowPosition, rowProblem, type LinkRow, type LinkTarget } from "../model/cylinderLinks";
+import { fmtG } from "../model/units";
+
+export interface LinksTabContext {
+  /** sigla del cilindro */
+  cylId: string;
+  /** elementi dello schema che un cilindro può azionare */
+  targets: LinkTarget[];
+  /** righe della scheda, modificate sul posto */
+  rows: LinkRow[];
+  /** corsa di lavoro [m] */
+  stroke: number | undefined;
+  onChange(): void;
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, text = ""): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text) e.textContent = text;
+  return e;
+}
+const escapeXml = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
+/** Corsa con i punti in cui intervengono gli elementi. */
+function strip(rows: LinkRow[], stroke: number | undefined): HTMLElement {
+  const box = el("div", { class: "cc-strip" });
+  if (!stroke) { box.append(el("p", { class: "help" }, "Indica la corsa nei dati per vedere le quote.")); return box; }
+  const W = 760, L = 80, R = 80, X = (x: number) => L + ((W - L - R) * Math.min(x, stroke * 1.15)) / stroke;
+  const marks = new Map<number, { names: string[]; bad: boolean; end: boolean }>();
+  for (const r of rows) {
+    const x = rowPosition(r, stroke);
+    if (x === null) continue;
+    const k = Math.round(x * 1e4);
+    const m = marks.get(k) ?? { names: [], bad: false, end: r.mode !== "at" };
+    m.names.push(r.key);
+    m.bad ||= x > stroke * (1 + 1e-9);
+    marks.set(k, m);
+  }
+  // righello della corsa: dal fondello (0) a tutto fuori, con le tacche ogni quarto
+  let svg = `<line x1="${L}" y1="22" x2="${W - R}" y2="22" class="cc-axis-line"/>` +
+    `<text x="${L - 8}" y="26" text-anchor="end">fondello 0</text>` +
+    `<text x="${W - R + 8}" y="26">${fmtG(Number((stroke * 1000).toFixed(3)))} mm</text>`;
+  for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+    svg += `<line x1="${X(stroke * f)}" y1="16" x2="${X(stroke * f)}" y2="28" class="cc-axis-line"/>`;
+  }
+  for (const [k, m] of marks) {
+    const x = X(k / 1e4);
+    const cls = m.bad ? "bad" : m.end ? "end" : "mid";
+    svg += `<circle cx="${x}" cy="22" r="4" class="cc-dot-m ${cls}"/>` +
+      `<line x1="${x}" y1="28" x2="${x}" y2="38" class="cc-mark ${cls}"/>` +
+      `<text x="${x}" y="50" text-anchor="middle" class="cc-mark-t ${cls}">${m.names.map(escapeXml).join(" · ")}</text>`;
+  }
+  box.innerHTML = `<svg viewBox="0 0 ${W} 58" role="img" aria-label="Quote sulla corsa">${svg}</svg>`;
+  return box;
+}
+
+/** Disegna la scheda dentro `box`; ogni modifica cambia `ctx.rows` sul posto e chiama `ctx.onChange`, che ridisegna. */
+export function renderLinksTab(links: HTMLElement, ctx: LinksTabContext): void {
+  const { cylId, targets, rows, stroke } = ctx, changed = ctx.onChange;
+  const targetOf = new Map(targets.map((t) => [t.key, t]));
+  links.replaceChildren(strip(rows, stroke));
+  if (!targets.length) {
+    links.append(el("p", { class: "help" }, "Nello schema non ci sono finecorsa, sensori o valvole con comando meccanico."));
+    return;
+  }
+  const table = el("table", { class: "vc-table cc-ltable" });
+  const head = el("tr");
+  for (const h of ["Elemento dello schema", "Quota dal fondello", "", "Interviene", "Tolleranza (±)", ""]) head.append(el("th", {}, h));
+  table.append(el("thead"));
+  table.tHead!.append(head);
+  const tbody = el("tbody");
+  table.append(tbody);
+  rows.forEach((r, i) => {
+    const t = targetOf.get(r.key);
+    if (!t) return;
+    const tr = el("tr", { "data-key": r.key });
+    // elemento: si può passare a un altro elemento libero
+    const who = el("select", { name: `link-who-${i}`, "aria-label": `Elemento ${i + 1}` }) as HTMLSelectElement;
+    for (const o of targets) {
+      const other = linkedCylinder(o);
+      if (o.key !== r.key && (rows.some((x) => x.key === o.key))) continue;
+      const note = other && other !== cylId ? ` (ora su ${other})` : "";
+      who.append(el("option", { value: o.key }, o.label + note));
+    }
+    who.value = r.key;
+    who.addEventListener("change", () => { rows[i] = { ...rowOf({ ...targetOf.get(who.value)!, cam: undefined, position: undefined }), mode: r.mode, at: r.at }; changed(); });
+    // quota
+    const mode = el("select", { name: `link-mode-${i}`, "aria-label": `Quota ${i + 1}` }) as HTMLSelectElement;
+    mode.append(el("option", { value: "-" }, `Fine corsa in rientro (${cylId}−)`),
+                el("option", { value: "+" }, `Fine corsa in uscita (${cylId}+)`),
+                el("option", { value: "at" }, "Quota in mm"));
+    mode.value = r.mode;
+    mode.addEventListener("change", () => {
+      r.mode = mode.value as LinkRow["mode"];
+      if (r.mode === "at" && !r.at) r.at = stroke ? String(Math.round(stroke * 500)) : "";
+      changed();
+    });
+    const quota = el("div", { class: "cc-quota" });
+    quota.append(mode);
+    if (r.mode === "at") {
+      const at = el("input", { name: `link-at-${i}`, "aria-label": `Quota in mm ${i + 1}`, class: "cc-num", inputmode: "decimal" }) as HTMLInputElement;
+      at.value = r.at;
+      at.addEventListener("change", () => { r.at = at.value.trim(); changed(); });
+      quota.append(at, el("span", { class: "cc-unit" }, "mm"));
+    }
+    const pos = stroke ? rowPosition(r, stroke) : null;
+    const pct = el("td", { class: "cc-pct" }, pos !== null && stroke ? `${Math.round((pos / stroke) * 100)} %` : "");
+    // verso
+    const dirTd = el("td");
+    if (t.kind === "oneway" && r.mode === "at") {
+      const dir = el("select", { name: `link-dir-${i}`, "aria-label": `Verso ${i + 1}` }) as HTMLSelectElement;
+      dir.append(el("option", { value: "+" }, "Solo in uscita"), el("option", { value: "-" }, "Solo in rientro"),
+                 el("option", { value: "" }, "In entrambi i versi"));
+      dir.value = r.dir;
+      dir.addEventListener("change", () => { r.dir = dir.value as LinkRow["dir"]; changed(); });
+      dirTd.append(dir);
+    } else {
+      dirTd.append(el("span", { class: "cc-fixed" }, t.kind === "oneway"
+        ? (r.mode === "+" ? "solo in uscita (leva)" : "solo in rientro (leva)") : "in entrambi i versi"));
+    }
+    // tolleranza
+    const tolTd = el("td");
+    if (t.kind === "sensor") {
+      const rg = el("input", { name: `link-range-${i}`, "aria-label": `Campo di rilevamento ${i + 1}`, class: "cc-num", placeholder: "3" }) as HTMLInputElement;
+      rg.value = r.range.replace(/\s*mm$/, "");
+      rg.addEventListener("change", () => { r.range = rg.value.trim(); changed(); });
+      tolTd.append(rg, el("span", { class: "cc-unit" }, "mm"));
+    } else {
+      tolTd.append(el("span", { class: "cc-fixed" }, fixedZone(t.kind, r)));
+    }
+    const rm = el("button", { type: "button", class: "icon", "aria-label": `Scollega ${r.key}` }, "×");
+    rm.addEventListener("click", () => { rows.splice(i, 1); changed(); });
+    const whoTd = el("td"); whoTd.append(who);
+    const qTd = el("td"); qTd.append(quota);
+    const rmTd = el("td"); rmTd.append(rm);
+    tr.append(whoTd, qTd, pct, dirTd, tolTd, rmTd);
+    tbody.append(tr);
+    const problem = rowProblem(r, stroke);
+    if (problem) {
+      tr.classList.add("invalid");
+      const pr = el("tr", { class: "invalid" });
+      pr.append(el("td", { colspan: "6", class: "cc-problem" }, `${r.key}: ${problem}`));
+      tbody.append(pr);
+    }
+  });
+  links.append(table);
+  const free = targets.filter((t) => !rows.some((r) => r.key === t.key));
+  const foot = el("div", { class: "cc-lfoot" });
+  if (free.length) {
+    const add = el("select", { "aria-label": "Aggiungi elemento", class: "cc-add" }) as HTMLSelectElement;
+    add.append(el("option", { value: "" }, "+ Aggiungi elemento…"));
+    // prima i liberi, poi quelli azionati da altri cilindri
+    for (const t of [...free.filter((x) => !x.cam), ...free.filter((x) => x.cam)]) {
+      const other = linkedCylinder(t);
+      add.append(el("option", { value: t.key }, t.label + (other ? ` (ora su ${other})` : "")));
+    }
+    add.addEventListener("change", () => {
+      const t = targetOf.get(add.value);
+      if (!t) return;
+      rows.push(rowOf({ ...t, cam: undefined, position: undefined }));
+      changed();
+    });
+    foot.append(add);
+  }
+  foot.append(el("span", { class: "help" },
+    "Un elemento è azionato da un solo cilindro: aggiungendone uno già su un altro cilindro, passa a questo."));
+  links.append(foot);
+  links.append(el("p", { class: "help" },
+    "Le quote «Fine corsa» seguono la corsa quando cambia; le quote in mm restano dove sono. " +
+    "Il rullo è premuto negli ultimi 2 mm di corsa, la leva unidirezionale negli ultimi 5 mm; una camma a una " +
+    "quota intermedia preme il rullo per ±2 mm. Il sensore rileva il pistone entro il suo campo."));
+}

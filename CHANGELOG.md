@@ -3,6 +3,13 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.78.1 · 2026-12-26
+
+- **Profilo di forza e sensori nei dati del cilindro.** Le due pagine non sono più nel configuratore: il doppio clic su un cilindro apre i suoi dati con le schede *Dati*, *Profilo di forza* e *Sensori e finecorsa*. Ogni cilindro ha il suo profilo e i suoi elementi collegati. Nel configuratore resta solo la variante.
+- **Collegare un finecorsa o un sensore:** scelto il cilindro nei dati dell'elemento, la finestra passa alla scheda del cilindro; *Torna a* riporta all'elemento.
+- Le modifiche si vedono subito sul foglio, come per gli altri dati: *OK* le tiene, *Annulla* le scarta tutte. Gli schemi salvati non cambiano.
+- **Corretto:** nella finestra dei dati un valore scritto subito dopo un'altra modifica poteva sparire prima di essere confermato.
+
 ## 0.78.0 · 2026-12-26
 
 - **Pagina «Profilo di forza» nella finestra del cilindro.** La forza lungo la corsa si vede in un grafico: i punti si trascinano o si scrivono in tabella. La linea verde è la spinta del cilindro alla pressione scelta; se non basta, la pagina dice dove si ferma lo stelo. Si vedono anche le quote di sensori e finecorsa.
