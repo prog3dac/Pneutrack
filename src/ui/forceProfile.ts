@@ -184,10 +184,13 @@ export function renderForceTab(box: HTMLElement, state: ForceTabState, ctx: Forc
       const px = ((ev.clientX - r.left) * W) / r.width, py = ((ev.clientY - r.top) * H) / r.height;
       const x = Math.min(stroke!, Math.max(0, s.x(px))) * 1000;
       const f = Math.min(s.top, Math.max(state.side === "both" ? -s.top : 0, s.f(py)));
-      state.rows[i] = [snap(Math.min(x, stroke! * 1000), gx), snap(f, gf)];
+      // la riga si cambia sul posto: i campi della tabella scrivono sulla stessa
+      const row = state.rows[i]!;
+      row[0] = snap(Math.min(x, stroke! * 1000), gx);
+      row[1] = snap(f, gf);
       // l'arrotondamento non deve portare il punto oltre una corsa con i decimi
-      if (Number(state.rows[i]![0]) > stroke! * 1000) state.rows[i]![0] = mm(stroke!);
-      inputs[i]![0]!.value = state.rows[i]![0]; inputs[i]![1]!.value = state.rows[i]![1];
+      if (Number(row[0]) > stroke! * 1000) row[0] = mm(stroke!);
+      inputs[i]![0]!.value = row[0]; inputs[i]![1]!.value = row[1];
       draw(s);
     };
     const end = () => {

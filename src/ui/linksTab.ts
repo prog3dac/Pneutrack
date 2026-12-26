@@ -87,7 +87,7 @@ export function renderLinksTab(links: HTMLElement, ctx: LinksTabContext): void {
       who.append(el("option", { value: o.key }, o.label + note));
     }
     who.value = r.key;
-    who.addEventListener("change", () => { rows[i] = { ...rowOf({ ...targetOf.get(who.value)!, cam: undefined, position: undefined }), mode: r.mode, at: r.at }; changed(); });
+    who.addEventListener("change", () => { Object.assign(r, rowOf({ ...targetOf.get(who.value)!, cam: undefined, position: undefined }), { mode: r.mode, at: r.at }); changed(); });
     // quota
     const mode = el("select", { name: `link-mode-${i}`, "aria-label": `Quota ${i + 1}` }) as HTMLSelectElement;
     mode.append(el("option", { value: "-" }, `Fine corsa in rientro (${cylId}−)`),
