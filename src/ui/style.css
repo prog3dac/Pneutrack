@@ -748,6 +748,9 @@ button.icon { border: 0; font-size: 16px; padding: 4px 8px; }
 .cc-strip text.cc-mark-t.bad { fill: var(--error); }
 .cc-ltable select { width: 100%; }
 .cc-ltable td { vertical-align: middle; }
+.cc-ctable .cc-quota { flex-wrap: wrap; gap: 6px 12px; }
+.cc-set { display: inline-flex; align-items: center; gap: 6px; }
+.cc-warning { color: var(--warning); font-size: 12px; }
 .cc-quota { display: flex; gap: 6px; align-items: center; }
 .cc-quota select { flex: 1 1 auto; min-width: 0; }
 .cc-num { width: 72px; }

@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.78.1**.
+Aggiornato alla versione **0.79.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -194,6 +194,11 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    che lo collega a fine corsa in uscita e passa alla scheda del cilindro scelto. *Torna a* riporta ai dati
    dell'elemento. La scheda c'è in tutti i cilindri, anche quelli fuori dal configuratore (con bloccaggio, a
    soffietto, a membrana). Un cilindro che sta su un altro foglio apre solo questa scheda.
+   **Convertitori del cilindro.** Sotto, la stessa scheda elenca i convertitori di posizione, velocità e forza che
+   leggono il cilindro. Non intervengono a una quota: misurano sempre. Per ognuno si cambia la soglia e l'isteresi
+   (uscita a scambio) o l'inizio e il fondo scala (analogica e digitale). Un convertitore legge un solo cilindro; un
+   cilindro può averne più di uno. Un avviso dice se la soglia di posizione è oltre la corsa o se il fondo scala è
+   più corto della corsa. Pressione, portata e temperatura si leggono dalla linea e non sono in questo elenco.
 3. **Validazione.** Mentre si disegna, lo schema viene controllato. Gli **errori** (porta di lavoro non
    collegata, sorgenti a pressioni diverse sulla stessa linea, alimentazione che scarica direttamente,
    pressione oltre la `max_pressure` di un componente, finecorsa che indica un cilindro inesistente,

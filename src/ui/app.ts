@@ -66,6 +66,7 @@ import { displayText, openMeasureDialog } from "./measureDialog";
 import { openCylinderDialog } from "./cylinderDialog";
 import { renderForceTab, type ForceTabState } from "./forceProfile";
 import { renderLinksTab } from "./linksTab";
+import { converterLinks, converterWarning, linkConverter, setConverterSetting } from "../model/cylinderConverters";
 import { camCylinder, formatCam, renameCam } from "../model/cams";
 import { applyLinkChanges, linkChanges, linkedCylinder, linkSummary, linkTargets, rowOf, rowPosition, type LinkRow } from "../model/cylinderLinks";
 import { CONFIGURABLE_CYLINDERS, cylinderConfigOf, hasLoadProfile, profileRows, setLoadProfile } from "../model/cylinderConfig";
@@ -1596,8 +1597,9 @@ function cylinderConfigButton(comp: ComponentData) {
   };
   help(describeComponent(comp));
   if (cyl || comp.type === "gripper") {
-    const n = linkTargets(allComponents()).filter((t) => linkedCylinder(t) === comp.id).length;
-    help(n ? `aziona ${n} ${n === 1 ? "elemento" : "elementi"} (sensori e finecorsa)` : "non aziona sensori o finecorsa");
+    const { targets: n, converters: k } = linkCounts(comp.id);
+    help((n ? `aziona ${n} ${n === 1 ? "elemento" : "elementi"} (sensori e finecorsa)` : "non aziona sensori o finecorsa") +
+      (k ? `, letto da ${k} ${k === 1 ? "convertitore" : "convertitori"}` : ""));
   }
   box.append(button(cyl ? "Configura cilindro…" : "Configura attuatore…", () => configureCylinder(comp.id),
     "Famiglia, funzionamento, molla, ammortizzi, stelo passante, corsa regolabile, pistone magnetico e simbolo", "", "wide"));
@@ -1718,9 +1720,13 @@ function electricRefFields(comp: ComponentData): HTMLElement[] {
         .map((r) => [r.id, `${r.id} (${RELAYS[r.type]})${elsewhere(r.id)}`] as [string, string]);
       return [refField(comp, "relay", "Azionato da", FIELD_HELP.relay!, relays, ["INVALID_REFERENCE", "UNLINKED_REFERENCE"])];
     }
-    case "converter":
-      return paramApplies(comp, "cylinder") ? [refField(comp, "cylinder", "Cilindro collegato", FIELD_HELP.cylinder!, cylinderChoices(),
-        ["INVALID_REFERENCE", "UNLINKED_REFERENCE"])] : [];
+    case "converter": {
+      if (!paramApplies(comp, "cylinder")) return [];
+      const f = refField(comp, "cylinder", "Cilindro collegato", FIELD_HELP.cylinder!, cylinderChoices(), ["INVALID_REFERENCE", "UNLINKED_REFERENCE"]);
+      const cyl = comp.cylinder ? anyById(comp.cylinder) : undefined;
+      return cyl && isCylinder(cyl.type) ? [f, button(`Vedi nel cilindro ${cyl.id}…`, () => showCylinderLinks(cyl.id),
+        "Apre la scheda Sensori e finecorsa nei dati del cilindro", "", "link")] : [f];
+    }
     case "limit_switch":
       return [camLinkField(comp, comp.id, "Azionato da", FIELD_HELP["switch-cam"]!, "nessun cilindro (si aziona a mano in simulazione)")];
     case "proximity_sensor":
@@ -2461,7 +2467,7 @@ let propsDlg: PropsDialog | null = null;
 
 /** Schede dei dati di un componente. Un cilindro di un altro foglio mostra solo sensori e finecorsa. */
 function propsTabs(comp: ComponentData): PropsTab[] {
-  const links: PropsTab[] = comp.type.endsWith("_cylinder") || comp.type === "gripper" ? ["links"] : [];
+  const links: PropsTab[] = isCylinder(comp.type) ? ["links"] : [];
   return byId(comp.id) ? ["data", ...(hasLoadProfile(comp.type) ? ["force" as const] : []), ...links] : links;
 }
 
@@ -2479,6 +2485,13 @@ function showCylinderLinks(id: string) {
   showPropsTab("links");
 }
 
+/** Quanti elementi il cilindro aziona e quanti convertitori lo leggono. */
+function linkCounts(id: string): { targets: number; converters: number } {
+  const all = allComponents();
+  return { targets: linkTargets(all).filter((t) => linkedCylinder(t) === id).length,
+           converters: converterLinks(all).filter((c) => c.cylinder === id).length };
+}
+
 /** Corsa di lavoro [m], anche con un profilo di forza da correggere. */
 function strokeOf(comp: ComponentData): number | undefined {
   try { return workingStroke(buildComponent({ ...comp, load_profile: undefined, load_profile_side: undefined })) || undefined; } catch { return undefined; }
@@ -2488,7 +2501,8 @@ function renderPropsForce(box: HTMLElement, comp: ComponentData) {
   const dlg = propsDlg!, cfg = cylinderConfigOf(comp), stroke = strokeOf(comp);
   const state = dlg.force ??= { rows: cfg.profile, side: cfg.profileSide, bar: "6" };
   const marks = stroke ? linkTargets(allComponents()).filter((t) => linkedCylinder(t) === comp.id)
-    .flatMap((t) => { const x = rowPosition(rowOf(t), stroke); return x === null ? [] : [{ name: t.key, x }]; }) : [];
+    .flatMap((t) => { const x = rowPosition(rowOf(t), stroke); return x === null ? [] : [{ name: t.key, x }]; })
+    .concat(converterLinks(allComponents()).flatMap((c) => (c.cylinder === comp.id && c.at !== undefined ? [{ name: c.id, x: c.at }] : []))) : [];
   renderForceTab(box, state, { comp, stroke, marks, onChange: () => {
     const c = byId(comp.id);
     if (c) mutate(() => setLoadProfile(c, state.rows, state.side));
@@ -2499,8 +2513,13 @@ function renderPropsForce(box: HTMLElement, comp: ComponentData) {
 function renderPropsLinks(box: HTMLElement, comp: ComponentData) {
   const dlg = propsDlg!, targets = linkTargets(allComponents());
   const before = targets.filter((t) => linkedCylinder(t) === comp.id).map(rowOf);
-  const rows = dlg.links ??= before.map((r) => ({ ...r }));
-  renderLinksTab(box, { cylId: comp.id, targets, rows, stroke: strokeOf(comp), onChange: () => {
+  const rows = dlg.links ??= before.map((r) => ({ ...r })), stroke = strokeOf(comp);
+  const converters = converterLinks(allComponents()).map((c) => ({ ...c, warning: converterWarning(c, anyById(c.id)!, stroke) }));
+  renderLinksTab(box, { cylId: comp.id, targets, rows, stroke, converters, onConverter: (id, change) => {
+    const c = anyById(id);
+    if (c) mutate(() => ("setting" in change ? setConverterSetting(c, change.setting, change.text) : linkConverter(c, change.cylinder)));
+    queuePropsRender();
+  }, onChange: () => {
     // le righe con la quota illeggibile restano come erano
     const changes = linkChanges(comp.id, targets, before, rows);
     if (changes.length) mutate(() => applyLinkChanges(anyById, changes));
@@ -2676,7 +2695,7 @@ function propsTabBar(comp: ComponentData, tabs: PropsTab[], current: PropsTab): 
   const names: Record<PropsTab, string> = { data: "Dati", force: "Profilo di forza", links: "Sensori e finecorsa" };
   const count: Partial<Record<PropsTab, number>> = {
     force: profileRows(comp.load_profile).length,
-    links: linkTargets(allComponents()).filter((t) => linkedCylinder(t) === comp.id).length,
+    links: linkCounts(comp.id).targets + linkCounts(comp.id).converters,
   };
   for (const t of tabs) {
     const b = button(names[t], () => showPropsTab(t), "", "", `cc-tab${t === current ? " on" : ""}`);
@@ -2688,7 +2707,7 @@ function propsTabBar(comp: ComponentData, tabs: PropsTab[], current: PropsTab): 
     if (count[t]) {
       const n = document.createElement("span");
       n.className = "cc-count"; n.textContent = String(count[t]);
-      n.title = t === "force" ? "punti del profilo" : "elementi azionati";
+      n.title = t === "force" ? "punti del profilo" : "elementi azionati e convertitori";
       b.append(n);
     }
     bar.append(b);
