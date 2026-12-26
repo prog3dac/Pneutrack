@@ -153,6 +153,15 @@ m ẍ = p_A A₁ − p_B A₂ − p_atm (A₁ − A₂) − F_molla − F_carico
 
 - m = `mass`; F_carico = `load` (positivo contro l'uscita) oppure il profilo di forza `load_profile`,
   interpolato linearmente tra i punti.
+- **Verso del profilo** (`load_profile_side`). Senza verso il profilo è una forza applicata allo stelo, uguale
+  in uscita e in rientro: frena l'uscita e aiuta il rientro, come un peso o una molla. Con `out` o `in` è invece
+  una **resistenza R(x)**, che esiste solo mentre lo stelo prova a muoversi in quel verso (pressare, tagliare,
+  tirare): F_carico = 0 e R(x) si somma all'attrito coulombiano di quel verso. Può fermare lo stelo ma non lo
+  spinge indietro, neanche quando la pressione scende. Il ritorno elastico del pezzo non è simulato: se conta, si
+  usa il profilo nei due versi.
+- **Spinta netta di confronto** (scheda *Profilo di forza*): p · A · (1 − μ_p) − F_c, meno molla e peso in uscita,
+  più molla e peso in rientro, con l'altra camera scarica. È la spinta da fermo, proporzionale all'area del
+  pistone; in moto la contropressione la riduce. Le forze del profilo sono in N e non cambiano con l'alesaggio.
 - F_peso = m · g · sin(`mounting_angle`), g = 9,81 m/s².
 - F_molla = `spring_force`, costante lungo la corsa (semplice effetto; negativa in trazione, perché spinge
   lo stelo fuori).

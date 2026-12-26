@@ -127,6 +127,8 @@ export interface CylinderSpec {
   x0?: number;
   /** profilo di forza lungo la corsa: sostituisce `load` */
   loadProfile?: [number, number][];
+  /** il profilo è una resistenza solo in uscita o solo in rientro; assente = forza nei due versi */
+  loadProfileSide?: "out" | "in";
   /**
    * bloccaggio: con il nodo `node` sotto `threshold` (relativa, Pa) lo stelo è fermo in qualunque posizione
    * ("any") o solo a riposo, tutto rientrato ("cap")
@@ -761,7 +763,7 @@ export function compileSim(doc: Pick<CircuitDoc, "components" | "connections">,
           frictionPressure: SEAL_PRESSURE_FRICTION,
           spring: pull ? -springForce : springForce,
           x0: pull && springForce > 0 ? stroke : 0,
-          loadProfile: c.loadProfile,
+          loadProfile: c.loadProfile, loadProfileSide: c.loadProfileSide,
           lock: c.type === "locking_cylinder"
             ? { node: node(c, "L"), threshold: simParam(c, "unlock_pressure").si, at: "any" }
             : c.type === "end_lock_cylinder"

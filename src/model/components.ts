@@ -194,6 +194,8 @@ export interface ComponentData {
   rodless_kind?: string;
   /** profilo di forza lungo la corsa, al posto del carico costante: "0 mm: 0 N; 50 mm: 200 N" */
   load_profile?: string;
+  /** verso in cui agisce il profilo: "out" (solo in uscita) o "in" (solo in rientro); assente = nei due versi */
+  load_profile_side?: string;
   /** pinza: "double" (doppio effetto) o "single" (semplice effetto, si apre a molla) */
   gripper_kind?: string;
   /** innesto rapido: "plain" (senza non ritorno), "check_one" (non ritorno nella presa), "check_both" */
@@ -296,6 +298,8 @@ export interface Component {
   rodless_kind?: "slide" | "magnetic";
   /** profilo di forza: punti (posizione dal fondello [m], forza [N]) in ordine di posizione */
   loadProfile?: [number, number][];
+  /** assente = nei due versi */
+  loadProfileSide?: "out" | "in";
   gripper_kind?: "double" | "single";
   coupling?: "plain" | "check_one" | "check_both";
   coupling_state?: "coupled" | "uncoupled";
@@ -1932,7 +1936,10 @@ export function buildComponent(raw: ComponentData): Component {
     if (!def.params.some((s) => s.name === "load") || !comp.params.stroke) {
       throw new ParameterError(`${id}: questo componente non ha il profilo di forza`);
     }
-    comp.loadProfile = parseLoadProfile(String(raw.load_profile), workingStroke({ ...comp, stroke_adjust: raw.stroke_adjust === "yes" ? "yes" : "no" }), id);
+    const side = raw.load_profile_side || "both";
+    if (side !== "both" && side !== "out" && side !== "in") throw new ParameterError(`${id}: verso del profilo di forza '${side}' non valido`);
+    comp.loadProfile = parseLoadProfile(String(raw.load_profile), workingStroke({ ...comp, stroke_adjust: raw.stroke_adjust === "yes" ? "yes" : "no" }), id, side);
+    if (side !== "both") comp.loadProfileSide = side;
   }
   if (def.options?.some((o) => o.name === "cushioning")) {
     const cu = raw.cushioning ?? "none";
@@ -1977,12 +1984,16 @@ export function buildComponent(raw: ComponentData): Component {
   return comp;
 }
 
+/** Verso in cui agisce il profilo di forza. */
+export type ProfileSide = "both" | "out" | "in";
+
 /**
  * Profilo di forza lungo la corsa: coppie «posizione: forza» separate da «;», con la posizione dal fondello
  * (0 = stelo dentro). Tra due punti la forza varia in linea retta, prima del primo e dopo l'ultimo resta costante.
- * Una forza positiva si oppone all'uscita dello stelo, come il carico.
+ * Una forza positiva si oppone all'uscita dello stelo, come il carico. Con un verso solo (`side`) è una resistenza
+ * che si oppone al movimento in quel verso: non può essere negativa.
  */
-export function parseLoadProfile(text: string, stroke: number, id = ""): [number, number][] {
+export function parseLoadProfile(text: string, stroke: number, id = "", side: ProfileSide = "both"): [number, number][] {
   const pre = id ? `${id}: ` : "";
   const out: [number, number][] = [];
   for (const part of text.split(";").map((s) => s.trim()).filter(Boolean)) {
@@ -1999,6 +2010,9 @@ export function parseLoadProfile(text: string, stroke: number, id = ""): [number
       throw new ParameterError(`${pre}profilo di forza: ogni punto è una posizione e una forza ('50 mm: 200 N')`);
     }
     if (x.si < 0 || x.si > stroke + 1e-9) throw new ParameterError(`${pre}profilo di forza: la posizione ${x} è fuori dalla corsa`);
+    if (side !== "both" && f.si < 0) {
+      throw new ParameterError(`${pre}profilo di forza: con un verso solo la forza è una resistenza e non può essere negativa (${f})`);
+    }
     out.push([x.si, f.si]);
   }
   if (!out.length) throw new ParameterError(`${pre}profilo di forza vuoto`);

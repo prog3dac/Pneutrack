@@ -504,9 +504,12 @@ export class Simulator {
       (Math.max(0, P[c.capNode]! - P_ATM) * c.A1 + Math.max(0, P[c.rodNode]! - P_ATM) * c.A2);
     // attrito di Stribeck: dal valore statico a quello dinamico man mano che la velocità supera STRIBECK_V
     const coulomb = c.frictionCoulomb + sealLoad + (c.frictionStatic - c.frictionCoulomb) * Math.exp(-((v / STRIBECK_V) ** 2));
-    const load = c.loadProfile ? profileForce(c.loadProfile, x) : c.load;
+    const along = c.loadProfile ? profileForce(c.loadProfile, x) : c.load, side = c.loadProfileSide;
+    // con un verso solo il profilo è una resistenza: frena in quel verso come un attrito, ma non spinge lo stelo
+    const load = side ? 0 : along;
     const drive = (c.mass / h) * v + force - load - c.gravity;
-    let w = Math.abs(drive) <= coulomb ? 0 : (drive - Math.sign(drive) * coulomb) / (c.mass / h + c.frictionViscous);
+    const hold = coulomb + (side === (drive > 0 ? "out" : "in") ? along : 0);
+    let w = Math.abs(drive) <= hold ? 0 : (drive - Math.sign(drive) * hold) / (c.mass / h + c.frictionViscous);
     // a fine corsa, spinto contro l'arresto: il pistone sta fermo
     if ((x <= 0 && w < 0) || (x >= c.stroke && w > 0)) w = 0;
     this.v[i] = w;

@@ -699,7 +699,6 @@ button.icon { border: 0; font-size: 16px; padding: 4px 8px; }
 }
 
 /* configuratore dei cilindri */
-.cc-prow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; margin: 4px 0; }
 .cc-body { grid-template-areas: "l m r" "b b b"; }
 .cc-mid { align-content: start; }
 .cc-families { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 6px; }
@@ -716,7 +715,23 @@ button.icon { border: 0; font-size: 16px; padding: 4px 8px; }
 .cc-tab:disabled { opacity: .5; }
 .cc-count { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 9px; background: var(--accent); color: #fff;
   font-size: 11px; font-weight: 600; }
-.cc-links { margin-top: 10px; }
+.cc-links { margin-top: 10px; overflow-y: auto; min-height: 0; }
+.fp-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); gap: 16px; align-items: start; }
+.fp-body > div { min-width: 0; }
+.fp-side { display: grid; gap: 10px; justify-items: start; }
+.fp-side .vc-row, .fp-side table { width: 100%; }
+.fp-num { width: 90px; }
+.cc-strip.fp-chart svg { max-height: none; }
+.fp-grid { stroke: var(--border); }
+.fp-area { fill: var(--accent); opacity: .12; }
+.fp-line { fill: none; stroke: var(--accent); stroke-width: 2; }
+.fp-mark { stroke: var(--muted); stroke-dasharray: 2 4; }
+.cc-strip text.fp-mark-t { fill: var(--text); font-weight: 600; }
+.fp-dot { cursor: grab; touch-action: none; fill: var(--accent); stroke: var(--sheet); stroke-width: 2; }
+.fp-thrust { stroke: var(--ok); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.cc-strip text.fp-thrust-t { fill: var(--ok); }
+.fp-stop { stroke: var(--error); stroke-width: 1.5; stroke-dasharray: 3 3; }
+@media (max-width: 860px) { .fp-body { grid-template-columns: minmax(0, 1fr); } }
 .cc-strip { background: var(--sheet); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 10px; }
 .cc-strip svg { width: 100%; height: auto; max-height: 90px; display: block; }
 .cc-strip text { font-size: 11px; fill: var(--muted); }
