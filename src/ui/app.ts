@@ -64,9 +64,11 @@ import { optionShown } from "./airArt";
 import { openAirDialog } from "./airDialog";
 import { displayText, openMeasureDialog } from "./measureDialog";
 import { openCylinderDialog } from "./cylinderDialog";
-import { camCylinder, renameCam } from "../model/cams";
-import { applyLinkChanges, linkedCylinder, linkSummary, linkTargets } from "../model/cylinderLinks";
-import { CONFIGURABLE_CYLINDERS, hasLoadProfile, profileRows } from "../model/cylinderConfig";
+import { renderForceTab, type ForceTabState } from "./forceProfile";
+import { renderLinksTab } from "./linksTab";
+import { camCylinder, formatCam, renameCam } from "../model/cams";
+import { applyLinkChanges, linkChanges, linkedCylinder, linkSummary, linkTargets, rowOf, rowPosition, type LinkRow } from "../model/cylinderLinks";
+import { CONFIGURABLE_CYLINDERS, cylinderConfigOf, hasLoadProfile, profileRows, setLoadProfile } from "../model/cylinderConfig";
 import { sanitizeValve, valveTemplate } from "../model/valveConfig";
 import { labelSpot } from "./labels";
 import { contextMenuItems, placeMenu, type LineEnd, type MenuAct, type MenuEntry, type MenuTarget } from "./contextMenu";
@@ -1476,7 +1478,7 @@ function camField(comp: ComponentData, side: "14" | "12") {
 
 /**
  * Collegamento a un cilindro nelle opzioni di un elemento azionato (valvola a rullo, finecorsa, sensore): si
- * legge qui e si modifica nella scheda Sensori e finecorsa del cilindro.
+ * legge qui e si modifica nella scheda Sensori e finecorsa dei dati del cilindro.
  */
 function camLinkField(comp: ComponentData, key: string, label: string, hint: string, none: string) {
   const target = linkTargets([comp]).find((t) => t.key === key);
@@ -1491,8 +1493,8 @@ function camLinkField(comp: ComponentData, key: string, label: string, hint: str
     let stroke: number | undefined;
     try { stroke = cyl!.params?.stroke ? workingStroke(buildComponent(cyl!)) : undefined; } catch { stroke = undefined; }
     summary.textContent = linkSummary(target, stroke) + elsewhere(cylId);
-    box.append(summary, button(`Modifica nel cilindro ${cylId}…`, () => configureCylinder(cylId, { tab: "links" }),
-      "Apre la scheda Sensori e finecorsa del cilindro", "", "link"));
+    box.append(summary, button(`Modifica nel cilindro ${cylId}…`, () => showCylinderLinks(cylId),
+      "Apre la scheda Sensori e finecorsa nei dati del cilindro", "", "link"));
   } else {
     summary.textContent = missing ? `${target!.cam}: il cilindro ${cylId} non c'è nello schema` : none;
     box.append(summary);
@@ -1513,8 +1515,11 @@ function camLinkField(comp: ComponentData, key: string, label: string, hint: str
         sel.append(o);
       }
       sel.addEventListener("change", () => {
-        if (sel.value) configureCylinder(sel.value, { tab: "links", addKey: key });
-        sel.value = "";
+        const cylinder = sel.value;
+        if (!cylinder) return;
+        // collegato a fine corsa in uscita; la quota si cambia nella scheda del cilindro, che si apre subito
+        mutate(() => applyLinkChanges(anyById, [{ key, cam: formatCam({ cylinder, end: "+" }) }]));
+        showCylinderLinks(cylinder);
       });
       box.append(sel);
     }
@@ -1653,49 +1658,11 @@ function replaceComponent(id: string, data: ComponentData) {
   });
 }
 
-/** Riassunto del profilo di forza e pulsante che ne apre la scheda. */
-function loadProfileField(comp: ComponentData): HTMLElement {
-  const box = document.createElement("div");
-  box.className = "load-profile";
-  const n = profileRows(comp.load_profile).length;
-  const p = document.createElement("p");
-  p.className = "help";
-  const side = comp.load_profile_side === "out" ? ", solo in uscita" : comp.load_profile_side === "in" ? ", solo in rientro" : "";
-  p.textContent = n ? `Profilo di forza con ${n} ${n === 1 ? "punto" : "punti"}${side}: sostituisce il carico costante.`
-    : "Il carico è costante lungo la corsa.";
-  box.append(p, button("Profilo di forza…", () => configureCylinder(comp.id, { tab: "force" }),
-    "Forza che cambia lungo la corsa, a confronto con la spinta del cilindro", "force-profile", "wide"));
-  return box;
-}
-
-/**
- * Apre il configuratore sul cilindro: anche il cambio di tipo e i collegamenti di sensori e finecorsa sono un
- * solo passo annullabile. Un cilindro su un altro foglio si apre solo sulla scheda Sensori e finecorsa, uno fuori
- * dal configuratore anche su quella del profilo di forza.
- */
-function configureCylinder(id: string, open: { tab?: "cylinder" | "force" | "links"; addKey?: string } = {}) {
-  const comp = anyById(id);
-  if (!comp || sim) return;
-  // la variante si sceglie solo per i cilindri del configuratore; da un altro foglio solo sensori e finecorsa
-  const here = !!byId(id), fixedType = here && !CONFIGURABLE_CYLINDERS.has(comp.type);
-  openCylinderDialog({
-    comp: structuredClone(comp),
-    targets: linkTargets(allComponents()),
-    tab: open.tab, addKey: open.addKey, linksOnly: !here, fixedType,
-    onApply: (data, links) => {
-      mutate(() => {
-        if (here) {
-          const c = byId(id);
-          if (!c) return;
-          const symbol = c.symbol; // il disegno personalizzato resta
-          for (const k of Object.keys(c) as (keyof ComponentData)[]) delete c[k];
-          Object.assign(c, data, symbol ? { symbol } : {});
-          pruneConnections(id);
-        }
-        applyLinkChanges(anyById, links);
-      });
-    },
-  });
+/** Apre il configuratore sul cilindro del foglio aperto: anche il cambio di tipo è un solo passo annullabile. */
+function configureCylinder(id: string) {
+  const comp = byId(id);
+  if (!comp || sim || !CONFIGURABLE_CYLINDERS.has(comp.type)) return;
+  openCylinderDialog({ comp: structuredClone(comp), onApply: (data) => replaceComponent(id, data) });
 }
 
 /** Nuova valvola dal configuratore, inserita al centro della vista. */
@@ -2409,10 +2376,6 @@ function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: Com
   if (CONFIGURABLE_AIR.has(comp.type)) panel.append(airConfigButton(comp));
   if (isMeasureConfigurable(comp)) panel.append(measureConfigButton(comp));
   if (CONFIGURABLE_CYLINDERS.has(comp.type)) panel.append(cylinderConfigButton(comp));
-  else if (comp.type.endsWith("_cylinder")) {
-    panel.append(button("Sensori e finecorsa…", () => configureCylinder(comp.id, { tab: "links" }),
-      "Elementi dello schema azionati da questo cilindro e quota a cui intervengono", "", "wide"));
-  }
 
   for (const f of electricRefFields(comp)) panel.append(f);
 
@@ -2425,12 +2388,16 @@ function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: Com
   for (const p of catalogParams) if (paramApplies(comp, p.name) && !(valve && p.name === "flow")) more.append(paramInput(comp, p));
   if (simParams.length) heading(more, "Parametri di simulazione");
   for (const p of simParams) if (paramApplies(comp, p.name) && !(valve && p.name === "flow")) more.append(paramInput(comp, p));
-  if (hasLoadProfile(comp.type)) {
-    if (comp.load_profile) {
-      const load = more.querySelector<HTMLInputElement>('input[name="param-load"]');
-      if (load) { load.disabled = true; load.title = "Con il profilo di forza il carico costante non conta"; }
+  if (hasLoadProfile(comp.type) && comp.load_profile) {
+    const load = more.querySelector<HTMLInputElement>('input[name="param-load"]');
+    if (load) {
+      load.disabled = true;
+      load.title = "Con il profilo di forza il carico costante non conta";
+      const p = document.createElement("p");
+      p.className = "help";
+      p.textContent = "Il carico segue la scheda Profilo di forza.";
+      load.closest(".field")?.after(p);
     }
-    more.append(loadProfileField(comp));
   }
 
   const portsIn = Object.keys(geometry(comp).ports);
@@ -2479,12 +2446,71 @@ function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: Com
 // configuratori, aperta con il doppio clic. Le modifiche si vedono subito sul foglio; «OK» le tiene in un
 // solo passo annullabile, «Annulla» (o Esc) le scarta.
 
-type PropsTarget = { kind: "component"; id: string } | { kind: "schema" };
-let propsDlg: { target: PropsTarget; before: string; overlay: HTMLElement; dialog: HTMLElement } | null = null;
+// I cilindri hanno anche le schede del profilo di forza e di sensori e finecorsa: ogni cilindro ha i suoi.
 
-function openPropsDialog(target: PropsTarget) {
+type PropsTarget = { kind: "component"; id: string } | { kind: "schema" };
+type PropsTab = "data" | "force" | "links";
+interface PropsDialog {
+  target: PropsTarget; before: string; overlay: HTMLElement; dialog: HTMLElement; tab: PropsTab;
+  /** elemento da cui si è passati ai dati del suo cilindro */
+  back?: string;
+  /** righe delle schede mentre si scrivono: una quota illeggibile resta visibile con il suo errore */
+  force?: ForceTabState; links?: LinkRow[];
+}
+let propsDlg: PropsDialog | null = null;
+
+/** Schede dei dati di un componente. Un cilindro di un altro foglio mostra solo sensori e finecorsa. */
+function propsTabs(comp: ComponentData): PropsTab[] {
+  const links: PropsTab[] = comp.type.endsWith("_cylinder") || comp.type === "gripper" ? ["links"] : [];
+  return byId(comp.id) ? ["data", ...(hasLoadProfile(comp.type) ? ["force" as const] : []), ...links] : links;
+}
+
+function showPropsTab(tab: PropsTab) {
+  if (!propsDlg) return;
+  Object.assign(propsDlg, { tab, force: undefined, links: undefined });
+  renderPropsDialog();
+}
+
+/** Scheda Sensori e finecorsa del cilindro; dai dati di un elemento la finestra passa al cilindro e può tornare. */
+function showCylinderLinks(id: string) {
+  if (!propsDlg) { openPropsDialog({ kind: "component", id }, "links"); return; }
+  if (propsDlg.target.kind === "component" && propsDlg.target.id !== id) propsDlg.back = propsDlg.target.id;
+  propsDlg.target = { kind: "component", id };
+  showPropsTab("links");
+}
+
+/** Corsa di lavoro [m], anche con un profilo di forza da correggere. */
+function strokeOf(comp: ComponentData): number | undefined {
+  try { return workingStroke(buildComponent({ ...comp, load_profile: undefined, load_profile_side: undefined })) || undefined; } catch { return undefined; }
+}
+
+function renderPropsForce(box: HTMLElement, comp: ComponentData) {
+  const dlg = propsDlg!, cfg = cylinderConfigOf(comp), stroke = strokeOf(comp);
+  const state = dlg.force ??= { rows: cfg.profile, side: cfg.profileSide, bar: "6" };
+  const marks = stroke ? linkTargets(allComponents()).filter((t) => linkedCylinder(t) === comp.id)
+    .flatMap((t) => { const x = rowPosition(rowOf(t), stroke); return x === null ? [] : [{ name: t.key, x }]; }) : [];
+  renderForceTab(box, state, { comp, stroke, marks, onChange: () => {
+    const c = byId(comp.id);
+    if (c) mutate(() => setLoadProfile(c, state.rows, state.side));
+    queuePropsRender();
+  } });
+}
+
+function renderPropsLinks(box: HTMLElement, comp: ComponentData) {
+  const dlg = propsDlg!, targets = linkTargets(allComponents());
+  const before = targets.filter((t) => linkedCylinder(t) === comp.id).map(rowOf);
+  const rows = dlg.links ??= before.map((r) => ({ ...r }));
+  renderLinksTab(box, { cylId: comp.id, targets, rows, stroke: strokeOf(comp), onChange: () => {
+    // le righe con la quota illeggibile restano come erano
+    const changes = linkChanges(comp.id, targets, before, rows);
+    if (changes.length) mutate(() => applyLinkChanges(anyById, changes));
+    queuePropsRender();
+  } });
+}
+
+function openPropsDialog(target: PropsTarget, tab: PropsTab = "data") {
   if (sim || propsDlg) return;
-  if (target.kind === "component" && !byId(target.id)) return;
+  if (target.kind === "component" && !(tab === "links" ? anyById(target.id) : byId(target.id))) return;
   const overlay = document.createElement("div");
   overlay.className = "overlay props-overlay";
   const dialog = document.createElement("div");
@@ -2494,8 +2520,9 @@ function openPropsDialog(target: PropsTarget) {
   dialog.setAttribute("aria-labelledby", "props-title");
   overlay.append(dialog);
   overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) closePropsDialog(false); });
+  dialog.addEventListener("change", (e) => { if (e.target instanceof HTMLInputElement) propsValues.set(e.target, e.target.value); }, true);
   document.body.append(overlay);
-  propsDlg = { target, before: snapshot(), overlay, dialog };
+  propsDlg = { target, before: snapshot(), overlay, dialog, tab };
   document.addEventListener("keydown", propsKey, true);
   renderPropsDialog();
   dialog.querySelector<HTMLElement>("input:not([type=checkbox]), select")?.focus();
@@ -2533,19 +2560,40 @@ let propsRenderQueued = false;
 function queuePropsRender() {
   if (!propsDlg || propsRenderQueued) return;
   propsRenderQueued = true;
-  setTimeout(() => { propsRenderQueued = false; renderPropsDialog(); }, 0);
+  setTimeout(() => {
+    propsRenderQueued = false;
+    // un valore scritto e non ancora confermato non va perso: si ridisegna quando si esce dal campo
+    const f = document.activeElement;
+    if (f instanceof HTMLInputElement && propsValues.has(f) && propsValues.get(f) !== f.value) {
+      f.addEventListener("blur", queuePropsRender, { once: true });
+      return;
+    }
+    renderPropsDialog();
+  }, 0);
 }
+/** Valore di ogni campo della finestra all'ultimo ridisegno o all'ultima conferma. */
+const propsValues = new WeakMap<HTMLInputElement, string>();
 
 function renderPropsDialog() {
   if (!propsDlg) return;
   const { target, dialog } = propsDlg;
-  if (target.kind === "component" && !byId(target.id)) { closePropsDialog(false); return; }
+  // durante il trascinamento di un punto il grafico non si ridisegna sotto il puntatore
+  if (propsDlg.force?.dragging) return;
+  const shown = target.kind === "component" ? anyById(target.id) : undefined;
+  const tabs = shown ? propsTabs(shown) : [];
+  if (target.kind === "component" && !shown) { closePropsDialog(false); return; }
+  if (tabs.length && !tabs.includes(propsDlg.tab)) Object.assign(propsDlg, { tab: tabs[0], force: undefined, links: undefined });
+  const tab = tabs.length ? propsDlg.tab : "data";
   // il ridisegno non fa perdere il campo su cui si sta scrivendo né lo scorrimento
   const focused = document.activeElement as HTMLElement | null;
   const focusName = focused && dialog.contains(focused) ? focused.getAttribute("name") : null;
-  const scroller = dialog.querySelector(".props-body");
-  const scrollTop = scroller?.scrollTop ?? 0;
+  const scroller = dialog.querySelector<HTMLElement>(".props-body, .cc-links");
+  const sameTab = dialog.dataset.tab === tab && dialog.dataset.target === shown?.id;
+  const scrollTop = sameTab ? scroller?.scrollTop ?? 0 : 0;
   dialog.replaceChildren();
+  dialog.dataset.tab = tab;
+  if (shown) dialog.dataset.target = shown.id; else delete dialog.dataset.target;
+  dialog.classList.toggle("with-tabs", shown !== undefined && (tabs.length > 1 || tab !== "data"));
 
   const header = document.createElement("header");
   const h = document.createElement("h2");
@@ -2556,13 +2604,16 @@ function renderPropsDialog() {
   header.append(h, closeBtn);
 
   const body = document.createElement("div");
-  body.className = "props-body";
+  body.className = tab === "data" ? "props-body" : "cc-links";
   const left = document.createElement("section");
   left.className = "props-col";
   const right = document.createElement("section");
   right.className = "props-col";
   const title = document.createElement("span");
-  if (target.kind === "component") {
+  if (shown && tab !== "data") {
+    h.textContent = `${catalogEntry(shown.type)?.label ?? shown.type} ${shown.id}${elsewhere(shown.id)}`;
+    if (tab === "force") renderPropsForce(body, shown); else renderPropsLinks(body, shown);
+  } else if (target.kind === "component") {
     const comp = byId(target.id)!;
     const preview = document.createElement("div");
     preview.className = "vc-preview props-preview";
@@ -2589,8 +2640,10 @@ function renderPropsDialog() {
     if (sheetHead) { const moved: Node[] = []; for (let n: Node | null = sheetHead; n; n = n.nextSibling) moved.push(n); right.append(...moved); }
     h.textContent = "Schema e foglio";
   }
-  body.append(left);
-  if (right.childElementCount) body.append(right); else body.classList.add("single");
+  if (tab === "data") {
+    body.append(left);
+    if (right.childElementCount) body.append(right); else body.classList.add("single");
+  }
 
   const footer = document.createElement("div");
   footer.className = "vc-footer";
@@ -2606,10 +2659,50 @@ function renderPropsDialog() {
   ok.className = "primary"; ok.textContent = "OK"; ok.dataset.act = "props-ok";
   ok.addEventListener("click", () => closePropsDialog(true));
   footer.append(hint, spacer, cancel, ok);
-  dialog.append(header, body, footer);
+  dialog.append(header);
+  if (shown && (tabs.length > 1 || propsDlg.back)) dialog.append(propsTabBar(shown, tabs, tab));
+  dialog.append(body, footer);
 
+  for (const f of dialog.querySelectorAll("input")) propsValues.set(f, f.value);
   body.scrollTop = scrollTop;
   if (focusName) dialog.querySelector<HTMLElement>(`[name="${CSS.escape(focusName)}"]`)?.focus();
+}
+
+/** Linguette della finestra dei dati; da un elemento passato al suo cilindro c'è anche il ritorno. */
+function propsTabBar(comp: ComponentData, tabs: PropsTab[], current: PropsTab): HTMLElement {
+  const bar = document.createElement("div");
+  bar.className = "cc-tabs";
+  bar.setAttribute("role", "tablist");
+  const names: Record<PropsTab, string> = { data: "Dati", force: "Profilo di forza", links: "Sensori e finecorsa" };
+  const count: Partial<Record<PropsTab, number>> = {
+    force: profileRows(comp.load_profile).length,
+    links: linkTargets(allComponents()).filter((t) => linkedCylinder(t) === comp.id).length,
+  };
+  for (const t of tabs) {
+    const b = button(names[t], () => showPropsTab(t), "", "", `cc-tab${t === current ? " on" : ""}`);
+    b.type = "button";
+    b.dataset.tab = t;
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", String(t === current));
+    b.setAttribute("name", `props-tab-${t}`);
+    if (count[t]) {
+      const n = document.createElement("span");
+      n.className = "cc-count"; n.textContent = String(count[t]);
+      n.title = t === "force" ? "punti del profilo" : "elementi azionati";
+      b.append(n);
+    }
+    bar.append(b);
+  }
+  const back = propsDlg?.back;
+  if (back && byId(back)) {
+    const b = button(`‹ Torna a ${back}`, () => {
+      propsDlg!.target = { kind: "component", id: back };
+      propsDlg!.back = undefined;
+      showPropsTab("data");
+    }, "", "props-back", "link cc-back");
+    bar.append(b);
+  }
+  return bar;
 }
 
 /** La colonna di destra compare solo quando serve: in Simula e per ciò che non ha una finestra. */
@@ -5265,7 +5358,7 @@ function runCtx(act: MenuAct) {
     case "configure-cylinder": if (compId) configureCylinder(compId); break;
     case "configure-air": if (compId) configureAir(compId); break;
     case "configure-measure": if (compId) configureMeasure(compId); break;
-    case "sensors": if (compId) configureCylinder(compId, { tab: "links" }); break;
+    case "sensors": if (compId) openPropsDialog({ kind: "component", id: compId }, "links"); break;
     case "select-block": { const b = compId ? blockOf(doc, compId) : undefined; if (b) select({ kind: "block", id: b.id }); break; }
     case "rotate": rotateSelection(); break;
     case "mirror-h": mirrorSelection("h"); break;

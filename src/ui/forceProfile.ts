@@ -1,5 +1,5 @@
 /**
- * Scheda «Profilo di forza» del configuratore dei cilindri: la forza lungo la corsa in grafico e in tabella, a
+ * Scheda «Profilo di forza» dei dati di un cilindro: la forza lungo la corsa in grafico e in tabella, a
  * confronto con la spinta che il cilindro ha a una pressione scelta, con le quote di sensori e finecorsa.
  */
 import { parseLoadProfile, profileForce, type ComponentData, type ProfileSide } from "../model/components";
@@ -7,9 +7,11 @@ import { fitProfile, profileText } from "../model/cylinderConfig";
 import { netThrust, stallPoint, type Thrust } from "../sim/thrust";
 import { fmtG } from "../model/units";
 
-export interface ForceTabState { rows: [string, string][]; side: ProfileSide; bar: string }
-/** Dati della finestra che la scheda mostra: il componente com'è adesso, la corsa e gli elementi azionati. */
-export interface ForceTabContext { comp: ComponentData; stroke: number | undefined; marks: { name: string; x: number }[] }
+export interface ForceTabState { rows: [string, string][]; side: ProfileSide; bar: string; dragging?: boolean }
+/** Il componente com'è adesso, la corsa [m] e gli elementi azionati; `onChange` salva i punti e ridisegna. */
+export interface ForceTabContext {
+  comp: ComponentData; stroke: number | undefined; marks: { name: string; x: number }[]; onChange(): void;
+}
 
 const W = 620, H = 270, L = 52, R = 14, T = 30, B = 38;
 const mm = (m: number) => fmtG(Number((m * 1000).toFixed(1)));
@@ -70,9 +72,9 @@ function node<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""
 }
 const bare = (t: string, unit: string) => t.replace(new RegExp(`\\s*${unit}$`), "");
 
-/** Disegna la scheda dentro `box`; `state` è modificato sul posto. */
+/** Disegna la scheda dentro `box`; ogni modifica cambia `state` sul posto e chiama `ctx.onChange`. */
 export function renderForceTab(box: HTMLElement, state: ForceTabState, ctx: ForceTabContext): void {
-  const again = () => renderForceTab(box, state, ctx);
+  const again = ctx.onChange;
   const { comp, stroke, marks } = ctx;
   const body = node("div", "fp-body"), side = node("div", "fp-side"), right = node("div");
   const chart = node("div", "cc-strip fp-chart"), msgs = node("ul", "vc-msgs");
@@ -98,7 +100,7 @@ export function renderForceTab(box: HTMLElement, state: ForceTabState, ctx: Forc
       inp.name = `profile-${n}-${i}`;
       inp.value = bare(r[k], unit);
       inp.setAttribute("aria-label", `${label} ${i + 1}`);
-      inp.addEventListener("change", () => { r[k] = inp.value.trim(); draw(); });
+      inp.addEventListener("change", () => { r[k] = inp.value.trim(); again(); });
       const td = node("td"); td.append(inp); tr.append(td);
       return inp;
     });
@@ -114,7 +116,7 @@ export function renderForceTab(box: HTMLElement, state: ForceTabState, ctx: Forc
   });
   const bar = node("input", "fp-num");
   bar.name = "fp-bar"; bar.value = state.bar; bar.inputMode = "decimal";
-  bar.addEventListener("change", () => { state.bar = bar.value.trim(); draw(); });
+  bar.addEventListener("change", () => { state.bar = bar.value.trim(); again(); });
   side.append(field("La forza agisce", how));
   if (state.rows.length) side.append(table);
   side.append(add, field("Pressione di confronto [bar]", bar));
@@ -127,11 +129,11 @@ export function renderForceTab(box: HTMLElement, state: ForceTabState, ctx: Forc
     msgs.replaceChildren();
     const note = (cls: string, t: string) => { const li = node("li", cls, t); msgs.append(li); return li; };
     const empty = (t: string) => chart.replaceChildren(node("p", "help", t));
-    if (!stroke) { empty("Indica alesaggio e corsa nei dati del componente per vedere il grafico."); return; }
+    if (!stroke) { empty("Indica alesaggio e corsa nella scheda Dati per vedere il grafico."); return; }
     const text = profileText(state.rows);
     if (!text) {
       empty("Aggiungi un punto per disegnare il profilo.");
-      note("", `Senza punti vale il carico costante dei dati del componente (${comp.params?.load || "0 N"}).`);
+      note("", `Senza punti vale il carico costante della scheda Dati (${comp.params?.load || "0 N"}).`);
       return;
     }
     let pts: [number, number][];
@@ -174,6 +176,7 @@ export function renderForceTab(box: HTMLElement, state: ForceTabState, ctx: Forc
   /** Trascina un punto: la scala resta ferma fino al rilascio, la posizione va a 1 mm (0,1 sulle corse corte). */
   function drag(e: PointerEvent, i: number, s: ReturnType<typeof scaleOf>): void {
     e.preventDefault();
+    state.dragging = true;
     const gx = stroke! < 0.05 ? 0.1 : 1, gf = Math.max(s.step / 20, 0.1);
     const snap = (v: number, g: number) => fmtG(Number((Math.round(v / g) * g).toFixed(3)));
     const move = (ev: PointerEvent) => {
@@ -181,13 +184,17 @@ export function renderForceTab(box: HTMLElement, state: ForceTabState, ctx: Forc
       const px = ((ev.clientX - r.left) * W) / r.width, py = ((ev.clientY - r.top) * H) / r.height;
       const x = Math.min(stroke!, Math.max(0, s.x(px))) * 1000;
       const f = Math.min(s.top, Math.max(state.side === "both" ? -s.top : 0, s.f(py)));
-      state.rows[i] = [snap(Math.min(x, stroke! * 1000), gx), snap(f, gf)];
+      // la riga si cambia sul posto: i campi della tabella scrivono sulla stessa
+      const row = state.rows[i]!;
+      row[0] = snap(Math.min(x, stroke! * 1000), gx);
+      row[1] = snap(f, gf);
       // l'arrotondamento non deve portare il punto oltre una corsa con i decimi
-      if (Number(state.rows[i]![0]) > stroke! * 1000) state.rows[i]![0] = mm(stroke!);
-      inputs[i]![0]!.value = state.rows[i]![0]; inputs[i]![1]!.value = state.rows[i]![1];
+      if (Number(row[0]) > stroke! * 1000) row[0] = mm(stroke!);
+      inputs[i]![0]!.value = row[0]; inputs[i]![1]!.value = row[1];
       draw(s);
     };
     const end = () => {
+      state.dragging = false;
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);

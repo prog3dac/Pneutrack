@@ -1146,19 +1146,17 @@ await settled();
 {
   const CD = ".vc-dialog";
   const comp = (id) => page.evaluate((id) => window.pneutrack.doc.components.find((c) => c.id === id), id);
-  // dal finecorsa non collegato: «Collega a un cilindro…» apre la scheda del cilindro con la riga già aggiunta
+  // dal finecorsa non collegato: «Collega a un cilindro…» passa ai dati del cilindro con la riga già aggiunta
   await openProps("S2");
   assert.match(await page.textContent(`${D} .cam-link`), /nessun cilindro/);
   await page.selectOption(`${D} select[name="link-S2"]`, "C1");
-  await page.waitForSelector(`${CD} .cc-links:not([hidden]) tr[data-key="S2"]`);
-  assert.equal(await page.locator(`${CD} .cc-ltable tbody tr[data-key]`).count(), 3, "S1, B1 e la riga nuova");
-  await page.selectOption(`${CD} tr[data-key="S2"] .cc-quota select`, "at");
-  await page.fill(`${CD} tr[data-key="S2"] .cc-quota input`, "40");
+  await page.waitForSelector(`${D} .cc-links tr[data-key="S2"]`);
+  assert.equal(await page.locator(`${D} .cc-ltable tbody tr[data-key]`).count(), 3, "S1, B1 e la riga nuova");
+  await page.selectOption(`${D} tr[data-key="S2"] .cc-quota select`, "at");
+  await page.fill(`${D} tr[data-key="S2"] .cc-quota input`, "40");
   await page.keyboard.press("Tab");
-  await page.selectOption(`${CD} tr[data-key="S2"] select[aria-label^="Verso"]`, "+");
-  await page.click(`${CD} .vc-footer .primary`);
-  await page.waitForSelector(CD, { state: "detached" });
-  // la finestra delle proprietà si ridisegna subito dopo
+  await page.selectOption(`${D} tr[data-key="S2"] select[aria-label^="Verso"]`, "+");
+  await page.click(`${D} [data-block-act="props-back"]`);
   await page.waitForFunction((sel) => /C1 a 40 mm dal fondello \(40 %\), solo in uscita/.test(document.querySelector(sel)?.textContent ?? ""),
     `${D} .cam-link`);
   await okProps();
@@ -1168,21 +1166,29 @@ await settled();
   // dal cilindro: il sensore delle versioni precedenti mostra la sua quota, la quota oltre la corsa si segnala
   await openProps("C1");
   assert.match(await page.textContent(`${D} .valve-config`), /aziona 3 elementi/);
+  assert.deepEqual(await page.locator(`${D} .cc-tab`).evaluateAll((l) => l.map((t) => t.dataset.tab)), ["data", "force", "links"]);
   await page.click(`${D} button:has-text("Configura cilindro…")`);
   await page.waitForSelector(CD);
-  await page.click(`${CD} .cc-tab[data-tab="links"]`);
-  assert.equal(await page.inputValue(`${CD} tr[data-key="B1"] .cc-quota input`), "80");
-  await page.selectOption(`${CD} tr[data-key="S1.14"] .cc-quota select`, "at");
-  await page.fill(`${CD} tr[data-key="S1.14"] .cc-quota input`, "120");
-  await page.keyboard.press("Tab");
-  assert.match(await page.textContent(`${CD} .cc-problem`), /S1\.14: la quota 120 mm è oltre la corsa/);
-  await page.fill(`${CD} tr[data-key="S1.14"] .cc-quota input`, "60");
-  await page.keyboard.press("Tab");
-  assert.equal(await page.locator(`${CD} .cc-problem`).count(), 0);
-  await page.click(`${CD} tr[data-key="B1"] button[aria-label="Scollega B1"]`);
-  if (shots) await page.screenshot({ path: `${shots}/sensori-finecorsa.png` });
-  await page.click(`${CD} .vc-footer .primary`);
+  assert.equal(await page.locator(`${CD} .cc-tab`).count(), 0, "nel configuratore c'è solo la variante");
+  await page.keyboard.press("Escape");
   await page.waitForSelector(CD, { state: "detached" });
+  await page.click(`${D} .cc-tab[data-tab="links"]`);
+  assert.equal(await page.inputValue(`${D} tr[data-key="B1"] .cc-quota input`), "80");
+  await page.selectOption(`${D} tr[data-key="S1.14"] .cc-quota select`, "at");
+  // una quota illeggibile resta scritta con il suo errore e non cambia l'elemento
+  await page.fill(`${D} tr[data-key="S1.14"] .cc-quota input`, "abc");
+  await page.keyboard.press("Tab");
+  await page.waitForFunction((sel) => /«abc» non è una misura valida/.test(document.querySelector(sel)?.textContent ?? ""), `${D} .cc-problem`);
+  assert.equal((await comp("S1")).cam_14, "C1@50 mm");
+  await page.fill(`${D} tr[data-key="S1.14"] .cc-quota input`, "120");
+  await page.keyboard.press("Tab");
+  await page.waitForFunction((sel) => /S1\.14: la quota 120 mm è oltre la corsa/.test(document.querySelector(sel)?.textContent ?? ""), `${D} .cc-problem`);
+  await page.fill(`${D} tr[data-key="S1.14"] .cc-quota input`, "60");
+  await page.keyboard.press("Tab");
+  await page.waitForSelector(`${D} .cc-problem`, { state: "detached" });
+  await page.click(`${D} tr[data-key="B1"] button[aria-label="Scollega B1"]`);
+  await page.waitForSelector(`${D} tr[data-key="B1"]`, { state: "detached" });
+  if (shots) await page.screenshot({ path: `${shots}/sensori-finecorsa.png` });
   await okProps();
   assert.equal((await comp("S1")).cam_14, "C1@60 mm");
   const b1 = await comp("B1");
@@ -1193,6 +1199,14 @@ await settled();
   await settled();
   assert.equal((await comp("S1")).cam_14, "C1-");
   assert.deepEqual([(await comp("B1")).cam, (await comp("B1")).params.position], ["C1+", "80 mm"]);
+  // Annulla scarta anche i collegamenti
+  await openProps("C1");
+  await page.click(`${D} .cc-tab[data-tab="links"]`);
+  await page.click(`${D} tr[data-key="S2"] button[aria-label="Scollega S2"]`);
+  await page.waitForSelector(`${D} tr[data-key="S2"]`, { state: "detached" });
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(D, { state: "detached" });
+  assert.equal((await comp("S2")).cam, "C1+@40 mm");
 }
 
 // 11c. configuratore dei cilindri: gli schemi salvati tengono il simbolo finché non si applica, misure nei dati, pinza
@@ -1221,26 +1235,26 @@ await settled();
   await page.waitForSelector(CD, { state: "detached" });
   await page.fill(`${D} input[name="param-stroke_reduction"]`, "10");
   await page.keyboard.press("Tab");
-  await page.click(`${D} [data-block-act="force-profile"]`);
-  await page.waitForSelector(`${CD} .cc-tab[data-tab="force"].on`);
-  await page.click(`${CD} [data-act="add-point"]`);
-  await page.click(`${CD} [data-act="add-point"]`);
-  await page.fill(`${CD} input[name="profile-f-1"]`, "50");
+  await page.click(`${D} .cc-tab[data-tab="force"]`);
+  await page.click(`${D} [data-act="add-point"]`);
+  await page.click(`${D} [data-act="add-point"]`);
+  await page.fill(`${D} input[name="profile-f-1"]`, "50");
   await page.keyboard.press("Tab");
-  await page.selectOption(`${CD} select[name="fp-side"]`, "out");
-  assert.match(await page.textContent(`${CD} .fp-body .vc-msgs`), /Forza massima 50 N/);
+  await page.selectOption(`${D} select[name="fp-side"]`, "out");
+  await page.waitForFunction((sel) => /Forza massima 50 N[^]*In rientro il profilo non agisce/.test(document.querySelector(sel)?.textContent ?? ""), `${D} .fp-body .vc-msgs`);
+  await settled(); // il ridisegno dopo l'analisi non deve capitare durante il trascinamento
   // il punto si trascina: più in alto, la tabella segue il grafico
-  const dot = await page.locator(`${CD} .fp-dot[data-row="0"]`).boundingBox();
+  const dot = await page.locator(`${D} .fp-dot[data-row="0"]`).boundingBox();
   await page.mouse.move(dot.x + dot.width / 2, dot.y + dot.height / 2);
   await page.mouse.down();
   await page.mouse.move(dot.x + dot.width / 2, dot.y - 60, { steps: 4 });
   await page.mouse.up();
-  assert.ok(Number(await page.inputValue(`${CD} input[name="profile-f-0"]`)) > 50, "punto trascinato");
-  await page.fill(`${CD} input[name="profile-f-0"]`, "0");
+  assert.ok(Number(await page.inputValue(`${D} input[name="profile-f-0"]`)) > 50, "punto trascinato");
+  await page.fill(`${D} input[name="profile-f-0"]`, "0");
   await page.keyboard.press("Tab");
   if (shots) await page.screenshot({ path: `${shots}/profilo-forza.png` });
-  await page.click(`${CD} .vc-footer .primary`);
-  await page.waitForSelector(CD, { state: "detached" });
+  await page.click(`${D} .cc-tab[data-tab="data"]`);
+  assert.ok(await page.locator(`${D} input[name="param-load"]`).isDisabled(), "con il profilo il carico costante non conta");
   if (shots) await page.screenshot({ path: `${shots}/dati-cilindro.png` });
   await okProps();
   const c = await c1();
