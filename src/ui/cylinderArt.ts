@@ -174,14 +174,11 @@ const GRIP_TRAVEL = 3, JAW_TRAVEL = 0.4;
 const DRAWN = new Set(["single_acting_cylinder", "double_acting_cylinder", "double_rod_cylinder", "rodless_cylinder",
   "gripper", "rotary_actuator", "air_motor"]);
 
-/** Il file non ha il disegno di questa variante: resta il simbolo delle versioni precedenti. */
+/** Il file non ha il disegno di questa variante: si compone con gli elementi ISO (isoArt.ts). */
 export const withoutFileArt = (c: ComponentData): boolean =>
   !DRAWN.has(c.type) || (c.type === "rodless_cylinder" && c.rodless_kind === "magnetic");
-/** Variante che solo il file disegna: il simbolo delle versioni precedenti non la sa mostrare. */
-export const onlyFileArt = (c: ComponentData): boolean => !withoutFileArt(c) &&
-  (c.stroke_adjust === "yes" || c.grip === "internal" || cushionEnd(c, "cap") === "fixed" || cushionEnd(c, "rod") === "fixed");
 /** Il componente si disegna con i simboli del file. */
-export const usesFileArt = (c: ComponentData): boolean => !withoutFileArt(c) && (c.look === "file" || onlyFileArt(c));
+export const usesFileArt = (c: ComponentData): boolean => !withoutFileArt(c);
 
 /** Molla tra `x0` e `x1`: il disegno del file accorciato o allungato in orizzontale. */
 const stretch = (it: Item, x0: number, x1: number): Item => {
@@ -259,8 +256,13 @@ export function actuatorArt(c: ComponentData, frac?: number, rod2 = 1, art: Cyli
   }
   if (c.type === "rotary_actuator") {
     const single = c.rotary_kind === "single", src = art.rotary.get(single ? "single" : "double");
-    return src ? place(1, 2.5, () => src, 0, [{ name: "A", x: -3, y: -1, dir: toLeft },
+    const plain = src ? place(1, 2.5, () => src, 0, [{ name: "A", x: -3, y: -1, dir: toLeft },
       ...(single ? [] : [{ name: "B", x: -3, y: 2, dir: toLeft }])]) : null;
+    // negli schemi salvati prima della 0.70 gli attacchi erano in basso: lo stesso disegno, girato di un quarto
+    if (!plain || c.look === "file") return plain;
+    const turn = (x: number, y: number): [number, number] => [y, -x];
+    const items = plain.items.map((it) => mapItem(it, turn));
+    return { items, extent: boxOf(items), ports: plain.ports.map((p) => { const [x, y] = turn(p.x, p.y); return { name: p.name, x, y, dir: turn(...p.dir) }; }) };
   }
   if (c.type === "air_motor") {
     const src = art.motors.get(c.motor_kind === "one_way" ? "one_way" : "reversible");

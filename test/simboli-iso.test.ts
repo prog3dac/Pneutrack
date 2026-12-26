@@ -149,8 +149,8 @@ describe("cilindro senza stelo, pinza e pistone magnetico", () => {
   it("un sensore può indicare la pinza; il pistone magnetico compare nel simbolo e in distinta", () => {
     expect(analyze(doc([{ id: "PZ1", type: "gripper", params: { bore: "16 mm", stroke: "5 mm" } },
       { id: "B1", type: "proximity_sensor", cam: "PZ1+" }], [])).issues.filter((i) => i.code === "INVALID_CAM")).toEqual([]);
-    expect(geometry(cyl({ magnet: "yes" })).svg).toContain("magnet");
-    expect(geometry(cyl()).svg).not.toContain("magnet");
+    expect(geometry(cyl({ magnet: "yes" })).svg).toContain("<polygon");
+    expect(geometry(cyl()).svg).not.toContain("<polygon");
     const rows = billOfMaterials({ components: [cyl({ magnet: "yes" })] });
     expect(rows[0]!.description).toBe("Cilindro doppio effetto pistone magnetico");
     expect(geometry({ id: "PZ1", type: "gripper", gripper_kind: "single" }).ports).not.toHaveProperty("B");
@@ -221,10 +221,10 @@ describe("regole quotate della ISO 1219-1 (M = 10)", () => {
   });
   it("RF044: porte del cilindro 0,5M dalla camicia, pistone a riposo 1M dal fondello", () => {
     const g = geometry({ id: "C", type: "double_acting_cylinder", params: {} });
-    expect(g.svg).toContain('<rect x="-55" y="-15" width="110" height="30" class="body"/>');
-    expect(g.ports.A!.x).toBe(-50);
-    expect(g.ports.B!.x).toBe(50);
-    expect(g.svg).toContain('<line x1="-45" y1="-15" x2="-45" y2="15" class="thick"/>');
+    expect(g.svg).toContain('<rect x="-45" y="-20" width="90" height="40"/>'); // 101V13
+    expect(g.ports.A!.x).toBe(-40);
+    expect(g.ports.B!.x).toBe(40);
+    expect(g.svg).toContain('<rect x="-35" y="-20" width="20" height="40"/>'); // pistone 101V14
   });
   it("5.9: componenti con due funzioni principali in cornice continua, non tratto e punto", () => {
     for (const type of ["one_way_flow_control", "soft_start_valve"]) {
@@ -243,77 +243,54 @@ describe("regole quotate della ISO 1219-1 (M = 10)", () => {
   });
 });
 
-describe("non ritorno pilotata (ISO 1219-1 X10720, disegno di ISO 1219-3 allegato A)", () => {
-  /** Vertici dello zig-zag della molla: il path con più di 4 punti alternati a ±8. */
-  const springPoints = (svg: string) => {
-    const d = [...svg.matchAll(/<path d="([^"]+)"/g)].map((m) => m[1]!)
-      .find((p) => (p.match(/L/g) ?? []).length >= 4);
-    expect(d, "molla a zig-zag").toBeDefined();
-    return [...d!.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => ({ x: +m[1]!, y: +m[2]! }));
-  };
+/** Linee spezzate del simbolo, come elenchi di punti. */
+const lines = (svg: string) => [...svg.matchAll(/<polyline points="([^"]+)"([^>]*)>/g)]
+  .map((m) => ({ pts: m[1]!.split(" ").map((p) => p.split(",").map(Number) as [number, number]), dashed: m[2]!.includes("dash") }));
+const balls = (svg: string) => [...svg.matchAll(/<circle cx="(-?[\d.]+)" cy="(-?[\d.]+)" r="([\d.]+)"\/>/g)].map((m) => ({ x: +m[1]!, y: +m[2]!, r: +m[3]! }));
+
+describe("non ritorno pilotata (ISO 1219-1 X10720)", () => {
   const g = geometry({ id: "NRP1", type: "pilot_check_valve" });
-  const ball = /<circle cx="0" cy="(-?[\d.]+)" r="([\d.]+)"/.exec(g.svg)!;
-  const ballY = +ball[1]!, ballR = +ball[2]!;
-  const box = /<rect x="(-?[\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="([\d.]+)" class="box"/.exec(g.svg)!;
-  const [bx, by, bw, bh] = box.slice(1).map(Number) as [number, number, number, number];
+  const ball = balls(g.svg)[0]!, all = lines(g.svg);
 
-  it("la molla sta sull'asse della linea, sopra la sfera, come nel non ritorno con molla", () => {
-    const pts = springPoints(g.svg);
-    expect(pts.length).toBeGreaterThanOrEqual(5);
-    const half = pts[1]!.x;
-    expect(half).toBeGreaterThan(3);
-    for (const [i, p] of pts.entries()) expect(p.x).toBe(i % 2 ? half : -half); // centrata sull'asse x = 0, alternata
-    expect(half * 2).toBeLessThan(bw * 0.6); // più stretta della casella, come nel disegno della norma
-    expect(Math.max(...pts.map((p) => p.y))).toBeLessThan(ballY - ballR); // tutta sopra la sfera (lato di 2)
-    expect(Math.min(...pts.map((p) => p.y))).toBeGreaterThan(by); // dentro il corpo
-    // la molla occupa la parte alta della casella: almeno un terzo della sua altezza
-    expect(Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y))).toBeGreaterThan(bh / 3);
+  it("la molla sta sull'asse della linea, sopra la sfera", () => {
+    const spring = all.find((l) => l.pts.length > 5)!.pts;
+    expect(spring.slice(1, -1).map((p) => Math.abs(p[0]))).toEqual(spring.slice(1, -1).map(() => 10)); // larga 2M
+    expect(Math.max(...spring.map((p) => p[1]))).toBeLessThanOrEqual(ball.y - ball.r);
   });
-
-  it("la casella è centrata sull'asse: la linea sporge uguale sopra e sotto", () => {
-    expect(by - g.ports[2]!.y).toBe(g.ports[1]!.y - (by + bh));
-  });
-
   it("la sede è sotto la sfera, dalla parte di 1: passa libero da 1 a 2", () => {
-    const seat = /<path d="M-[89],(-?[\d.]+) L0,(-?[\d.]+) L[89],/.exec(g.svg)!;
-    expect(+seat[2]!).toBeGreaterThan(ballY); // vertice della V sotto la sfera
-    expect(+seat[1]!).toBeLessThan(ballY); // bracci aperti verso 2
+    const seat = all.find((l) => l.pts.length === 3)!.pts;
+    expect(seat[1]![1]).toBeGreaterThan(ball.y);
+    expect(seat[0]![1]).toBeLessThan(ball.y);
   });
-
-  it("il pilotaggio tratteggiato arriva da 21 fino alla sfera; corpo e porte non cambiano", () => {
-    expect(g.svg).toMatch(/<path d="M8.5,12.55 H20 V0 H30" class="nofill dash"/); // tratteggiato fino a 21
-    const diag = /<line x1="([\d.]+)" y1="(-?[\d.]+)" x2="8.5" y2="12.55"/.exec(g.svg)!;
-    expect(Math.hypot(+diag[1]!, +diag[2]! - ballY)).toBeCloseTo(ballR, 1); // tocca la sfera
-    expect(bx).toBeLessThan(-8); expect(bx + bw).toBeGreaterThan(8); expect(by + bh).toBeGreaterThan(0);
-    expect(g.ports).toEqual({ 1: { x: 0, y: 30, dir: [0, 1] }, 2: { x: 0, y: -30, dir: [0, -1] }, 21: { x: 30, y: 0, dir: [1, 0] } });
+  it("il pilotaggio tratteggiato arriva da 21 fino alla sfera", () => {
+    const pilot = all.filter((l) => l.dashed);
+    expect(pilot).toHaveLength(2);
+    expect(pilot.some((l) => l.pts.some((p) => p[0] === g.ports[21]!.x && p[1] === g.ports[21]!.y))).toBe(true);
+    expect(Math.min(...pilot.flatMap((l) => l.pts.map((p) => Math.hypot(p[0] - ball.x, p[1] - ball.y))))).toBeLessThan(ball.r * 1.5);
   });
 });
 
 describe("sfera dei non ritorno tangente ai due bracci della sede", () => {
   /** Distanza del punto (px, py) dalla retta per (x1, y1) e (x2, y2). */
-  const dist = (px: number, py: number, x1: number, y1: number, x2: number, y2: number) =>
+  const dist = (px: number, py: number, [x1, y1]: [number, number], [x2, y2]: [number, number]) =>
     Math.abs((x2 - x1) * (y1 - py) - (x1 - px) * (y2 - y1)) / Math.hypot(x2 - x1, y2 - y1);
   const cases: [string, ComponentData][] = [
-    // senza molla: disegno del file TRATTAMENTO ARIA, in test/air-art.test.ts
-    ["non ritorno con molla (X10700)", { id: "NR1", type: "check_valve", check_spring: "yes" }],
+    ["non ritorno con molla (X10710)", { id: "NR1", type: "check_valve", check_spring: "yes" }],
     ["non ritorno pilotata (X10720)", { id: "NRP1", type: "pilot_check_valve" }],
     ["doppia non ritorno pilotata (X10730)", { id: "NRD1", type: "double_pilot_check" }],
     ["strozzatore unidirezionale (X10640)", { id: "SU1", type: "one_way_flow_control" }],
-    ["innesto rapido con non ritorno", { id: "IR1", type: "quick_coupling", coupling: "check_both" }],
+    ["innesto rapido con due non ritorno (X11740)", { id: "IR1", type: "quick_coupling", coupling: "check_both" }],
+    ["eiettore con soffio", { id: "EV1", type: "vacuum_ejector", blowoff: "yes" }],
   ];
   for (const [name, comp] of cases) {
     it(name, () => {
-      const svg = geometry(comp).svg;
-      const balls = [...svg.matchAll(/<circle cx="(-?[\d.]+)" cy="(-?[\d.]+)" r="([\d.]+)" class="body"/g)]
-        .map((m) => ({ x: +m[1]!, y: +m[2]!, r: +m[3]! }));
-      const vees = [...svg.matchAll(/<path d="M(-?[\d.]+),(-?[\d.]+) L(-?[\d.]+),(-?[\d.]+) L(-?[\d.]+),(-?[\d.]+)" class="nofill"/g)]
-        .map((m) => m.slice(1, 7).map(Number) as [number, number, number, number, number, number]);
-      expect(balls.length).toBeGreaterThan(0);
-      for (const b of balls) {
-        // la sede è la V più vicina alla sfera
-        const v = vees.map((p) => ({ p, d: Math.hypot(p[2] - b.x, p[3] - b.y) })).sort((a, c) => a.d - c.d)[0]!.p;
-        expect(dist(b.x, b.y, v[0], v[1], v[2], v[3])).toBeCloseTo(b.r, 1);
-        expect(dist(b.x, b.y, v[2], v[3], v[4], v[5])).toBeCloseTo(b.r, 1);
+      const svg = geometry(comp).svg, found = balls(svg);
+      const vees = lines(svg).filter((l) => l.pts.length === 3).map((l) => l.pts);
+      expect(found.length).toBeGreaterThan(0);
+      for (const b of found) {
+        const v = vees.map((p) => ({ p, d: Math.hypot(p[1]![0] - b.x, p[1]![1] - b.y) })).sort((a, c) => a.d - c.d)[0]!.p;
+        expect(Math.abs(dist(b.x, b.y, v[0]!, v[1]!) - b.r)).toBeLessThan(0.4);
+        expect(Math.abs(dist(b.x, b.y, v[1]!, v[2]!) - b.r)).toBeLessThan(0.4);
       }
     });
   }

@@ -87,10 +87,11 @@ function variants(): ComponentData[] {
   return out;
 }
 
-/** Nel file TRATTAMENTO ARIA questi attacchi stanno sul bordo del simbolo, senza il tratto di linea. */
+/** Nel foglio TRATTAMENTO ARIA questi attacchi stanno sul bordo del simbolo, senza il tratto di linea. */
 const ON_EDGE = (c: ComponentData, port: string) =>
-  c.type === "converter" && c.converter_input !== "F" ||
-  c.look === "file" && (c.type === "pressure_indicator" || (c.type === "relieving_regulator" && port === "3"));
+  c.type === "converter" && c.converter_input !== "F" || c.type === "pressure_sensor" || c.type === "pressure_indicator" ||
+  c.type === "pressure_switch" && c.switch_kind === "electronic" ||
+  ["relieving_regulator", "proportional_regulator"].includes(c.type) && port === "3";
 
 const EPS = 0.01;
 const near = (a: P, x: number, y: number) => Math.hypot(a[0] - x, a[1] - y) < EPS;

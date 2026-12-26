@@ -1,6 +1,6 @@
 {
   "name": "pneutrack",
-  "version": "0.76.0",
+  "version": "0.77.0",
   "description": "Schemi e simulazione pneumatica",
   "type": "module",
   "private": true,

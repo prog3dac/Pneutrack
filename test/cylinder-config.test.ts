@@ -72,9 +72,9 @@ describe("cilindri a semplice effetto", () => {
   it("simbolo: in trazione la porta è sulla camera stelo, lo stelo a riposo è fuori", () => {
     const push = geometry(single({}));
     const pull = geometry(single({ single_kind: "pull" }));
-    expect(push.ports.A!.x).toBe(-50);
-    expect(pull.ports.A!.x).toBe(50);
-    expect(pull.svg).toContain("M-54,15 L-46,15 L-50,22 Z");
+    expect(push.ports.A!.x).toBe(-40);
+    expect(pull.ports.A!.x).toBe(40);
+    expect(pull.svg).toContain("-45,20 -40,30 -35,20"); // sfiato sotto il fondello
     expect(geometry(single({ spring_return: "no" })).svg).not.toEqual(push.svg);
   });
 });
@@ -131,7 +131,7 @@ describe("configuratore dei cilindri", () => {
     expect(r.params?.rod).toBeUndefined();
     expect(r.rodless_kind).toBe("magnetic");
     expect(() => buildComponent(r)).not.toThrow();
-    expect(geometry(r).svg).toContain(`class="magnet"`);
+    expect(geometry({ ...r, cushioning: "none" }).svg.match(/<polygon/g)).toHaveLength(2); // i due magneti, nel pistone e nel carrello
     const back = cylinderConfigOf(applyCylinderConfig(c, { ...cfg, params: { ...cfg.params, stroke: "160" } }));
     expect(back.params.stroke).toBe("160 mm");
   });

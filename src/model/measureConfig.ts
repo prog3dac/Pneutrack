@@ -98,7 +98,7 @@ export function applyMeasureConfig(c: ComponentData, cfg: MeasureConfig): Compon
     if (readsCylinder(cfg.input) && cfg.cylinder) out.cylinder = cfg.cylinder;
   }
   for (const o of def.options ?? []) {
-    if (o.name === "look") out.look = "file";
+    if (o.name === "look" && (type !== c.type || c.look === "file")) out.look = "file";
     const v = cfg.choices[o.name as MeasureChoice];
     if (v && v !== o.default && optionApplies(out, o.name)) out[o.name] = v;
   }

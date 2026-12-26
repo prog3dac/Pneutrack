@@ -62,7 +62,7 @@ Serbatoio d'aria (polmone): accumula aria e smorza i picchi di consumo. Le porte
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -83,7 +83,7 @@ Filtro dell'aria compressa: trattiene impurità e condensa. In simulazione è un
 |---|---|---|---|
 | `filter_kind` | Tipo | `none` Senza scarico della condensa; `manual` Con scarico manuale della condensa; `auto` Con scarico automatico della condensa; `oil` Disoleatore; `absorbing` Assorbente (carboni attivi); `coalescing` A coalescenza, scarico manuale; `coalescing_auto` A coalescenza, scarico automatico; `separator` Separatore di condensa, scarico manuale; `separator_auto` Separatore di condensa, scarico automatico; `centrifugal` Separatore centrifugo (ciclone); `carbon` A carboni attivi (simbolo precedente); `indicator` Con indicatore di intasamento; `double` Doppio (prefiltro e filtro fine) | `manual` |
 | `port_size` | Attacchi | `none` Non indicati; `1/8` 1/8; `1/4` 1/4; `3/8` 3/8; `1/2` 1/2; `3/4` 3/4; `1` 1 | `none` |
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -113,7 +113,7 @@ Lubrificatore: nebulizza olio nell'aria. In simulazione è un passaggio con la s
 | `lub_drain` | Drenaggio | `no` Senza drenaggio; `yes` Con drenaggio manuale | `no` |
 | `port_size` | Attacchi | `none` Non indicati; `1/8` 1/8; `1/4` 1/4; `3/8` 3/8; `1/2` 1/2; `3/4` 3/4; `1` 1 | `none` |
 | `lub_oil` | Olio | `none` Non indicato; `vg22` ISO VG 22; `vg32` ISO VG 32; `vg46` ISO VG 46 | `none` |
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -143,7 +143,7 @@ Gruppo filtro, riduttore con manometro e lubrificatore: l'uscita 2 non supera la
 | `frl_parts` | Composizione | `standard` Filtro, riduttore, manometro e lubrificatore (gruppo fisso); `full` Filtro, riduttore, manometro e lubrificatore; `gauge` Filtro, riduttore e manometro; `lub` Filtro, riduttore e lubrificatore; `base` Filtro e riduttore | `standard` |
 | `port_size` | Attacchi | `none` Non indicati; `1/8` 1/8; `1/4` 1/4; `3/8` 3/8; `1/2` 1/2; `3/4` 3/4; `1` 1 | `none` |
 | `lub_oil` | Olio | `none` Non indicato; `vg22` ISO VG 22; `vg32` ISO VG 32; `vg46` ISO VG 46 | `none` |
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -232,7 +232,7 @@ Essiccatore: toglie l'umidità dall'aria compressa. In simulazione è un passagg
 |---|---|---|---|
 | `dryer_kind` | Principio | `none` Non indicato; `adsorption` Ad adsorbimento; `refrigeration` A ciclo frigorifero; `membrane` A membrana | `none` |
 | `port_size` | Attacchi | `none` Non indicati; `1/8` 1/8; `1/4` 1/4; `3/8` 3/8; `1/2` 1/2; `3/4` 3/4; `1` 1 | `none` |
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -292,7 +292,7 @@ Silenziatore sullo scarico in atmosfera (ISO 1219-1 2033V1). Senza portata nomin
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -414,7 +414,7 @@ Innesto rapido tra la presa (1) e la spina (2). Staccato, il lato con la valvola
 |---|---|---|---|
 | `coupling` | Valvole di non ritorno | `plain` Nessuna; `check_one` Una, nella presa; `check_both` Due, nella presa e nella spina | `check_one` |
 | `coupling_state` | Stato | `coupled` Innestato; `uncoupled` Staccato | `coupled` |
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -534,7 +534,7 @@ Valvola di non ritorno: l'aria passa solo da 1 a 2. Con la molla apre solo quand
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `check_spring` | Molla | `no` Senza molla; `yes` Con molla | `no` |
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -556,7 +556,7 @@ Non ritorno pilotata: passa da 1 a 2; da 2 a 1 solo con il pilotaggio 21 in pres
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -576,7 +576,7 @@ Due non ritorno pilotate in un corpo, da montare sulle due linee di un cilindro:
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -596,7 +596,7 @@ Funzione O: l'uscita 2 riceve l'aria dall'ingresso (1 o 3) a pressione maggiore.
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -615,7 +615,7 @@ Funzione E: l'uscita 2 è in pressione solo se lo sono entrambi gli ingressi 1 e
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -628,13 +628,13 @@ Funzione E: l'uscita 2 è in pressione solo se lo sono entrambi gli ingressi 1 e
 
 ### Valvola di scarico rapido · `quick_exhaust_valve`
 
-Scarico rapido: l'aria va da 1 a 2; quando 1 si scarica, 2 sfoga subito dallo scarico 3. Con il simbolo del file TRATTAMENTO ARIA il silenziatore è incorporato: scarica in atmosfera e la porta 3 non c'è.
+Scarico rapido: l'aria va da 1 a 2; quando 1 si scarica, 2 sfoga subito dallo scarico 3. Con il silenziatore incorporato scarica in atmosfera e la porta 3 non c'è.
 
 **Porte**: `1` alimentazione, `2` utilizzo, `3` scarico (può restare libera).
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+| `look` | Scarico | `classic` Con l'attacco 3 per il tubo; `file` Con il silenziatore incorporato | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -687,7 +687,7 @@ Strozzatore con non ritorno: da 1 a 2 strozzato, da 2 a 1 libero.
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -741,7 +741,7 @@ Riduttore con scarico (a tre vie): l'uscita 2 non supera la pressione regolata e
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -817,7 +817,7 @@ Valvola di sicurezza: scarica da 1 a 3 quando la pressione supera la taratura.
 
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -879,7 +879,7 @@ Cilindro a semplice effetto. In spinta l'aria in A fa uscire lo stelo e la molla
 | `single_kind` | Verso di lavoro | `push` In spinta: l'aria fa uscire lo stelo; `pull` In trazione: l'aria fa rientrare lo stelo | `push` |
 | `spring_return` | Ritorno a molla | `yes` Sì; `no` No (ritorna per il carico o la gravità) | `yes` |
 | `magnet` | Pistone magnetico | `no` No; `yes` Sì (per sensori magnetici) | `no` |
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file CILINDRI | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -912,7 +912,7 @@ Cilindro a doppio effetto. A: camera fondello (uscita), B: camera stelo (rientro
 | `cushion_fixed` | Ammortizzo non regolabile | `none` No; `both` Ai due fine corsa; `cap` Solo in rientro (fondello); `rod` Solo in uscita (testata) | `none` |
 | `stroke_adjust` | Corsa regolabile | `no` No; `yes` Sì, dal fondello | `no` |
 | `magnet` | Pistone magnetico | `no` No; `yes` Sì (per sensori magnetici) | `no` |
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file CILINDRI | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -947,7 +947,7 @@ Cilindro a doppio effetto con stelo passante: stessa area e stessa forza nei due
 | `cushioning` | Ammortizzo | `none` Nessuno; `both` Regolabile ai due fine corsa; `cap` Regolabile solo in rientro (fondello); `rod` Regolabile solo in uscita (testata) | `none` |
 | `cushion_fixed` | Ammortizzo non regolabile | `none` No; `both` Ai due fine corsa; `cap` Solo in rientro (fondello); `rod` Solo in uscita (testata) | `none` |
 | `magnet` | Pistone magnetico | `no` No; `yes` Sì (per sensori magnetici) | `no` |
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file CILINDRI | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -980,7 +980,7 @@ Cilindro a doppio effetto senza stelo: il pistone trascina un carrello che corre
 | `cushioning` | Ammortizzo | `none` Nessuno; `both` Regolabile ai due fine corsa; `cap` Regolabile solo in rientro (fondello); `rod` Regolabile solo in uscita (testata) | `none` |
 | `cushion_fixed` | Ammortizzo non regolabile | `none` No; `both` Ai due fine corsa; `cap` Solo in rientro (fondello); `rod` Solo in uscita (testata) | `none` |
 | `magnet` | Pistone magnetico | `no` No; `yes` Sì (per sensori magnetici) | `no` |
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file CILINDRI | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 | `rodless_kind` | Accoppiamento del carrello | `slide` Meccanico (carrello attraverso la fessura); `magnetic` Magnetico (canna chiusa) | `slide` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
@@ -1014,7 +1014,7 @@ Pinza a griffe parallele. A afferra il pezzo, B lo rilascia; nella pinza a sempl
 | `gripper_kind` | Tipo | `double` Doppio effetto; `single` Semplice effetto (ritorno a molla) | `double` |
 | `grip` | Presa | `external` Dall'esterno: afferra chiudendo le griffe; `internal` Dall'interno: afferra aprendo le griffe | `external` |
 | `magnet` | Pistone magnetico | `no` No; `yes` Sì (per sensori magnetici) | `no` |
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file CILINDRI | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -1158,7 +1158,7 @@ Attuatore rotante ad angolo limitato (pignone e cremagliera), a doppio effetto o
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `rotary_kind` | Tipo | `double` Doppio effetto; `single` Semplice effetto (richiamo a molla) | `double` |
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file CILINDRI | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -1185,7 +1185,7 @@ Motore pneumatico: gira consumando aria tra le porte 1 e 2. Reversibile gira nei
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `motor_kind` | Senso di rotazione | `reversible` Due sensi (reversibile); `one_way` Un senso | `reversible` |
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file CILINDRI | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -1260,7 +1260,7 @@ Indicatore che segnala la presenza di pressione sulla porta 1: ottico (si colora
 |---|---|---|---|
 | `indicator_kind` | Tipo | `optical` Ottico; `digital` Digitale (display); `acoustic` Acustico | `optical` |
 | `display_unit` | Unità mostrata | `bar` bar; `MPa` MPa; `kPa` kPa | `bar` |
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -1280,7 +1280,7 @@ Flussometro in linea tra 1 e 2: in simulazione mostra la portata che lo attraver
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `meter_kind` | Tipo | `meter` Misuratore in linea (due attacchi); `indicator` Indicatore (un attacco, solo disegno) | `meter` |
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
@@ -1480,7 +1480,7 @@ Pressostato: si collega alla linea pneumatica con la porta 1 e aziona i contatti
 | Opzione | Descrizione | Scelte | Predefinita |
 |---|---|---|---|
 | `switch_kind` | Tipo | `mechanical` Meccanico (a molla); `electronic` Elettronico; `vacuum` Vacuostato (interviene sul vuoto) | `mechanical` |
-| `look` | Grafica | `classic` Simbolo delle versioni precedenti; `file` Simbolo del file TRATTAMENTO ARIA | `classic` |
+| `look` | Lato degli attacchi | `classic` Come negli schemi fino alla 0.69; `file` Come nel foglio dei simboli | `classic` |
 
 | Parametro | Descrizione | Grandezza (unità ammesse) | Tipo | Valore della palette | Se manca, in simulazione |
 |---|---|---|---|---|---|
