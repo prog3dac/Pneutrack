@@ -3,6 +3,16 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.72.1 · 2026-12-26
+
+- **Simboli dei temporizzatori corretti (IEC 60617):** la croce è il ritardo all'eccitazione, la casella piena il ritardo alla diseccitazione. Prima erano scambiati. La simulazione era giusta e non cambia; gli schemi salvati mostrano il simbolo corretto quando si aprono. Le stampe e i PDF già fatti con un temporizzatore vanno rifatti.
+- **File importati controllati prima di aprirli:** un file rovinato o salvato con una versione più nuova dà un messaggio e lascia aperto lo schema di prima.
+- **Scritte accanto ai simboli elettrici** (tensione, colore della lampada, relè, finecorsa) non finiscono più sopra il disegno.
+- **Esempi riordinati:** linee e sigle non si sovrappongono. Nel ciclo automatico il regolatore RF1 si chiama «Velocità di rientro», la corsa che regola davvero.
+- **Consumo d'aria** contato anche quando l'alimentazione parte da 0 bar e si alza durante la simulazione.
+- Editor dei simboli: un file con un tratteggio non valido non può più inserire codice nella pagina.
+- Testi secondari più scuri, e descrizioni di attuatore rotante, misuratore di portata e pistone magnetico uguali ai disegni.
+
 ## 0.72.0 · 2026-12-25
 
 - **Configuratore di misura, segnalazione e convertitori** (*Configura strumento…* nei dati del componente o con il tasto destro), con i simboli del file `TRATTAMENTO ARIA`: convertitori, pressostato regolabile, manometri, portata, termometro e indicatori, con una prova del segnale.

@@ -3,7 +3,7 @@
 import {
   blockOf, extractFragment, insertFragment, mergeBlock, parseFragment, pruneBlocks, splitBlock, type Fragment,
 } from "../model/blocks";
-import { emptyCircuit, FILE_EXT, FILE_MIME, fileBaseName, stripFileExt, type CircuitDoc, type ConnectionData } from "../model/circuit";
+import { checkVersion, emptyCircuit, FILE_EXT, FILE_MIME, fileBaseName, readCircuitFile, stripFileExt, type CircuitDoc, type ConnectionData } from "../model/circuit";
 import {
   defaultPageName, duplicatePage, joinPages, mergedCircuit, newPageId, pageOfComponent, REFERENCE_TYPES,
   referenceTargets, referenceText, splitPages, type Page, type ReferenceTarget,
@@ -5870,7 +5870,13 @@ function setProjectName(name: string) {
 function loadDoc(data: Partial<CircuitDoc>, { fit = true } = {}) {
   stopSim();
   const before = snapshot();
-  setPages(data);
+  const open = { pages, active, doc, selection };
+  try {
+    setPages(data);
+  } catch (err) { // uno schema che non si legge lascia aperto quello di prima
+    ({ pages, active, doc, selection } = open);
+    throw err;
+  }
   commit(before);
   if (fit) fitView();
 }
@@ -5975,6 +5981,7 @@ async function openProject(id: string) {
   const kept = await keepDraft();
   try {
     const p = await store!.get(id);
+    checkVersion(p.circuit.version); // un progetto di una versione più nuova non si apre: salvandolo si perderebbero dati
     clearTimeout(autosaveTimer);
     project = null; // il caricamento non deve finire nel progetto precedente
     loadDoc(p.circuit);
@@ -6007,11 +6014,17 @@ async function keepDraft(): Promise<string> {
 async function newDocument(data: Partial<CircuitDoc> = emptyCircuit(), message = "Nuovo schema") {
   if (project && isDirty()) await saveProject();
   const kept = await keepDraft();
+  const before = { project, savedSnapshot, saveState };
   project = null;
   savedSnapshot = null;
   saveState = "idle";
+  try {
+    loadDoc(data);
+  } catch (err) { // lo schema di prima è ancora aperto: resta collegato al suo progetto
+    ({ project, savedSnapshot, saveState } = before);
+    throw err;
+  }
   remember(SESSION_KEY, null);
-  loadDoc(data);
   draftBase = fileJson();
   toast(kept ? `${message}. La bozza di prima è tra i progetti: «${kept}»` : `${message} (Ctrl+Z per tornare indietro)`);
 }
@@ -6181,13 +6194,14 @@ $<HTMLInputElement>("#file-input").addEventListener("change", async (e) => {
   if (file) await openFile(file);
 });
 
+function parseJson(text: string): unknown {
+  try { return JSON.parse(text); } catch { throw new Error("non è un file di Pneutrack leggibile"); }
+}
+
 /** Apre un file .pneutrack (o i vecchi .pneu.json e .json: progetto o schema): da «Importa file…» o dal sistema con l'app installata. */
 async function openFile(file: File) {
   try {
-    const data = JSON.parse(await file.text());
-    const circuit = data.circuit && data.circuit.components ? data.circuit : data; // progetto o schema
-    if (circuit.format && circuit.format !== "pneutrack/circuit") throw new Error("formato non riconosciuto");
-    if (!Array.isArray(circuit.components)) throw new Error("il file non contiene uno schema");
+    const circuit = readCircuitFile(parseJson(await file.text())); // progetto o schema, controllato prima di aprirlo
     if (!circuit.name) circuit.name = stripFileExt(file.name);
     await newDocument(circuit, `Importato ${file.name}`);
     await saveProject({ silent: true });
@@ -6813,6 +6827,7 @@ async function reopenLastProject() {
   if (lastId) {
     try {
       const p = await store.get(lastId);
+      checkVersion(p.circuit.version);
       setPages(p.circuit);
       project = { id: p.id, createdAt: p.createdAt };
       savedSnapshot = fileJson();

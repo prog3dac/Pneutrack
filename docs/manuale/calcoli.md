@@ -26,8 +26,8 @@ Lo schema diventa una **rete a parametri concentrati**:
 - **Cilindri.** Masse mobili che cambiano il volume delle loro camere (§4).
 - **Valvole.** Stato discreto (casella 14, 12 o 0) aggiornato dopo ogni passo di calcolo (§5).
 
-Componenti non ancora simulati (per esempio l'attuatore rotante) restano nello schema con le porte
-chiuse, e la simulazione lo segnala con un avviso.
+Tutti i componenti del catalogo sono simulati. Un componente che la simulazione non sa trattare (per esempio un
+simbolo personalizzato senza comportamento) resta nello schema con le porte chiuse, e un avviso lo segnala.
 
 ## 2. Portata attraverso un passaggio (ISO 6358)
 

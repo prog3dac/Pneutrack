@@ -160,3 +160,41 @@ export function normalizeCircuit(data: unknown): CircuitDoc {
     ...(Array.isArray(d.sheets) && d.sheets.length ? { sheets: d.sheets } : {}),
   };
 }
+
+/**
+ * Schema letto da un file importato: un progetto (`{circuit}`) o uno schema. Controlla tutto prima che l'editor
+ * tocchi il disegno aperto e lancia {@link CircuitError} con un messaggio per l'utente. I dati tornano come
+ * sono: chi li apre li normalizza.
+ */
+export function readCircuitFile(data: unknown): Partial<CircuitDoc> {
+  if (!data || typeof data !== "object") throw new CircuitError("il file non contiene uno schema");
+  const outer = data as { circuit?: { components?: unknown }; format?: unknown; version?: unknown };
+  const isProject = !!outer.circuit?.components;
+  if (isProject) checkVersion(outer.version);
+  const c = (isProject ? outer.circuit : outer) as Partial<CircuitDoc> & { version?: unknown };
+  if (c.format && c.format !== FORMAT) throw new CircuitError("formato non riconosciuto");
+  checkVersion(c.version);
+  if (!Array.isArray(c.components)) throw new CircuitError("il file non contiene uno schema");
+  c.components.forEach((x: unknown, i) => {
+    const o = x as { id?: unknown; type?: unknown } | null;
+    if (!o || typeof o !== "object" || typeof o.id !== "string" || !o.id || typeof o.type !== "string") {
+      throw new CircuitError(`il componente ${i + 1} non è valido`);
+    }
+  });
+  if (c.connections != null && !Array.isArray(c.connections)) throw new CircuitError("l'elenco dei collegamenti non è valido");
+  (c.connections ?? []).forEach((x: unknown, i) => {
+    const o = x as { from?: unknown; to?: unknown } | null;
+    if (!o || typeof o !== "object" || typeof o.from !== "string" || typeof o.to !== "string") {
+      throw new CircuitError(`il collegamento ${i + 1} non è valido`);
+    }
+  });
+  return c;
+}
+
+/** I file senza versione sono i primi: valgono come versione 1. */
+export function checkVersion(version: unknown) {
+  if (version == null || version === 1) return;
+  throw new CircuitError(typeof version === "number" && version > 1
+    ? "è stato salvato con una versione più nuova di Pneutrack: aggiorna l'app"
+    : `versione non supportata: ${String(version)}`);
+}

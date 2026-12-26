@@ -95,7 +95,7 @@ export class Simulator {
   /** ultimo istante in cui un cilindro si muoveva [s] */
   private movedAt = 0;
   /** nodi a pressione imposta sopra l'atmosfera: le alimentazioni */
-  private readonly supplyNodes: number[];
+  private supplyNodes: number[] = [];
   private readonly RT: number;
   /** posizione corrente di ogni valvola */
   readonly positions: Position[];
@@ -150,7 +150,6 @@ export class Simulator {
     this.k3 = new Float64Array(len);
     this.k4 = new Float64Array(len);
     this.yTmp = new Float64Array(len);
-    this.supplyNodes = [...net.fixed].filter(([, p]) => p > P_ATM + 1).map(([n]) => n);
     for (const n of this.freeNodes) this.y[this.stateOfNode[n]!] = P_ATM;
     net.cylinders.forEach((c, i) => { this.y[this.cylOffset + 2 * i] = c.x0 ?? 0; });
     this.positions = net.valves.map((v) => v.initial);
@@ -256,6 +255,8 @@ export class Simulator {
   private syncFixed(): void {
     this.isFixed.fill(0);
     for (const [n, p] of this.net.fixed) { this.fixedP[n] = p; this.isFixed[n] = 1; }
+    // un'alimentazione partita da 0 bar conta da quando sale; una scesa a 0 resta tra le alimentazioni
+    for (const [n, p] of this.net.fixed) if (p > P_ATM + 1 && !this.supplyNodes.includes(n)) this.supplyNodes.push(n);
   }
 
   /** Pressioni assolute dello stato `y` scritte in `out`. */

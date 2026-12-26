@@ -1,4 +1,5 @@
 // Circuito elettrico di comando: componenti, morsetti e validazione dei riferimenti.
+import { geometry } from "../src/ui/symbols";
 import { describe, expect, it } from "vitest";
 import { buildComponent, ParameterError, typeList, type ComponentData } from "../src/model/components";
 import type { ConnectionData } from "../src/model/circuit";
@@ -176,5 +177,15 @@ describe("punti di connessione dei fili", () => {
     doc.components.pop();
     expect(dissolveJunction(doc, "N1")).toBe(true);
     expect(analyze(doc).issues).toEqual([]);
+  });
+});
+
+describe("simbolo del temporizzatore (IEC 60617)", () => {
+  const svg = (timer_mode: string) => geometry({ id: "KT1", type: "timer_relay", timer_mode, params: { delay: "1 s" } }).svg;
+  it("croce per il ritardo all'eccitazione, casella piena per quello alla diseccitazione", () => {
+    const filled = /<rect[^>]*x="-24"[^>]*class="fill"/;
+    expect(svg("off_delay")).toMatch(filled);
+    expect(svg("on_delay")).not.toMatch(filled);
+    expect(svg("on_delay").match(/<line/g)!.length).toBe(svg("off_delay").match(/<line/g)!.length + 2);
   });
 });

@@ -1844,6 +1844,20 @@ await settled();
   if (shots) await page.screenshot({ path: `${shots}/simbolo-decentrato.png` });
 }
 
+// un file di una versione più nuova o rovinato non sostituisce lo schema aperto
+{
+  const before = await page.evaluate(() => JSON.stringify(window.pneutrack.file));
+  const file = (data) => ({ name: "prova.pneutrack", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)) });
+  for (const [data, message] of [
+    [{ format: "pneutrack/circuit", version: 2, components: [] }, /versione più nuova/],
+    [{ format: "pneutrack/circuit", version: 1, components: [], connections: [null] }, /collegamento 1 non è valido/],
+  ]) {
+    await page.setInputFiles("#file-input", file(data));
+    await page.waitForFunction((m) => new RegExp(m).test(document.querySelector("#toast").textContent), message.source);
+    assert.equal(await page.evaluate(() => JSON.stringify(window.pneutrack.file)), before, "lo schema aperto resta com'era");
+  }
+}
+
 assert.deepEqual(errors, [], "errori JavaScript nella pagina");
 await browser.close();
 console.log("e2e ok");

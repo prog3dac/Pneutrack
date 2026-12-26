@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type { CircuitDoc } from "../src/model/circuit";
 import { compileSim } from "../src/sim/network";
 import { DT, Simulator } from "../src/sim/simulator";
+import { BAR } from "../src/solver/constants";
 import { compile } from "../src/solver/network";
 import { simulateNetwork } from "../src/solver/simulate";
 import type { Schema } from "../src/solver/schema";
@@ -44,6 +45,20 @@ describe("simulazione dello schema dell'editor", () => {
       expect(Math.abs(mine.x - sample.cylinders.A1!.x)).toBeLessThan(0.2e-3); // entro 0,2 mm su 100
     }
     expect(k).toBeGreaterThan(100);
+  });
+
+  it("conta il consumo anche se l'alimentazione, abbassata a 0 bar, si rialza dopo un riavvio", () => {
+    const r = compileSim({ components: [{ id: "P", type: "pressure_source", params: { pressure: "6 bar" } },
+      { id: "SB", type: "air_reservoir", params: { volume: "1 l" } }],
+      connections: [{ from: "P.1", to: "SB.1", tube: { length: "1 m", outer_diameter: "6 mm", inner_diameter: "4 mm" } }] });
+    if (!r.ok) throw new Error(r.errors.join("; "));
+    new Simulator(r.network).setTunable("P", "pressure", 0);
+    const s = new Simulator(r.network); // la regolazione resta nella rete compilata
+    s.advance(0.01);
+    expect(s.airUsed()).toBeCloseTo(0, 6);
+    s.setTunable("P", "pressure", 6 * BAR);
+    s.advance(0.3);
+    expect(s.airUsed()).toBeGreaterThan(0.5);
   });
 
   it("con un tempo di calcolo massimo avanza meno, ma nello stesso modo", () => {
