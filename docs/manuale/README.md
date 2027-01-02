@@ -1,6 +1,6 @@
 # Manuale d'uso di Pneutrack
 
-Aggiornato alla versione **0.79.0**.
+Aggiornato alla versione **0.80.0**.
 
 Questo manuale descrive i dati che si inseriscono nei componenti, come sono legati tra loro e le
 regole con cui Pneutrack li usa per calcolare la simulazione. Nell'app si apre da *File* → «Manuale
@@ -194,6 +194,16 @@ Altri documenti: la guida dell'interfaccia ([../interfaccia.md](../interfaccia.m
    che lo collega a fine corsa in uscita e passa alla scheda del cilindro scelto. *Torna a* riporta ai dati
    dell'elemento. La scheda c'è in tutti i cilindri, anche quelli fuori dal configuratore (con bloccaggio, a
    soffietto, a membrana). Un cilindro che sta su un altro foglio apre solo questa scheda.
+   **Impulso o mantenuto.** A una quota in mm si sceglie anche come commuta l'elemento. *Impulso al passaggio*:
+   solo mentre la camma gli passa sopra (±2 mm). *Mantenuto oltre, in uscita* o *in rientro*: resta commutato per
+   tutta la corsa oltre il punto e si rilascia al ritorno, 1 mm prima della quota (il rilascio si può cambiare).
+   Nella realtà serve una camma lunga quanto il tratto oltre il punto. Il righello mostra il tratto con una fascia
+   e la sigla accanto al simbolo finisce con `>` (uscita) o `<` (rientro), per esempio `C1@60>`.
+   La *leva unidirezionale* chiede sempre la direzione d'intervento; mantenuta, tiene anche a stelo fermo e si
+   rilascia quando lo stelo inverte. Negli schemi precedenti può mancare la direzione: la leva scatta nei due
+   versi, come prima, con un avviso. Il sensore reed non si può mantenere: per tenere il segnale si usa un relè.
+   Attenzione: un finecorsa mantenuto continua a pilotare, e su una valvola bistabile blocca il comando opposto.
+   Lo *strozzatore a rullo* a una quota va mantenuto, altrimenti frena solo per 4 mm.
    **Convertitori del cilindro.** Sotto, la stessa scheda elenca i convertitori di posizione, velocità e forza che
    leggono il cilindro. Non intervengono a una quota: misurano sempre. Per ognuno si cambia la soglia e l'isteresi
    (uscita a scambio) o l'inizio e il fondo scala (analogica e digitale). Un convertitore legge un solo cilindro; un
@@ -541,7 +551,8 @@ sposta verso la porta, la linea può finire sul corpo (è solo il disegno: la si
   `cam_14` e nei finecorsa elettrici). Una quota intermedia, misurata dal fondello, si scrive `C1@80 mm`
   (un numero senza unità vale mm); per una leva unidirezionale il verso va prima della chiocciola:
   `C1+@80 mm` scatta solo in uscita, `C1-@80 mm` solo in rientro. Le quote `C1+`/`C1-` seguono la corsa
-  quando cambia, le quote in mm restano dove sono.
+  quando cambia, le quote in mm restano dove sono. Un `>` o `<` in fondo alla sigla sul disegno indica la
+  commutazione mantenuta oltre il punto, in uscita o in rientro.
 
 ### Unità ammesse
 

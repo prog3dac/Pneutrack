@@ -197,7 +197,7 @@ describe("scheda Sensori e finecorsa", () => {
     expect(rowOf(t.get("R1.14")!)).toMatchObject({ mode: "at", at: "90" });
     expect(linkSummary(t.get("B1")!, 0.1)).toBe("C1 a 80 mm dal fondello (80 %)");
     expect(linkSummary(t.get("S1")!, 0.1)).toMatch(/fine corsa in rientro/);
-    const r: LinkRow = { key: "S2", mode: "at", at: "40", dir: "-", range: "" };
+    const r: LinkRow = { key: "S2", mode: "at", at: "40", dir: "-", range: "", hold: "", release: "" };
     expect(rowCam("C1", r, "oneway")).toBe("C1-@40 mm");
     expect(rowCam("C1", r, "roller")).toBe("C1@40 mm");
     expect(rowProblem({ ...r, at: "140" }, 0.1)).toMatch(/oltre la corsa/);
@@ -214,7 +214,7 @@ describe("scheda Sensori e finecorsa", () => {
     const after: LinkRow[] = [
       { ...before[0]!, mode: "at", at: "10" },                       // S1 da fine corsa a 10 mm
       { ...before[1]!, range: "4" },                                  // B1: solo il campo
-      { key: "V3.14", mode: "-", at: "", dir: "", range: "" },        // V3.14 passa da C2 a C1
+      { key: "V3.14", mode: "-", at: "", dir: "", range: "", hold: "", release: "" },        // V3.14 passa da C2 a C1
     ];                                                                // R1 tolto
     const ch = linkChanges("C1", targets, before, after);
     expect(ch).toEqual([

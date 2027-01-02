@@ -740,6 +740,8 @@ button.icon { border: 0; font-size: 16px; padding: 4px 8px; }
 .cc-dot-m { fill: var(--accent); }
 .cc-dot-m.end { fill: var(--ok); }
 .cc-dot-m.bad { fill: var(--error); }
+.cc-held { stroke: var(--accent); stroke-width: 6; stroke-opacity: .35; }
+.cc-ltable td select + select { margin-top: 4px; }
 .cc-mark { stroke-width: 2; stroke: var(--accent); }
 .cc-mark.end { stroke: var(--ok); }
 .cc-mark.bad { stroke: var(--error); }

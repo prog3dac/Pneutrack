@@ -3,6 +3,14 @@
 Ogni versione pubblicata su https://prog3dac.github.io/Pneutrack/ ha un numero `maggiore.minore.correzione`.
 La versione in uso compare accanto al nome dell'app; un clic apre queste note.
 
+## 0.80.0 · 2027-01-02
+
+- **Finecorsa e sensori mantenuti oltre il punto.** A una quota in mm l'elemento può restare commutato finché lo stelo non ripassa dal punto, invece di dare solo un impulso. Si sceglie nella scheda *Sensori e finecorsa* del cilindro, in uscita o in rientro, con la corsa di rilascio (1 mm se non si scrive). Vale per valvole a rullo e a tastatore, strozzatori a rullo, finecorsa elettrici e sensori induttivi, capacitivi e ottici. Il reed resta com'era.
+- **Leva unidirezionale:** a una quota ha sempre la direzione d'intervento, in uscita o in rientro. Mantenuta, tiene anche a stelo fermo e si rilascia quando lo stelo inverte.
+- **Sul disegno** la sigla del finecorsa mantenuto finisce con `>` (uscita) o `<` (rientro), per esempio `C1@60>`; sul righello della corsa si vede il tratto.
+- **Avvisi nuovi:** leva senza direzione, finecorsa mantenuto che non può rilasciarsi, strozzatore a rullo che a una quota intermedia frena solo per 4 mm.
+- Gli schemi salvati non cambiano: senza la nuova scelta vale l'impulso. Una versione precedente dell'app ignora la scelta e simula l'impulso.
+
 ## 0.79.0 · 2026-12-26
 
 - **Convertitori nella scheda del cilindro.** *Sensori e finecorsa* elenca anche i convertitori di posizione, velocità e forza che leggono quel cilindro: si collegano, si scollegano e se ne cambia la soglia o la scala senza aprirli.

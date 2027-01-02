@@ -13,7 +13,7 @@
  * esistono solo qui.
  */
 import { BAR, P_ATM, R_AIR, RHO_ANR } from "../solver/constants";
-import { camPressed } from "../model/cams";
+import { camHeld, camPressed, newLatch, type CamLatch } from "../model/cams";
 import type { CylinderSpec, Orifice, Position, SimNetwork, Tunable, ValveSpec } from "./network";
 import { PressureSolver } from "./pressure";
 import { ElectricState, type ElectricSnapshot } from "./electric";
@@ -108,6 +108,8 @@ export class Simulator {
   private readonly moving = new Map<number, { to: Position; since: number }>();
   /** comandi esterni (pulsante premuto, solenoide eccitato) per lato */
   private readonly commands = new Map<string, boolean>();
+  /** rulli con la commutazione mantenuta ("S1.14") */
+  private readonly held = new Map<string, CamLatch>();
   /** comandi manuali ausiliari dei solenoidi azionati, per lato */
   private readonly overrides = new Map<string, boolean>();
   /** circuito elettrico di comando (null se lo schema non ne ha) */
@@ -146,6 +148,10 @@ export class Simulator {
     this.volumes(this.volume);
     this.positions = net.valves.map((v) => v.initial);
     for (const v of net.valves) for (const side of v.startCommands ?? []) this.commands.set(`${v.id}.${side}`, true);
+    for (const v of net.valves) {
+      if (v.cam14?.hold) this.held.set(`${v.id}.14`, newLatch());
+      if (v.cam12?.hold) this.held.set(`${v.id}.12`, newLatch());
+    }
     this.electric = net.electric ? new ElectricState(net.electric) : null;
     this.updateElectric();
     this.updateValves();
@@ -380,11 +386,25 @@ export class Simulator {
     const cam = side === "14" ? v.cam14 : v.cam12;
     // un rullo senza cilindro si preme a mano, come il comando manuale
     if (isManual(aux) || (isMechanical(aux) && !cam)) return this.override(v.id, side);
-    return isMechanical(aux) && !!cam && this.camPressed(aux, cam);
+    return isMechanical(aux) && !!cam && this.camPressed(aux, cam, `${v.id}.${side}`);
+  }
+
+  /** Aggiorna tutti i rulli con la commutazione mantenuta, anche quelli di un lato già comandato in altro modo. */
+  private updateHeld(): void {
+    if (!this.held.size) return;
+    for (const v of this.net.valves) for (const side of ["14", "12"] as const) {
+      const latch = this.held.get(`${v.id}.${side}`);
+      if (!latch) continue;
+      const cam = (side === "14" ? v.cam14 : v.cam12)!, c = this.cylinder(cam.cylinder);
+      const main = side === "14" ? v.act14 : v.act12, act = isMechanical(main) ? main : side === "14" ? v.aux14 : v.aux12;
+      if (c) camHeld(cam, act === "roller_oneway" ? "oneway" : "roller", c.x, latch);
+    }
   }
 
   /** Rullo o tastatore premuto dal cilindro del finecorsa (vedi {@link camPressed}). */
-  private camPressed(act: Actuation, cam: Cam): boolean {
+  private camPressed(act: Actuation, cam: Cam, key: string): boolean {
+    const latch = this.held.get(key);
+    if (latch) return latch.on;
     const i = this.cylIndex.get(cam.cylinder);
     if (i === undefined) return false;
     const c = this.cylinder(cam.cylinder)!;
@@ -404,7 +424,7 @@ export class Simulator {
       return this.t - this.pilotSince.get(key)! >= v.delay - 1e-9;
     }
     const cam = side === "14" ? v.cam14 : v.cam12;
-    if (isMechanical(act) && cam) return this.camPressed(act, cam);
+    if (isMechanical(act) && cam) return this.camPressed(act, cam, `${v.id}.${side}`);
     const on = (this.electric?.drive(`${v.id}.${side}`) ?? this.command(v.id, side)) ||
       (!!v.override && isElectric(act) && this.override(v.id, side));
     if (act === "solenoid_pilot" || act === "solenoid_pilot_ext") {
@@ -440,6 +460,7 @@ export class Simulator {
 
   /** Logica discreta delle valvole: comandi, pilotaggi, molle e memoria delle bistabili. */
   private updateValves(): void {
+    this.updateHeld();
     const P = this.P;
     this.net.valves.forEach((v, i) => {
       const s14 = this.sideActive(v, "14", P), s12 = this.sideActive(v, "12", P);

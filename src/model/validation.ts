@@ -20,6 +20,8 @@
  * | UNSUPPLIED_ACTUATOR   | warning | attuatore che nessuna sorgente alimenta              |
  * | UNSUPPLIED_PILOT      | warning | pilotaggio collegato ma mai in pressione             |
  * | INVALID_CAM           | error   | finecorsa riferito a un cilindro che non c'è         |
+ * | CAM_HOLD              | warning | finecorsa mantenuto che non può scattare o rilasciarsi |
+ * | CAM_NO_DIRECTION      | warning | leva unidirezionale a una quota senza il verso       |
  * | SETPOINT_UNREACHABLE  | warning | taratura (sequenza, FRL...) sopra la pressione max   |
  * | SETPOINT_RANGE        | error   | campo di regolazione con il minimo sopra il massimo  |
  * | SETPOINT_OUT_OF_RANGE | warning | taratura fuori dal campo di regolazione              |
@@ -39,11 +41,11 @@ import { converterSetting, readsCylinder } from "./converter";
 import { REFERENCE_TYPES } from "./sheets";
 import { CircuitError, nets, parseRef, refCmp, refStr, type CircuitDoc } from "./circuit";
 import {
-  buildComponent, hasPilotPort, hasVentResistance, internalPaths, isActuator, isCylinder, isElectric, isElectricType, ParameterError,
+  buildComponent, hasPilotPort, hasVentResistance, internalPaths, isActuator, isCylinder, isElectric, isElectricType, isMechanical, ParameterError,
   sourcePressures, type Component, type PortSpec,
   strokeReduction, workingStroke,
 } from "./components";
-import { fmtMm, formatCam, type Cam } from "./cams";
+import { fmtMm, formatCam, holdProblem, type Cam, type CamKind } from "./cams";
 import { parseLeak, parseTube, type Tube } from "./tubes";
 import { barFromPa, UnitError, type Quantity } from "./units";
 
@@ -333,6 +335,8 @@ export function analyze(data: Pick<CircuitDoc, "components" | "connections">): A
       } else {
         const beyond = camBeyondStroke(c.id, cam, cyl);
         if (beyond) issues.push(beyond);
+        else issues.push(...camWarnings(c.id, cam, cyl,
+          (isMechanical(c[`actuation_${side}`]) ? c[`actuation_${side}`] : c[`aux_${side}`]) === "roller_oneway" ? "oneway" : "roller"));
       }
     }
     if (c.type === "sequence_valve" || (c.type === "pressure_switch" && c.switch_kind !== "vacuum")) {
@@ -441,6 +445,7 @@ function electricIssues(built: Built, connected: Set<string>): Issue[] {
             ? { cylinder: c.cam.cylinder, at: c.params.position.si } : c.cam;
           const beyond = camBeyondStroke(c.id, legacy, cyl);
           if (beyond) out.push(beyond);
+          else out.push(...camWarnings(c.id, legacy, cyl, c.switch_actuation === "roller_oneway" ? "oneway" : "roller"));
         }
       }
       if (c.type === "proximity_sensor" && c.params.position && !c.cam) {
@@ -482,6 +487,17 @@ function electricIssues(built: Built, connected: Set<string>): Issue[] {
           `il solenoide ${v.id}.${side} non ha una bobina nel circuito elettrico: si comanda solo a mano`, v.id));
       }
     }
+  }
+  return out;
+}
+
+/** Avvisi su un finecorsa a una quota: mantenuto che non si rilascia, leva unidirezionale senza verso. */
+function camWarnings(id: string, cam: Cam, cyl: Component, kind: CamKind): Issue[] {
+  const out: Issue[] = [];
+  const held = cyl.params.stroke ? holdProblem(cam, kind, workingStroke(cyl)) : null;
+  if (held) out.push(issue("warning", "CAM_HOLD", `${id}: ${held}`, id));
+  if (kind === "oneway" && cam.at !== undefined && !cam.dir && !cam.hold) {
+    out.push(issue("warning", "CAM_NO_DIRECTION", `${id}: la leva unidirezionale non ha una direzione d'intervento e scatta nei due versi: scegli in uscita o in rientro`, id));
   }
   return out;
 }

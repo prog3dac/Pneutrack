@@ -132,6 +132,13 @@ significa che il lato 14 è azionato quando lo stelo di C1 è tutto fuori, `"C1-
 dentro. Con i finecorsa si costruiscono cicli automatici (esempio "Ciclo automatico A+ A- con
 finecorsa").
 
+A una quota (`"C1@60 mm"`) il comando dà un impulso al passaggio. Con `cam_14_hold` / `cam_12_hold` resta azionato
+oltre il punto: `"+"` in uscita, `"-"` in rientro, con la corsa di rilascio facoltativa (`"+ 2 mm"`, predefinita
+1 mm). `cam_hold` fa lo stesso per `limit_switch` e per i `proximity_sensor` non reed. Se manca vale l'impulso, come
+negli schemi precedenti; a fine corsa e nei reed non ha effetto. Con `roller_oneway` il lato è il verso del
+riferimento (`C1+@…`, `C1-@…`) e il rilascio avviene all'inversione dello stelo. Le versioni prima della 0.80.0
+ignorano questi campi e simulano un impulso.
+
 Nuovi tipi: una voce in `DEFS` (`src/model/components.ts`) con porte, parametri ed eventualmente
 `paths` (percorsi interni della pressione) e `sources`; poi il simbolo in `src/ui/symbols.ts` e,
 se va simulato, il comportamento in `src/sim/network.ts`.
@@ -314,8 +321,8 @@ punti di connessione elettrici (`wire_junction`), distinti da quelli pneumatici 
 | `timer_relay` | Relè temporizzato | KT | A1, A2 | `delay`, `timer_mode`: `on_delay` (ritardato all'eccitazione) o `off_delay` |
 | `relay_contact` | Contatto di relè | K | secondo `contact` | `contact`, `relay`: relè, temporizzatore, pressostato o convertitore con l'uscita a scambio |
 | `valve_solenoid` | Bobina di elettrovalvola | Y | A1, A2 | `drives`: valvola e lato, `"V1.14"` |
-| `limit_switch` | Finecorsa elettrico | S | secondo `contact` | `contact`, `cam` (`"C1+"`), `switch_actuation`: `roller` o `roller_oneway` |
-| `proximity_sensor` | Sensore di prossimità (PNP, 3 fili) | B | BN (+), BU (0V), BK (uscita) | `cam`, `position` (dal fondello, al posto del fine corsa), `range` (campo di rilevamento ±, 3 mm), `sensor_kind` |
+| `limit_switch` | Finecorsa elettrico | S | secondo `contact` | `contact`, `cam` (`"C1+"`), `cam_hold`, `switch_actuation`: `roller` o `roller_oneway` |
+| `proximity_sensor` | Sensore di prossimità (PNP, 3 fili) | B | BN (+), BU (0V), BK (uscita) | `cam`, `cam_hold` (non reed), `position` (dal fondello, al posto del fine corsa), `range` (campo di rilevamento ±, 3 mm), `sensor_kind` |
 | `pressure_switch` | Pressostato | B | porta pneumatica 1 | `setpoint`, `hysteresis`; i suoi contatti sono `relay_contact` con `"relay": "B1"` |
 | `signal_lamp` | Lampada di segnalazione | H | X1, X2 | `lamp_color` |
 | `wire_reference` | Rimando elettrico | RE | 1 | collegato ai rimandi elettrici con la stessa descrizione (`label`), anche su altri fogli |
@@ -359,6 +366,8 @@ qualunque posizione delle valvole** (analisi conservativa); i riduttori limitano
 | `UNSUPPLIED_ACTUATOR` | warning | attuatore che nessuna sorgente alimenta |
 | `UNSUPPLIED_PILOT` | warning | pilotaggio collegato ma mai in pressione |
 | `INVALID_CAM` | error | finecorsa o sensore che indica un cilindro inesistente, un lato non meccanico o una posizione oltre la corsa |
+| `CAM_HOLD` | warning | finecorsa mantenuto che lungo la corsa non può scattare o rilasciarsi |
+| `CAM_NO_DIRECTION` | warning | leva unidirezionale a una quota senza direzione: scatta nei due versi |
 | `SETPOINT_UNREACHABLE` | warning | valvola di sequenza o pressostato tarati sopra la pressione che possono ricevere |
 | `MIXED_CONNECTION` | error | linea tra un morsetto elettrico e una porta pneumatica |
 | `UNCONNECTED_TERMINAL` | warning | morsetto elettrico scollegato (di un contatto in scambio basta uno tra 12 e 14) |
