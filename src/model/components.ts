@@ -7,7 +7,7 @@
  * il comportamento in sim/compile.ts.
  */
 import { MAIN_UNIT, Quantity, UnitError, type Dimension } from "./units";
-import { parseCam, type Cam } from "./cams";
+import { parseCam, parseHold, type Cam } from "./cams";
 import { ANALOG_SIGNALS, converterSetting, CONVERTER_SETTINGS, hasAirInput, isConverterInput, QUANTITIES, readsCylinder,
   type ConverterInput, type ConverterOutput } from "./converter";
 import { parseBoxes, waysOf, WAY_PORTS, type BoxItem, type BoxPosition } from "./valveBody";
@@ -102,6 +102,9 @@ export interface ComponentData {
   /** rullo azionato da un cilindro: "C1+" a fine corsa in uscita, "C1-" in rientro, "C1@80 mm" a una quota (vedi cams.ts) */
   cam_14?: string;
   cam_12?: string;
+  /** rullo a una quota: resta azionato oltre il punto, in uscita ("+") o in rientro ("-"), con il rilascio ("+ 2 mm"); vedi cams.ts */
+  cam_14_hold?: string;
+  cam_12_hold?: string;
   /** corpo personalizzato: caselle da sinistra (14) a destra (12), "1>4 2>3 x5 | 1>2 4>5 x3" (vedi valveBody.ts) */
   boxes?: string;
   /**
@@ -247,6 +250,8 @@ export interface ComponentData {
   relay?: string;
   /** finecorsa elettrico o sensore: "C1+" (stelo fuori), "C1-" (stelo dentro) o "C1@80 mm" (quota dal fondello) */
   cam?: string;
+  /** come cam_14_hold, per finecorsa elettrici e sensori (non per i reed) */
+  cam_hold?: string;
 }
 
 /** Componente validato, con parametri convertiti. */
@@ -1241,7 +1246,8 @@ const DEFS: TypeDef[] = [
     type: "roller_flow_control", label: "Strozzatore a rullo (rallentamento)", category: REGULATION,
     doc: "Strozzatore comandato da un rullo: a riposo l'aria passa libera; con il rullo premuto passa solo dallo " +
       "strozzatore regolabile, così il cilindro rallenta nell'ultimo tratto di corsa. Il finecorsa (cam) indica " +
-      "il cilindro che preme il rullo, per esempio «C1+».",
+      "il cilindro che preme il rullo, per esempio «C1+». Per rallentare da una quota fino a fine corsa il rullo va " +
+      "mantenuto oltre il punto (cam_14_hold: \"+\").",
     params: [MAX_P, FLOW, conductance("2 dm3/(s·bar)"), critical("0.4"),
              p("pressed_opening", "Apertura con il rullo premuto", "dimensionless",
                { group: "sim", simDefault: "15 %", percent: true })],
@@ -1717,7 +1723,8 @@ const DEFS: TypeDef[] = [
   {
     type: "limit_switch", label: "Finecorsa elettrico", category: ELECTRIC, domain: "electric",
     doc: "Microinterruttore a rullo azionato da un cilindro (cam: \"C1+\" stelo tutto fuori, \"C1-\" tutto dentro, " +
-      "\"C1@80 mm\" camma a 80 mm dal fondello; con la leva unidirezionale \"C1+@80 mm\" scatta solo in uscita). " +
+      "\"C1@80 mm\" camma a 80 mm dal fondello; con la leva unidirezionale \"C1+@80 mm\" scatta solo in uscita). A una quota dà un " +
+      "impulso al passaggio o resta azionato oltre il punto (cam_hold: \"+\" in uscita, \"-\" in rientro). " +
       "Il collegamento si imposta nella scheda Sensori e finecorsa del cilindro.",
     params: [], defaults: {},
     options: [contactOption, { name: "switch_actuation", label: "Azionamento", default: "roller", choices: [
@@ -1734,7 +1741,8 @@ const DEFS: TypeDef[] = [
     type: "proximity_sensor", label: "Sensore di prossimità", category: ELECTRIC, domain: "electric",
     doc: "Sensore a tre fili, uscita PNP: BN al +, BU al 0V, BK è l'uscita, che va a tensione quando lo stelo è " +
       "nella posizione indicata (cam: \"C1+\" o \"C1-\" a fine corsa, \"C1@80 mm\" a 80 mm dal fondello; negli schemi " +
-      "delle versioni precedenti anche il parametro posizione). Il collegamento si imposta nella scheda Sensori e " +
+      "delle versioni precedenti anche il parametro posizione). A una quota i sensori non reed possono restare attivi " +
+      "oltre il punto (cam_hold: \"+\" in uscita, \"-\" in rientro). Il collegamento si imposta nella scheda Sensori e " +
       "finecorsa del cilindro.",
     params: [p("position", "Posizione dal fondello (versioni precedenti)", "length"),
              p("range", "Campo di rilevamento (±)", "length", { group: "sim", simDefault: "3 mm" })],
@@ -1856,7 +1864,7 @@ export function buildComponent(raw: ComponentData): Component {
     for (const side of ["14", "12"] as const) {
       const raw_cam = raw[`cam_${side}`];
       if (raw_cam == null || raw_cam === "") continue;
-      const cam = camOf(id, raw_cam);
+      const cam = camOf(id, raw_cam, raw[`cam_${side}_hold`]);
       if (!isMechanical(comp[`actuation_${side}`]) && !isMechanical(comp[`aux_${side}`])) {
         throw new ParameterError(`${id}: il finecorsa ${raw_cam} richiede un comando meccanico sul lato ${side}`);
       }
@@ -1884,7 +1892,7 @@ export function buildComponent(raw: ComponentData): Component {
     // il rullo è sul lato 14
     const raw_cam = raw.cam_14;
     if (raw_cam != null && raw_cam !== "") {
-      comp.cam_14 = camOf(id, raw_cam);
+      comp.cam_14 = camOf(id, raw_cam, raw.cam_14_hold);
     }
     if (raw.cam_12) throw new ParameterError(`${id}: il rullo dello strozzatore è sul lato 14 (cam_14)`);
   }
@@ -2040,11 +2048,20 @@ const CHOICE_OPTIONS = ["contact", "operation", "timer_mode", "switch_actuation"
   "relief", "frl_inlet", "frl_parts", "exchange_kind", "port_size", "dryer_kind", "lub_oil",
   "converter_input", "converter_output", "electronics", "switch_logic", "analog_signal", "resolution", "output_type", "bus",
   "meter_kind", "display_unit"] as const;
-/** Riferimento del finecorsa letto dal file (vedi {@link parseCam}). */
-function camOf(id: string, raw: unknown): Cam {
+/** Il reed legge il magnete del pistone: passato il magnete il segnale finisce, quindi non si può mantenere. */
+export const canHold = (c: Pick<ComponentData, "type" | "sensor_kind">): boolean =>
+  c.type !== "proximity_sensor" || (c.sensor_kind ?? "reed") !== "reed";
+
+/** Riferimento del finecorsa letto dal file (vedi {@link parseCam}); a fine corsa `hold` non ha effetto. */
+function camOf(id: string, raw: unknown, hold?: unknown): Cam {
   const cam = parseCam(String(raw));
   if (!cam) {
     throw new ParameterError(`${id}: finecorsa '${raw}' non valido (atteso per esempio 'C1+', 'C1-' o 'C1@80 mm')`);
+  }
+  if (hold != null && hold !== "") {
+    const h = parseHold(String(hold));
+    if (!h) throw new ParameterError(`${id}: commutazione mantenuta '${hold}' non valida (atteso per esempio '+', '-' o '+ 2 mm')`);
+    if (cam.at !== undefined) cam.hold = h;
   }
   return cam;
 }
@@ -2076,7 +2093,7 @@ function buildElectric(def: TypeDef, raw: ComponentData, comp: Component): void 
       if (!m) throw new ParameterError(`${id}: solenoide '${text}' non valido (atteso valvola e lato, per esempio 'V1.14')`);
       comp.drives = { valve: m[1]!, side: m[2] as "14" | "12" };
     } else if (field === "cam") {
-      comp.cam = camOf(id, text);
+      comp.cam = camOf(id, text, canHold(raw) ? raw.cam_hold : undefined);
     } else {
       if (!/^[A-Za-z0-9_-]+$/.test(text)) throw new ParameterError(`${id}: sigla del relè '${text}' non valida`);
       comp.relay = text;

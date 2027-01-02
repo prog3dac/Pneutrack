@@ -121,7 +121,7 @@ export function applyValveConfig(c: ComponentData, cfg: ValveConfig): ComponentD
     // il secondo comando non sta su un lato con il ritorno, né due rulli sullo stesso lato
     if (aux && !isReturn(act) && !(isMechanical(aux) && isMechanical(act))) out[`aux_${side}`] = aux;
     else delete out[`aux_${side}`];
-    if (!isMechanical(act) && !isMechanical(out[`aux_${side}`] as Actuation | undefined)) delete out[`cam_${side}`];
+    if (!isMechanical(act) && !isMechanical(out[`aux_${side}`] as Actuation | undefined)) { delete out[`cam_${side}`]; delete out[`cam_${side}_hold`]; }
     // protezione (con o senza blocco): solo sui comandi manuali; non cambia la simulazione
     const guard = side === "14" ? cfg.guard14 : cfg.guard12;
     if (guard !== "none" && isManual(act)) out[`guard_${side}`] = guard;

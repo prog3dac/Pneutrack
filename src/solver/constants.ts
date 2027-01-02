@@ -25,3 +25,5 @@ export const ROLLER_ZONE = 0.002;
 export const ONEWAY_ZONE = 0.005;
 /** velocità minima dello stelo perché la leva ribaltabile venga azionata [m/s] */
 export const ONEWAY_MIN_SPEED = 1e-3;
+/** commutazione mantenuta: corsa di ritorno dopo cui l'elemento si rilascia, se non è scritta [m] */
+export const HOLD_RELEASE = 0.001;

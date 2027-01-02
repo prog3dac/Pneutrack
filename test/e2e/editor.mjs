@@ -1188,8 +1188,19 @@ await settled();
   await page.waitForSelector(`${D} .cc-problem`, { state: "detached" });
   await page.click(`${D} tr[data-key="B1"] button[aria-label="Scollega B1"]`);
   await page.waitForSelector(`${D} tr[data-key="B1"]`, { state: "detached" });
+  // commutazione mantenuta: rullo oltre il punto in rientro con il suo rilascio, leva che segue il verso
+  await page.selectOption(`${D} tr[data-key="S1.14"] select[aria-label^="Commutazione"]`, "-");
+  await page.fill(`${D} tr[data-key="S1.14"] input[aria-label^="Corsa di rilascio"]`, "2");
+  await page.keyboard.press("Tab");
+  await page.selectOption(`${D} tr[data-key="S2"] select[aria-label^="Commutazione"]`, "+");
+  await page.selectOption(`${D} tr[data-key="S2"] select[aria-label^="Verso"]`, "-");
+  assert.equal(await page.locator(`${D} .cc-strip .cc-held`).count(), 2, "tratti mantenuti sul righello");
+  assert.deepEqual([(await comp("S1")).cam_14_hold, (await comp("S2")).cam, (await comp("S2")).cam_hold], ["- 2 mm", "C1-@40 mm", "-"]);
   if (shots) await page.screenshot({ path: `${shots}/sensori-finecorsa.png` });
+  await page.selectOption(`${D} tr[data-key="S2"] select[aria-label^="Verso"]`, "+");
+  await page.selectOption(`${D} tr[data-key="S2"] select[aria-label^="Commutazione"]`, "");
   await okProps();
+  assert.equal(await page.locator('[data-component="S1"] .cam-label').textContent(), "C1@60<");
   assert.equal((await comp("S1")).cam_14, "C1@60 mm");
   const b1 = await comp("B1");
   assert.equal(b1.cam, undefined, "B1 scollegato");
@@ -1198,6 +1209,7 @@ await settled();
   await page.keyboard.press("Control+z");
   await settled();
   assert.equal((await comp("S1")).cam_14, "C1-");
+  assert.equal((await comp("S1")).cam_14_hold, undefined);
   assert.deepEqual([(await comp("B1")).cam, (await comp("B1")).params.position], ["C1+", "80 mm"]);
   // Annulla scarta anche i collegamenti
   await openProps("C1");

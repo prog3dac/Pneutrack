@@ -2,7 +2,7 @@
  * Scheda «Sensori e finecorsa» dei dati di un cilindro: gli elementi dello schema che il cilindro aziona e la quota
  * a cui interviene ognuno (vedi `cylinderLinks.ts`), poi i convertitori che lo leggono (`cylinderConverters.ts`).
  */
-import { fixedZone, linkedCylinder, rowOf, rowPosition, rowProblem, type LinkRow, type LinkTarget } from "../model/cylinderLinks";
+import { fixedZone, linkedCylinder, rowOf, rowPosition, rowProblem, rowWarning, type LinkRow, type LinkTarget } from "../model/cylinderLinks";
 import { inputName, outputName, type ConverterLink } from "../model/cylinderConverters";
 import type { ConverterSetting } from "../model/converter";
 import { fmtG } from "../model/units";
@@ -52,6 +52,12 @@ function strip(rows: LinkRow[], converters: ConverterLink[], stroke: number | un
     `<text x="${W - R + 8}" y="26">${fmtG(Number((stroke * 1000).toFixed(3)))} mm</text>`;
   for (const f of [0, 0.25, 0.5, 0.75, 1]) {
     svg += `<line x1="${X(stroke * f)}" y1="16" x2="${X(stroke * f)}" y2="28" class="cc-axis-line"/>`;
+  }
+  // commutazione mantenuta: il tratto in cui l'elemento resta azionato
+  for (const r of rows) {
+    const x = r.mode === "at" && r.hold ? rowPosition(r, stroke) : null;
+    if (x === null || x > stroke * (1 + 1e-9)) continue;
+    svg += `<line x1="${X(x)}" y1="22" x2="${r.hold === "+" ? W - R : L}" y2="22" class="cc-held"><title>${escapeXml(r.key)} mantenuto</title></line>`;
   }
   for (const [k, m] of marks) {
     const x = X(k / 1e4);
@@ -138,7 +144,7 @@ function renderTargets(links: HTMLElement, ctx: LinksTabContext): void {
   }
   const table = el("table", { class: "vc-table cc-ltable" });
   const head = el("tr");
-  for (const h of ["Elemento dello schema", "Quota dal fondello", "", "Interviene", "Tolleranza (±)", ""]) head.append(el("th", {}, h));
+  for (const h of ["Elemento dello schema", "Quota dal fondello", "", "Interviene", "Tolleranza (±) o rilascio", ""]) head.append(el("th", {}, h));
   table.append(el("thead"));
   table.tHead!.append(head);
   const tbody = el("tbody");
@@ -156,7 +162,7 @@ function renderTargets(links: HTMLElement, ctx: LinksTabContext): void {
       who.append(el("option", { value: o.key }, o.label + note));
     }
     who.value = r.key;
-    who.addEventListener("change", () => { Object.assign(r, rowOf({ ...targetOf.get(who.value)!, cam: undefined, position: undefined }), { mode: r.mode, at: r.at }); changed(); });
+    who.addEventListener("change", () => { Object.assign(r, rowOf({ ...targetOf.get(who.value)!, cam: undefined, hold: undefined, position: undefined }), { mode: r.mode, at: r.at }); changed(); });
     // quota
     const mode = el("select", { name: `link-mode-${i}`, "aria-label": `Quota ${i + 1}` }) as HTMLSelectElement;
     mode.append(el("option", { value: "-" }, `Fine corsa in rientro (${cylId}−)`),
@@ -164,6 +170,8 @@ function renderTargets(links: HTMLElement, ctx: LinksTabContext): void {
                 el("option", { value: "at" }, "Quota in mm"));
     mode.value = r.mode;
     mode.addEventListener("change", () => {
+      // la leva che passa da un fine corsa a una quota tiene il verso che aveva
+      if (t.kind === "oneway" && r.mode !== "at") r.dir = r.mode;
       r.mode = mode.value as LinkRow["mode"];
       if (r.mode === "at" && !r.at) r.at = stroke ? String(Math.round(stroke * 500)) : "";
       changed();
@@ -183,17 +191,39 @@ function renderTargets(links: HTMLElement, ctx: LinksTabContext): void {
     if (t.kind === "oneway" && r.mode === "at") {
       const dir = el("select", { name: `link-dir-${i}`, "aria-label": `Verso ${i + 1}` }) as HTMLSelectElement;
       dir.append(el("option", { value: "+" }, "Solo in uscita"), el("option", { value: "-" }, "Solo in rientro"),
-                 el("option", { value: "" }, "In entrambi i versi"));
+                 // solo per gli schemi precedenti: una leva nuova ha sempre un verso
+                 ...(r.dir ? [] : [el("option", { value: "" }, "Senza direzione")]));
       dir.value = r.dir;
-      dir.addEventListener("change", () => { r.dir = dir.value as LinkRow["dir"]; changed(); });
+      dir.addEventListener("change", () => { r.dir = dir.value as LinkRow["dir"]; if (r.hold && r.dir) r.hold = r.dir; changed(); });
       dirTd.append(dir);
-    } else {
+    } else if (r.mode !== "at" || !t.holdable) {
       dirTd.append(el("span", { class: "cc-fixed" }, t.kind === "oneway"
         ? (r.mode === "+" ? "solo in uscita (leva)" : "solo in rientro (leva)") : "in entrambi i versi"));
     }
+    // a una quota: impulso al passaggio o mantenuto oltre il punto
+    if (r.mode === "at" && t.holdable) {
+      const hold = el("select", { name: `link-hold-${i}`, "aria-label": `Commutazione ${i + 1}` });
+      hold.append(el("option", { value: "" }, t.kind === "sensor" ? "Entro il campo" : "Impulso al passaggio"));
+      if (t.kind === "oneway") hold.append(el("option", { value: r.dir || "+" }, "Mantenuto fino all'inversione"));
+      else hold.append(el("option", { value: "+" }, "Mantenuto oltre, in uscita"), el("option", { value: "-" }, "Mantenuto oltre, in rientro"));
+      hold.value = r.hold;
+      hold.addEventListener("change", () => {
+        r.hold = hold.value as LinkRow["hold"];
+        if (t.kind === "oneway" && r.hold) r.dir = r.hold;
+        changed();
+      });
+      dirTd.append(hold);
+    }
     // tolleranza
     const tolTd = el("td");
-    if (t.kind === "sensor") {
+    if (r.mode === "at" && r.hold && t.holdable) {
+      const rel = el("input", { name: `link-release-${i}`, "aria-label": `Corsa di rilascio ${i + 1}`, class: "cc-num", placeholder: "1", inputmode: "decimal" });
+      rel.value = r.release;
+      rel.addEventListener("change", () => { r.release = rel.value.trim().replace(/\s*mm$/, ""); changed(); });
+      const box = el("div", { class: "cc-quota" });
+      box.append(el("span", { class: "cc-unit" }, "rilascio"), rel, el("span", { class: "cc-unit" }, "mm"));
+      tolTd.append(box);
+    } else if (t.kind === "sensor") {
       const rg = el("input", { name: `link-range-${i}`, "aria-label": `Campo di rilevamento ${i + 1}`, class: "cc-num", placeholder: "3" }) as HTMLInputElement;
       rg.value = r.range.replace(/\s*mm$/, "");
       rg.addEventListener("change", () => { r.range = rg.value.trim(); changed(); });
@@ -208,7 +238,12 @@ function renderTargets(links: HTMLElement, ctx: LinksTabContext): void {
     const rmTd = el("td"); rmTd.append(rm);
     tr.append(whoTd, qTd, pct, dirTd, tolTd, rmTd);
     tbody.append(tr);
-    const problem = rowProblem(r, stroke);
+    const problem = rowProblem(r, stroke), warning = problem ? null : rowWarning(r, t, stroke);
+    if (warning) {
+      const wr = el("tr");
+      wr.append(el("td", { colspan: "6", class: "cc-warning" }, `${r.key}: ${warning}`));
+      tbody.append(wr);
+    }
     if (problem) {
       tr.classList.add("invalid");
       const pr = el("tr", { class: "invalid" });
@@ -230,7 +265,7 @@ function renderTargets(links: HTMLElement, ctx: LinksTabContext): void {
     add.addEventListener("change", () => {
       const t = targetOf.get(add.value);
       if (!t) return;
-      rows.push(rowOf({ ...t, cam: undefined, position: undefined }));
+      rows.push(rowOf({ ...t, cam: undefined, hold: undefined, position: undefined }));
       changed();
     });
     foot.append(add);
@@ -241,5 +276,7 @@ function renderTargets(links: HTMLElement, ctx: LinksTabContext): void {
   links.append(el("p", { class: "help" },
     "Le quote «Fine corsa» seguono la corsa quando cambia; le quote in mm restano dove sono. " +
     "Il rullo è premuto negli ultimi 2 mm di corsa, la leva unidirezionale negli ultimi 5 mm; una camma a una " +
-    "quota intermedia preme il rullo per ±2 mm. Il sensore rileva il pistone entro il suo campo."));
+    "quota intermedia preme il rullo per ±2 mm. Il sensore rileva il pistone entro il suo campo. " +
+    "Mantenuto: l'elemento resta commutato oltre il punto e si rilascia al ritorno, poco prima della quota; la leva " +
+    "unidirezionale si rilascia appena lo stelo inverte. Serve una camma lunga quanto il tratto oltre il punto."));
 }

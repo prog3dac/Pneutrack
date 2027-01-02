@@ -268,6 +268,17 @@ apre fino a quando l'arrivo è morbido e senza ritorni.
   lo stesso per i finecorsa elettrici (`src/model/cams.ts`). A 2,5 m/s lo stelo percorre i 4 mm della camma
   in 1,6 ms: la parte pneumatica la vede sempre (passo 0,1 ms), il circuito elettrico, che si aggiorna ogni
   millisecondo, almeno una volta.
+- **Commutazione mantenuta** (`cam_hold`, `cam_14_hold`, `cam_12_hold`; `camHeld` in `src/model/cams.ts`): a una
+  quota intermedia la camma può essere lunga, e l'elemento resta azionato oltre il punto. Vale per rulli,
+  tastatori, strozzatori a rullo, finecorsa elettrici e sensori induttivi, capacitivi e ottici. Il modello è un
+  livello con isteresi: con `+` è azionato da x ≥ quota e si rilascia a x ≤ quota − rilascio; con `-` il
+  contrario (x ≤ quota, rilascio a quota + rilascio). Il rilascio è 1 mm se non è scritto (`HOLD_RELEASE`): è una
+  scelta di Pneutrack, non un dato di catalogo. Se lo stelo parte già oltre il punto l'elemento è azionato da
+  subito. Il punto di scatto è la quota esatta, mentre l'impulso comincia 2 mm prima.
+  La **leva ribaltabile mantenuta** scatta quando lo stelo passa la quota nel suo verso, resta azionata anche a
+  stelo fermo e si rilascia quando lo stelo inverte di 1 mm (la camma la ribalta); scatta di nuovo solo
+  ripassando dal punto, e parte a riposo anche se lo stelo è già oltre. Il reed legge il magnete del pistone e
+  non si può mantenere. La forza del rullo sullo stelo è trascurata.
 - **Comando manuale ausiliario e secondo comando** (`aux_14`, `aux_12`): si azionano con un clic; un rullo
   come secondo comando può essere premuto da un cilindro.
 
@@ -486,5 +497,6 @@ Dettagli e esempi in [../elettropneumatica.md](../elettropneumatica.md).
 | tratto laminare: rapporto di pressioni | oltre 0,999 | `LAMINAR_RATIO`, `src/sim/pressure.ts` |
 | aggiornamento del circuito elettrico | 1 ms | `ELECTRIC_EVERY`, `src/sim/simulator.ts` |
 | finecorsa: rullo, leva ribaltabile, velocità minima della leva | 2 mm; 5 mm; 1 mm/s | `ROLLER_ZONE`, `ONEWAY_ZONE`, `ONEWAY_MIN_SPEED`, `src/solver/constants.ts` |
+| finecorsa mantenuti: corsa di rilascio predefinita | 1 mm | `HOLD_RELEASE`, `src/solver/constants.ts` |
 | valvole OR e AND: passaggio tra gli ingressi | 0,02 bar | `LOGIC_SWAP`, `src/sim/network.ts` |
 | attuatore rotante: raggio primitivo | 10 mm | `ROTARY_PITCH_RADIUS`, `src/sim/network.ts` |

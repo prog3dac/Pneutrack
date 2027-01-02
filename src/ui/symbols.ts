@@ -4,7 +4,7 @@
 //   { w, h, ports: { nome: {x, y, dir} }, svg }
 // Le porte coincidono con quelle del modello (numerazione ISO 5599).
 // `state` (facoltativo) è lo stato di simulazione: posizione della valvola, corsa del cilindro.
-import { isElectric, isMechanical, isPilot, isReturn, restPosition, type Actuation, type ComponentData } from "../model/components";
+import { canHold, isElectric, isMechanical, isPilot, isReturn, restPosition, type Actuation, type ComponentData } from "../model/components";
 import { camLabel } from "../model/cams";
 import { boxIndex, valveBoxes, waysOf, type BoxItem, type Ways } from "../model/valveBody";
 import { Quantity } from "../model/units";
@@ -446,8 +446,8 @@ function valveGeometry(comp: ComponentData, state?: SymbolState): Geometry {
   const mech = (a: string | undefined) => !!a && isMechanical(a as Actuation);
   // con il rullo come secondo comando la sigla va sopra il secondo comando
   const camY = (main: string, aux?: string) => (mech(main) ? -16 : mech(aux) ? AUX_Y - 12 : -16);
-  if (comp.cam_14 && (mech(a14) || mech(comp.aux_14))) moving += text(x0 - 15, camY(a14, comp.aux_14), camLabel(comp.cam_14), "cam-label");
-  if (comp.cam_12 && (mech(a12) || mech(comp.aux_12))) moving += text(-x0 + 15, camY(a12, comp.aux_12), camLabel(comp.cam_12), "cam-label");
+  if (comp.cam_14 && (mech(a14) || mech(comp.aux_14))) moving += text(x0 - 15, camY(a14, comp.aux_14), camLabel(comp.cam_14, comp.cam_14_hold), "cam-label");
+  if (comp.cam_12 && (mech(a12) || mech(comp.aux_12))) moving += text(-x0 + 15, camY(a12, comp.aux_12), camLabel(comp.cam_12, comp.cam_12_hold), "cam-label");
   // bobine del circuito elettrico che eccitano i solenoidi
   if (state?.coil14) moving += text(x0 - 15, -16, state.coil14, "cam-label coil-label");
   if (state?.coil12) moving += text(-x0 + 15, -16, state.coil12, "cam-label coil-label");
@@ -615,7 +615,7 @@ function contactGeometry(comp: ComponentData, state?: SymbolState): Geometry {
   const kind = comp.contact ?? "no";
   const on = !!state?.actuated;
   const cls = on ? "blade active" : "blade";
-  const label = comp.type === "relay_contact" ? comp.relay : comp.type === "limit_switch" && comp.cam ? camLabel(comp.cam) : undefined;
+  const label = comp.type === "relay_contact" ? comp.relay : comp.type === "limit_switch" && comp.cam ? camLabel(comp.cam, comp.cam_hold) : undefined;
   let svg = "", ports: Record<string, PortGeom>;
   if (kind === "co") {
     svg += line(-10, -E, -10, -12) + line(10, -E, 10, -12) + line(10, -12, 4, -12) + line(0, E, 0, 12);
@@ -673,7 +673,7 @@ function proximityGeometry(comp: ComponentData, state?: SymbolState): Geometry {
   const svg = line(0, -E, 0, -16) + line(0, 16, 0, E) + line(14, 0, 30, 0) +
     rect(-14, -16, 28, 32, `body coil${on}`) + diamond(0, 0, 9) + line(-4, 0, 4, 0) +
     (comp.sensor_kind === "reed" || !comp.sensor_kind ? "" : line(-4, 4, 4, 4)) +
-    sideText(-32, -20, comp.cam ? camLabel(comp.cam) : "");
+    sideText(-32, -20, comp.cam ? camLabel(comp.cam, canHold(comp) ? comp.cam_hold : undefined) : "");
   return { w: 64, h: 2 * E, ports: { BN: eTop(), BU: eBottom(), BK: { x: 30, y: 0, dir: right } }, svg };
 }
 
@@ -769,7 +769,7 @@ function isoGeometry(comp: ComponentData, state?: SymbolState): Geometry | null 
     const [x0, y0, x1, y1] = art.control.hit;
     svg += `<g${state?.active14 ? ` class="active"` : ""} data-side="14"><rect class="act-hit" x="${n10(x0)}" y="${n10(y0)}" ` +
       `width="${n10(x1 - x0)}" height="${n10(y1 - y0)}"/>${art.control.items.map(customShape).join("")}</g>`;
-    if (comp.cam_14) svg += text(n10((x0 + x1) / 2), n10(y0) - 4, camLabel(comp.cam_14), "cam-label");
+    if (comp.cam_14) svg += text(n10((x0 + x1) / 2), n10(y0) - 4, camLabel(comp.cam_14, comp.cam_14_hold), "cam-label");
   }
   return {
     w: n10(2 * reachOf(all, art.ports, 0)), h: n10(2 * reachOf(all, art.ports, 1)),

@@ -12,7 +12,7 @@
  * di elettrovalvola comandano subito il solenoide.
  */
 import { nets } from "../model/circuit";
-import { camPosition, camPressed } from "../model/cams";
+import { camHeld, camPosition, camPressed, newLatch, type CamLatch } from "../model/cams";
 import { isCylinder, simParam, workingStroke, type Cam, type Component, type ContactKind } from "../model/components";
 import { switchOutput } from "../model/converter";
 import { electricPorts, hasSwitchOutput, type Built } from "../model/validation";
@@ -145,8 +145,8 @@ export function compileElectric(built: Built, portNode: Record<string, number>):
       // quota del riferimento ("C1@80 mm"), o il parametro posizione degli schemi precedenti, o il fine corsa
       const position = c.cam?.at ?? c.params.position?.si ?? (c.cam && stroke !== undefined ? camPosition(c.cam, stroke) : 0);
       const nodes = nodesOf(c);
-      const driver: ContactDriver = c.cam && stroke !== undefined
-        ? { kind: "sensor", cylinder: c.cam.cylinder, position: position!, range: simParam(c, "range").si }
+      const driver: ContactDriver = c.cam?.hold && stroke !== undefined ? { kind: "cam", cam: c.cam, oneway: false, stroke }
+        : c.cam && stroke !== undefined ? { kind: "sensor", cylinder: c.cam.cylinder, position: position!, range: simParam(c, "range").si }
         : { kind: "manual" };
       net.contacts.push({ id: c.id, contact: "no", nodes: { 13: nodes.BN!, 14: nodes.BK! }, driver, manual: false });
     } else if (LOAD_TYPES.has(c.type)) {
@@ -176,11 +176,14 @@ export class ElectricState {
   private readonly switched = new Map<string, boolean>();
   /** eccitazione della bobina e istante in cui è cambiata */
   private readonly coil = new Map<string, { on: boolean; since: number }>();
+  /** finecorsa e sensori con la commutazione mantenuta */
+  private readonly held = new Map<string, CamLatch>();
   private readonly toggles = new Map<string, number[]>();
   private snap: ElectricSnapshot;
 
   constructor(readonly net: ElectricNetwork) {
     for (const r of net.relays) { this.switched.set(r.id, false); this.coil.set(r.id, { on: false, since: 0 }); }
+    for (const c of net.contacts) if (c.driver.kind === "cam" && c.driver.cam.hold) this.held.set(c.id, newLatch());
     for (const p of net.pressureSwitches) this.switched.set(p.id, false);
     // un'uscita NC è attiva finché non si legge un valore sopra la soglia
     for (const c of net.converters) this.switched.set(c.id, c.comp.switch_logic === "nc");
@@ -220,6 +223,12 @@ export class ElectricState {
     for (const c of this.net.converters) {
       const value = inputs.converter(c.id);
       if (value !== undefined) this.switched.set(c.id, switchOutput(c.comp, value, this.switched.get(c.id)!));
+    }
+    for (const c of this.net.contacts) {
+      const latch = this.held.get(c.id);
+      if (!latch || c.driver.kind !== "cam") continue;
+      const cyl = inputs.cylinder(c.driver.cam.cylinder);
+      if (cyl) camHeld(c.driver.cam, c.driver.oneway ? "oneway" : "roller", cyl.x, latch);
     }
     const actuatedNow = () => new Set(this.net.contacts.filter((c) => this.contactActuated(c, inputs)).map((c) => c.id));
     let snap = this.solve(actuatedNow());
@@ -263,6 +272,8 @@ export class ElectricState {
     if (d.kind === "cam") {
       const cyl = inputs.cylinder(d.cam.cylinder);
       if (!cyl) return false;
+      const latch = this.held.get(c.id);
+      if (latch) return latch.on;
       if (d.oneway) return camPressed(d.cam, "oneway", cyl.x, cyl.v, d.stroke);
       return camPressed(d.cam, "roller", cyl.x, cyl.v, d.stroke) || (c.manual && this.manualState(c.id));
     }

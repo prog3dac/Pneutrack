@@ -702,7 +702,7 @@ Strozzatore con non ritorno: da 1 a 2 strozzato, da 2 a 1 libero.
 
 ### Strozzatore a rullo (rallentamento) · `roller_flow_control`
 
-Strozzatore comandato da un rullo: a riposo l'aria passa libera; con il rullo premuto passa solo dallo strozzatore regolabile, così il cilindro rallenta nell'ultimo tratto di corsa. Il finecorsa (cam) indica il cilindro che preme il rullo, per esempio «C1+».
+Strozzatore comandato da un rullo: a riposo l'aria passa libera; con il rullo premuto passa solo dallo strozzatore regolabile, così il cilindro rallenta nell'ultimo tratto di corsa. Il finecorsa (cam) indica il cilindro che preme il rullo, per esempio «C1+». Per rallentare da una quota fino a fine corsa il rullo va mantenuto oltre il punto (cam_14_hold: "+").
 
 **Porte**: `1` utilizzo, `2` utilizzo.
 
@@ -1439,7 +1439,7 @@ Nessun parametro.
 
 ### Finecorsa elettrico · `limit_switch`
 
-Microinterruttore a rullo azionato da un cilindro (cam: "C1+" stelo tutto fuori, "C1-" tutto dentro, "C1@80 mm" camma a 80 mm dal fondello; con la leva unidirezionale "C1+@80 mm" scatta solo in uscita). Il collegamento si imposta nella scheda Sensori e finecorsa del cilindro.
+Microinterruttore a rullo azionato da un cilindro (cam: "C1+" stelo tutto fuori, "C1-" tutto dentro, "C1@80 mm" camma a 80 mm dal fondello; con la leva unidirezionale "C1+@80 mm" scatta solo in uscita). A una quota dà un impulso al passaggio o resta azionato oltre il punto (cam_hold: "+" in uscita, "-" in rientro). Il collegamento si imposta nella scheda Sensori e finecorsa del cilindro.
 
 **Porte**: `13` morsetto elettrico, `14` morsetto elettrico.
 
@@ -1456,7 +1456,7 @@ Nessun parametro.
 
 ### Sensore di prossimità · `proximity_sensor`
 
-Sensore a tre fili, uscita PNP: BN al +, BU al 0V, BK è l'uscita, che va a tensione quando lo stelo è nella posizione indicata (cam: "C1+" o "C1-" a fine corsa, "C1@80 mm" a 80 mm dal fondello; negli schemi delle versioni precedenti anche il parametro posizione). Il collegamento si imposta nella scheda Sensori e finecorsa del cilindro.
+Sensore a tre fili, uscita PNP: BN al +, BU al 0V, BK è l'uscita, che va a tensione quando lo stelo è nella posizione indicata (cam: "C1+" o "C1-" a fine corsa, "C1@80 mm" a 80 mm dal fondello; negli schemi delle versioni precedenti anche il parametro posizione). A una quota i sensori non reed possono restare attivi oltre il punto (cam_hold: "+" in uscita, "-" in rientro). Il collegamento si imposta nella scheda Sensori e finecorsa del cilindro.
 
 **Porte**: `BN` morsetto elettrico, `BU` morsetto elettrico, `BK` morsetto elettrico.
 

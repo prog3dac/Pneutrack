@@ -485,7 +485,7 @@ export const FIELD_HELP: Record<string, string> = {
   cam:
     "Cilindro che preme questo comando meccanico: a fine corsa («C1+» stelo tutto fuori, «C1−» tutto dentro) o " +
     "con una camma a una quota della corsa («C1@80 mm»). In simulazione la valvola commuta da sola quando il " +
-    "cilindro passa di lì. Il collegamento si imposta nella scheda Sensori e finecorsa del cilindro; senza " +
+    "cilindro passa di lì: con un impulso al passaggio, oppure restando commutata oltre il punto fino al ritorno. Il collegamento si imposta nella scheda Sensori e finecorsa del cilindro; senza " +
     "cilindro la valvola si aziona con un clic.",
   "switch-cam":
     "Cilindro che preme il rullo di questo finecorsa elettrico, a fine corsa o a una quota della corsa. Si " +

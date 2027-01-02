@@ -2364,7 +2364,7 @@ function renderComponentFields(panel: HTMLElement, title: HTMLElement, comp: Com
       c[opt.name] = sel.value;
       if (opt.name === "actuation_14" || opt.name === "actuation_12") {
         const side = opt.name === "actuation_14" ? "14" : "12";
-        if (!isMechanical(sel.value as Actuation) && !isMechanical(c[`aux_${side}`] as Actuation | undefined)) delete c[`cam_${side}`];
+        if (!isMechanical(sel.value as Actuation) && !isMechanical(c[`aux_${side}`] as Actuation | undefined)) { delete c[`cam_${side}`]; delete c[`cam_${side}_hold`]; }
       }
       if (c.type === "directional_valve") sanitizeValve(c, opt.name);
       // il gruppo FRL con la valvola d'ingresso ha un solo disegno: le altre scelte lo seguono
